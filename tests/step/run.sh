@@ -158,7 +158,7 @@ move_main() {
 # call_line <key>: CALL = the words of raw's `boundary:` or `answer call:` line
 call_line() {
   local line
-  line="$(printf '%s\n' "$raw" | grep -m1 "^$1:" || true)"
+  line="$(grep -m1 "^$1:" <<<"$raw" || true)"
   [ -n "$line" ] || fail "no $1 line"
   IFS=$'\t' read -r -a CALL <<<"${line#*:$'\t'}"
 }
@@ -178,7 +178,7 @@ case_log() {
 inputs_check() {
   local line rep='' p f
   INS=''
-  if printf '%s\n' "$out" | grep -Eq '^  (apply|failures|rejected|accepted sec|approved commands|answers|not verified items):|^  story\.sh output'; then
+  if grep -Eq '^  (apply|failures|rejected|accepted sec|approved commands|answers|not verified items):|^  story\.sh output' <<<"$out"; then
     fail "$1: stdout still holds a list line"
   fi
   while IFS= read -r line; do
@@ -1087,7 +1087,7 @@ check_rule() {
   run feat "$sf" 2 "$R"
   [ "$rc" = 0 ] || fail "exit $rc"
   [ "$(printf '%s\n' "$out" | head -n 1)" = 'hard:' ] || fail "not hard"
-  printf '%s\n' "$out" | grep -q -- "^- 2-specify.md: $want_reason\$" || fail "no reason: $want_reason"
+  grep -q -- "^- 2-specify.md: $want_reason\$" <<<"$out" || fail "no reason: $want_reason"
   grep -q -- "^- \[!\] 2 Specify — 2-specify.md: $want_reason\$" "$sf" || fail "not logged: $want_reason"
 }
 
@@ -1169,8 +1169,8 @@ check resume-feat3-amend 0
 reformat_on() {
   local t
   [ "$(printf '%s\n' "$out" | head -n 1)" = reformat ] || fail "not a reformat turn"
-  printf '%s\n' "$out" | grep -qE "^  unparsable: [^ ]+: (line [0-9]+ \($1\)( — [^;]+)?|no $1: line)\$" || fail "no unparsable: line for $1"
-  tail -n 1 "$sf" | grep -qE "^- \[!\] .* — unparsable: [^ ]+: (line [0-9]+ \($1\)( — [^;]+)?|no $1: line); reformat 1 of 1\$" || fail "reformat line not logged"
+  grep -qE "^  unparsable: [^ ]+: (line [0-9]+ \($1\)( — [^;]+)?|no $1: line)\$" <<<"$out" || fail "no unparsable: line for $1"
+  grep -qE "^- \[!\] .* — unparsable: [^ ]+: (line [0-9]+ \($1\)( — [^;]+)?|no $1: line); reformat 1 of 1\$" < <(tail -n 1 "$sf") || fail "reformat line not logged"
   t="$(printf '%s\n' "$raw" | sed -n 's/^unparsable line: [^:]*: //p')"
   if [ -n "$t" ] && grep -qF -- "$t" <(sed -n '/^## Log/,$p' "$sf"); then fail "the line's text reached the Log"; fi
 }
@@ -1221,8 +1221,8 @@ done
 # reformat_why <words>: the reformat reason, on stdout and in the Log, says
 # what is wrong with the line
 reformat_why() {
-  printf '%s\n' "$out" | grep -qF -- ") — $1" || fail "no reason \"$1\" on stdout"
-  tail -n 1 "$sf" | grep -qF -- ") — $1; reformat 1 of 1" || fail "no reason \"$1\" in the Log"
+  grep -qF -- ") — $1" <<<"$out" || fail "no reason \"$1\" on stdout"
+  grep -qF -- ") — $1; reformat 1 of 1" < <(tail -n 1 "$sf") || fail "no reason \"$1\" in the Log"
 }
 
 # the slips of #74: an item under `Checks: none`, a count with a note, and a
@@ -1561,7 +1561,7 @@ diff_same() {
   git -C "$top" diff "$base" >"$work/want.diff"
   [ -s "$work/want.diff" ] || fail "$1: the case's diff is empty"
   cmp -s "$work/want.diff" "$rd/review.diff" || fail "$1: review.diff differs from git diff <base>"
-  printf '%s\n' "$out" | grep -qx "  diff file: @TOP@/specs/x/reports/review.diff" || fail "$1: no diff file: line"
+  grep -qx "  diff file: @TOP@/specs/x/reports/review.diff" <<<"$out" || fail "$1: no diff file: line"
 }
 
 # /feat 7 medium and large: 7a-7d, then 7e
@@ -1966,8 +1966,8 @@ check diff-new-files 0
 git -C "$top" ls-files --error-unmatch src/new.sh >/dev/null 2>&1 || fail "src/new.sh not marked intent-to-add"
 git -C "$top" ls-files --error-unmatch notes.txt >/dev/null 2>&1 && fail "notes.txt entered the index"
 base="$(git -C "$top" merge-base origin/main HEAD)"
-git -C "$top" diff --name-only "$base" | grep -qx src/new.sh || fail "src/new.sh not in the diff"
-git -C "$top" diff --name-only "$base" | grep -qx notes.txt && fail "notes.txt in the diff"
+grep -qx src/new.sh < <(git -C "$top" diff --name-only "$base") || fail "src/new.sh not in the diff"
+grep -qx notes.txt < <(git -C "$top" diff --name-only "$base") && fail "notes.txt in the diff"
 
 diff_case "diff-wrote-dir: a directory on Wrote: marks nothing under it"
 S log '- [x] 6 US1 — not verified: none' '    - wrote: src/new.sh' '    - wrote: src'
@@ -1976,7 +1976,7 @@ run resume "$sf"
 check diff-wrote-dir 0
 git -C "$top" ls-files --error-unmatch src/new.sh >/dev/null 2>&1 || fail "src/new.sh not marked intent-to-add"
 git -C "$top" ls-files --error-unmatch src/.env.local >/dev/null 2>&1 && fail "src/.env.local entered the index"
-printf '%s\n' "$out" | grep -qx 'untracked, not in the diff: src/.env.local' || fail "src/.env.local not listed as untracked"
+grep -qx 'untracked, not in the diff: src/.env.local' <<<"$out" || fail "src/.env.local not listed as untracked"
 
 diff_case "diff-no-facts: nothing marked"
 run resume "$sf"
@@ -1995,7 +1995,7 @@ check diff-file 0
 diff_same "first boundary"
 [ "$(printf '%s\n' "$out" | grep -c '^  diff file: ')" = "$(printf '%s\n' "$out" | grep -c '^spawn: feat-code-reviewer')" ] || fail "a reviewer block lacks diff file:"
 git -C "$top" check-ignore -q "$rd/review.diff" || fail "review.diff is not ignored by git"
-git -C "$top" status --porcelain --untracked-files=all | grep -q 'review\.diff' && fail "review.diff shows in git status"
+grep -q 'review\.diff' < <(git -C "$top" status --porcelain --untracked-files=all) && fail "review.diff shows in git status"
 snap1="$(bash "$skill/scripts/state.sh" snapshot "$sf")"
 printf 'stale\n' >>"$rd/review.diff"
 snap2="$(bash "$skill/scripts/state.sh" snapshot "$sf")"
@@ -2010,7 +2010,7 @@ diff_case "diff-file-empty: an empty diff writes no review.diff"
 git -C "$top" checkout -q -- src/a.sh
 run resume "$sf"
 [ "$rc" = 0 ] || fail "exit $rc"
-printf '%s\n' "$out" | grep -q '^spawn: ' && fail "a reviewer was spawned on an empty diff"
+grep -q '^spawn: ' <<<"$out" && fail "a reviewer was spawned on an empty diff"
 [ ! -e "$rd/review.diff" ] || fail "review.diff written for an empty diff"
 
 diff_case "diff-file-symlink: a symlink at reports/review.diff is an error"
@@ -2092,7 +2092,7 @@ full_go() {
   [ "$rc" = 0 ] || fail "exit $rc"
   case "${out%%$'\n'*}" in
     hard:) n_hard=$((n_hard + 1)) ;;
-    soft) if printf '%s\n' "$out" | grep -q '^answer call:'; then n_soft=$((n_soft + 1)); fi ;;
+    soft) if grep -q '^answer call:' <<<"$out"; then n_soft=$((n_soft + 1)); fi ;;
     *) fail "verdict: ${out%%$'\n'*}" ;;
   esac
 }
@@ -2278,7 +2278,7 @@ full_end 4
 
 current="full runs: every answer kind"
 for k in approved 'picked ' changed 'back to ' 'skip ' 'size ' stop stay 'ship with ' 'fix ' 'leave '; do
-  printf '%s\n' "${all_kinds[@]}" | grep -q "^$k" || fail "no answer: $k in the full runs"
+  grep -q "^$k" < <(printf '%s\n' "${all_kinds[@]}") || fail "no answer: $k in the full runs"
 done
 
 # R15: every Log line step.sh wrote in a golden or a full run is a tagged
@@ -2330,9 +2330,9 @@ own_keys() {
   local want_s want_b
   want_s="  step script:	$step	feat	$sf"
   want_b="$1	$2"
-  printf '%s\n' "$raw" | grep -qxF "$want_s" || fail "no step script: key"
-  printf '%s\n' "$raw" | grep -qxF "  boundary:	$want_b" || fail "no boundary: key"
-  printf '%s\n' "$raw" | grep -qxF "boundary:	$want_b" || fail "no boundary: line"
+  grep -qxF "$want_s" <<<"$raw" || fail "no step script: key"
+  grep -qxF "  boundary:	$want_b" <<<"$raw" || fail "no boundary: key"
+  grep -qxF "boundary:	$want_b" <<<"$raw" || fail "no boundary: line"
   [ "$(printf '%s\n' "$raw" | grep -B2 -xF "boundary:	$want_b" | head -n 2)" = "$want_s
   boundary:	$want_b" ] || fail "the two keys are not the last block's last keys"
 }
@@ -2407,7 +2407,7 @@ sf="$top/specs/012-x/feat-state.md"
 rd="$top/specs/012-x/reports"
 run feat "$old_sf" "${CALL[@]}"
 [ "$rc" = 0 ] || fail "the shipper's call: exit $rc, want 0"
-printf '%s\n' "$raw" | grep -qxF "state: $sf" || fail "no state: line"
+grep -qxF "state: $sf" <<<"$raw" || fail "no state: line"
 [ "$(printf '%s\n' "$out" | tail -n 1)" = 'done: PR #42' ] || fail "not shipped"
 first="$raw"
 command cp -f "$sf" "$work/rn-sf.keep"
@@ -2487,7 +2487,7 @@ check agent-run-reformat 0
 call_line boundary
 CALLR=("${CALL[@]}")
 own_keys 2 "${CALLR[1]}"
-printf '%s\n' "$raw" | grep -qxF "  report: ${CALLR[1]}" || fail "the boundary: words do not name the block's report: path"
+grep -qxF "  report: ${CALLR[1]}" <<<"$raw" || fail "the boundary: words do not name the block's report: path"
 put_at specifier/soft "${CALLR[1]}"
 run feat "$sf" "${CALLR[@]}"
 check agent-run-reformat-soft 0
@@ -2605,7 +2605,7 @@ put design-reviewer/4b-zero 4-4b
 put design-reviewer/4c-matches 4-4c
 run feat "$sf" "${CALL[@]}" 'agent=planner:p1'
 check agent-ids-batch 0
-printf '%s\n' "$out" | grep -qxF '  continue: p1' || fail "the amend does not continue p1"
+grep -qxF '  continue: p1' <<<"$out" || fail "the amend does not continue p1"
 grep -qxF -- '- Agents: planner p1 (for SendMessage)' "$sf" || fail "Agents does not hold planner p1"
 
 new_case "continue by role: a reformat spawn names the role, not the id" feat
@@ -2614,8 +2614,8 @@ put specifier/today-layout 2-specify
 run feat "$sf" 2 "$R"
 check agent-ids-reformat 0
 [ "${out%%$'\n'*}" = reformat ] || fail "not a reformat"
-printf '%s\n' "$out" | grep -qxF '  continue: specifier' || fail "the reformat spawn does not read continue: specifier"
-printf '%s\n' "$out" | grep -qF 'continue: s0' && fail "the reformat spawn names the recorded id"
+grep -qxF '  continue: specifier' <<<"$out" || fail "the reformat spawn does not read continue: specifier"
+grep -qF 'continue: s0' <<<"$out" && fail "the reformat spawn names the recorded id"
 
 new_case "agent= refused on an agent-run boundary" feat
 S set 'Current phase' '3 Plan'
@@ -2849,7 +2849,7 @@ gate_at() {
       call_line boundary
       zero_reports "$var"
       run feat "$sf" "${CALL[@]}"
-      if printf '%s\n' "$raw" | grep -q "^boundary:	7e	"; then
+      if grep -q "^boundary:	7e	" <<<"$raw"; then
         call_line boundary
         zero_reports
         run feat "$sf" "${CALL[@]}"
@@ -3015,7 +3015,7 @@ c17() {
   put bug-assessor/assess-soft 1-assess
   run fix "$sf" 1 "$R"
   [ "$rc" = 0 ] || fail "exit $rc"
-  if printf '%s\n' "$out" | grep -qxF -- '- issue to create'; then
+  if grep -qxF -- '- issue to create' <<<"$out"; then
     [ "$want" = yes ] || fail "an issue to create reason without a tracker: key"
   else
     [ "$want" = no ] || fail "no issue to create reason"
@@ -3070,7 +3070,7 @@ check gates-feat4-after-hard-3-amended 0
 g3_hard "case 5: feat.3=hard medium, assumptions, then gate 4" medium assume
 [ "$(sed -n 1p <<<"$out")" = hard: ] || fail "gate 3 not hard"
 [ "$(sed -n 2p <<<"$out")" = '- gates: hard' ] || fail "gate 3: gates: hard is not the first reason"
-printf '%s\n' "$out" | grep -qxF -- '- assumption 2 needs you' || fail "gate 3: no assumption reason"
+grep -qxF -- '- assumption 2 needs you' <<<"$out" || fail "gate 3: no assumption reason"
 call_line 'answer call'
 run feat "$sf" "${CALL[@]}" 'answer: approved (user: "ok")'
 call_line boundary

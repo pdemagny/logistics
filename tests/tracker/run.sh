@@ -186,9 +186,9 @@ tracker set-status brief '#11'
 expect_rc 0
 expect_out 'tracker: #11 set to "Brief" (added to board)'
 expect_ops "TrackerItem TrackerAdd TrackerSet"
-grep '"op": "TrackerSet"' "$case_dir/requests" | grep -q '"option": "opt_brief"' ||
+grep -q '"option": "opt_brief"' < <(grep '"op": "TrackerSet"' "$case_dir/requests") ||
   fail "TrackerSet's option is not the Brief option ID"
-grep '"op": "TrackerSet"' "$case_dir/requests" | grep -q '"item": "PVTI_new1"' ||
+grep -q '"item": "PVTI_new1"' < <(grep '"op": "TrackerSet"' "$case_dir/requests") ||
   fail "TrackerSet's item is not the added item"
 ok
 
@@ -320,8 +320,8 @@ tracker create-issue specs/briefs/tidy.md up/r
 expect_rc 0
 expect_out "tracker: created up/r#13 (without the feat label: up/r has none)"
 [ "$(grep -c '^issue create' "$case_dir/calls")" = 2 ] || fail "want two issue create calls"
-grep '^issue create' "$case_dir/calls" | head -n 1 | grep -q -- '--label feat$' || fail "the first call lacks --label feat"
-grep '^issue create' "$case_dir/calls" | tail -n 1 | grep -qv -- '--label' || fail "the retry kept --label"
+grep -q -- '--label feat$' < <(grep '^issue create' "$case_dir/calls" | head -n 1) || fail "the first call lacks --label feat"
+grep -qv -- '--label' < <(grep '^issue create' "$case_dir/calls" | tail -n 1) || fail "the retry kept --label"
 ok
 
 # 10. Symlinked path: specs/briefs points outside the repo, so the brief is
@@ -449,7 +449,7 @@ tracker create-issue .specify/bugs/login-timeout/assessment.md up/r
 expect_rc 0
 expect_out "tracker: created up/r#9 (without the bug label: up/r has none)"
 [ "$(grep -c '^issue create' "$case_dir/calls")" = 2 ] || fail "want two issue create calls"
-grep '^issue create' "$case_dir/calls" | tail -n 1 | grep -qv -- '--label' || fail "the retry kept --label"
+grep -qv -- '--label' < <(grep '^issue create' "$case_dir/calls" | tail -n 1) || fail "the retry kept --label"
 command rm -f -- "$case_dir/calls" "$case_dir/issue-url"
 tracker create-issue .specify/bugs/login-timeout/assessment.md up/r
 expect_rc 1
