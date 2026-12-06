@@ -878,7 +878,7 @@ printf 'a, modified\n' >"$sn/a.txt"
 git -C "$sn" add -N u.txt
 run unchanged "$sf" "$tok"
 expect_ok "unchanged"
-git -C "$sn" status --porcelain | grep -q 'reports' && fail "reports/ does not ignore itself"
+grep -q 'reports' < <(git -C "$sn" status --porcelain) && fail "reports/ does not ignore itself"
 # reports/ is left out even when its .gitignore is gone
 command mv -f "$sn/specs/x/reports/.gitignore" "$work/gi-saved"
 snap

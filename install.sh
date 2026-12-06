@@ -95,7 +95,7 @@ has_agent() {
 
 # Installed as a Claude Code plugin: its skills and agents live in the plugin cache.
 has_plugin() {
-  claude plugin list 2>/dev/null | grep -q 'logistics@'
+  grep -q 'logistics@' < <(claude plugin list 2>/dev/null)
 }
 
 case "$cmd" in

@@ -306,7 +306,7 @@ std_notes
 ship prepare
 want_rc 0
 [ "$(cat "$top/specs/001-x/reports/.gitignore")" = '*' ] || fail ".gitignore not put back"
-git -C "$top" log --name-only --format= refs/remotes/origin/main..HEAD | grep -q '/reports/' && fail "a reports/ path was committed"
+grep -q '/reports/' < <(git -C "$top" log --name-only --format= refs/remotes/origin/main..HEAD) && fail "a reports/ path was committed"
 ok
 
 # --- notes ---------------------------------------------------------------------------
@@ -369,7 +369,7 @@ ship prepare
 want_rc 0
 subjects
 [ "$S" = $'docs(specs): specify x\nfeat(x): add new' ] || fail "subjects: $S"
-git -C "$top" log --name-only --format= refs/remotes/origin/main..HEAD | grep -q 'reports' && fail "a reports/ path was committed"
+grep -q 'reports' < <(git -C "$top" log --name-only --format= refs/remotes/origin/main..HEAD) && fail "a reports/ path was committed"
 ok
 
 new_case "publish: no handoff"
@@ -467,7 +467,7 @@ ship publish
 want_rc 0
 subjects
 [ "$S" = $'docs(specs): specify x\nfeat(x): add new' ] || fail "subjects: $S"
-git -C "$top" show HEAD:src/a.sh | grep -q 'echo fix' || fail "the fix is not in its commit"
+grep -q 'echo fix' < <(git -C "$top" show HEAD:src/a.sh) || fail "the fix is not in its commit"
 index_empty
 git -C "$top" diff --quiet HEAD -- src/a.sh || fail "src/a.sh left uncommitted"
 ok
@@ -494,8 +494,8 @@ ship prepare
 want_rc 0
 subjects
 [ "$S" = $'docs(specs): specify x\nfeat(x): add new\ndocs: guide' ] || fail "subjects: $S"
-git -C "$top" show HEAD:README.md | grep -qx 'See specs/001-x/plan.md and specs/xy.' || fail "README.md not rewritten"
-git -C "$top" show HEAD:docs/guide.md | grep -qx 'Contract: specs/001-x/contracts/a.md' || fail "docs/guide.md not rewritten"
+grep -qx 'See specs/001-x/plan.md and specs/xy.' < <(git -C "$top" show HEAD:README.md) || fail "README.md not rewritten"
+grep -qx 'Contract: specs/001-x/contracts/a.md' < <(git -C "$top" show HEAD:docs/guide.md) || fail "docs/guide.md not rewritten"
 grep -qx 'See specs/001-x for its history.' "$top/docs/notes.md" || fail "docs/notes.md was changed"
 [ -z "$(git -C "$top" status --porcelain -- README.md docs)" ] || fail "a rewritten file is left uncommitted"
 ok
@@ -517,7 +517,7 @@ for h in $(git -C "$org" rev-list refs/heads/main..refs/heads/feat-x); do
   files_of "$h"
   [[ "$FO" != *specs/001-x* ]] || fail "a pushed commit holds specs/001-x: $FO"
 done
-git -C "$top" show refs/heads/feat-x:specs/002-x/spec.md | grep -q 'specs/002-x/plan.md' || fail "spec.md not rewritten"
+grep -q 'specs/002-x/plan.md' < <(git -C "$top" show refs/heads/feat-x:specs/002-x/spec.md) || fail "spec.md not rewritten"
 grep -q 'specs/001-x' "$top/docs/notes.md" || fail "docs/notes.md was changed"
 [[ "$raw" == *'Left uncommitted: '*docs/notes.md* ]] || fail "docs/notes.md not on Left uncommitted"
 # shellcheck disable=SC2016 # backticks of the Markdown line, not a command
@@ -709,7 +709,7 @@ golden ship-blocked
 undone
 [[ "$raw" != *"$long"* ]] || fail "the value reached the report"
 [[ "$raw" == *'Left uncommitted: '*docs/extra.md* ]] || fail "the unclaimed file is not on Left uncommitted"
-git -C "$top" status --porcelain | grep -q 'reports' && fail "reports/ shows in git status"
+grep -q 'reports' < <(git -C "$top" status --porcelain) && fail "reports/ shows in git status"
 ok
 
 new_case "stop: a block after numbering puts the PR's own files back"
@@ -796,7 +796,7 @@ golden ship-conflict
 [ ! -e "$top/.git/rebase-merge" ] && [ ! -e "$top/.git/rebase-apply" ] || fail "the rebase was not aborted"
 subjects
 [ "$S" = $'docs(specs): specify x\nfeat(x): add new' ] || fail "subjects: $S"
-! git -C "$top" diff --name-only --diff-filter=U | grep -q . || fail "unmerged files left"
+! grep -q . < <(git -C "$top" diff --name-only --diff-filter=U) || fail "unmerged files left"
 [ ! -e "$top/specs/001-x/reports/ship-handoff.md" ] || fail "a handoff was written"
 no_push
 ok
@@ -845,7 +845,7 @@ no_push
 command rm -f "$SHIP_CASE/fail-repo"
 ship publish
 want_rc 0
-git -C "$org" show refs/heads/feat-x:src/a.sh | grep -q 'echo fix' || fail "the fix was not pushed"
+grep -q 'echo fix' < <(git -C "$org" show refs/heads/feat-x:src/a.sh) || fail "the fix was not pushed"
 subjects
 [ "$S" = $'docs(specs): specify x\nfeat(x): add new' ] || fail "subjects: $S"
 ok
@@ -865,8 +865,8 @@ ship publish
 want_rc 0
 subjects
 [ "$S" = $'docs(specs): specify x\nfeat(x): add new' ] || fail "subjects: $S"
-! git -C "$org" log --format=%s refs/heads/main..refs/heads/feat-x | grep -q '^fixup! ' || fail "a fixup! commit was pushed"
-git -C "$org" show refs/heads/feat-x:src/a.sh | grep -q 'echo fix' || fail "the fix was not pushed"
+! grep -q '^fixup! ' < <(git -C "$org" log --format=%s refs/heads/main..refs/heads/feat-x) || fail "a fixup! commit was pushed"
+grep -q 'echo fix' < <(git -C "$org" show refs/heads/feat-x:src/a.sh) || fail "the fix was not pushed"
 ok
 
 new_case "stop: a gh failure after a renumber, then publish again with the earlier number's paths"
@@ -887,7 +887,7 @@ ship publish
 want_rc 0
 [ "$(git -C "$org" rev-parse refs/heads/feat-x)" = "$(git -C "$top" rev-parse HEAD)" ] || fail "feat-x not pushed"
 [ -f "$top/specs/002-x/reports/8-ship.md" ] || fail "the report is not under the new dir"
-! git -C "$org" log --format=%s refs/heads/main..refs/heads/feat-x | grep -q '^fixup! ' || fail "a fixup! commit was pushed"
+! grep -q '^fixup! ' < <(git -C "$org" log --format=%s refs/heads/main..refs/heads/feat-x) || fail "a fixup! commit was pushed"
 ok
 
 # pushed_to_own_name: origin's main is as before ($main_before), feat-x is HEAD
@@ -1071,9 +1071,9 @@ files_of HEAD~1
 [ "$FO" = src/new.sh ] || fail "check-fix commit files: $FO"
 files_of HEAD
 [ "$FO" = specs/001-x/feat-state.md ] || fail "Log commit files: $FO"
-git -C "$top" show HEAD:specs/001-x/feat-state.md | grep -qx -- '- Current phase: done (shipping)' ||
+grep -qx -- '- Current phase: done (shipping)' < <(git -C "$top" show HEAD:specs/001-x/feat-state.md) ||
   fail "Current phase not restored"
-git -C "$top" show HEAD:specs/001-x/feat-state.md | grep -qx -- '- \[x\] rebase — moved onto main' ||
+grep -qx -- '- \[x\] rebase — moved onto main' < <(git -C "$top" show HEAD:specs/001-x/feat-state.md) ||
   fail "the Log line is not committed"
 [ "$(git -C "$top" merge-base HEAD refs/remotes/origin/main)" = "$(git -C "$top" rev-parse refs/remotes/origin/main)" ] ||
   fail "not rebased onto origin/main"
@@ -1119,8 +1119,8 @@ reb prepare
 want_rc 0
 bi="$(printf '%s\n' "$out" | sed -n '/^Brought in:$/,/^Left uncommitted:/p')"
 [ "$(printf '%s\n' "$bi" | grep -c '^- @H')" = 20 ] || fail "not 20 Brought in: lines"
-printf '%s\n' "$bi" | grep -qx -- '- … and 2 more' || fail "no '… and 2 more' line"
-printf '%s\n' "$bi" | grep -q ' main: n 1$' || fail "not oldest first"
+grep -qx -- '- … and 2 more' <<<"$bi" || fail "no '… and 2 more' line"
+grep -q ' main: n 1$' <<<"$bi" || fail "not oldest first"
 subjects
 [ "$S" = $'docs(specs): specify x\nfeat(x): add new\ndocs(specs): log rebase onto '"$(git -C "$top" rev-parse --short=7 refs/remotes/origin/main)" ] ||
   fail "subjects: $S"
