@@ -2,17 +2,17 @@
 # Versions are the ones the current release was tested with.
 
 [tools]
-claude = "2.1.308"              # runs /feat and its agents
-gh = "2.103.3"                  # phase 8 pushes and opens the PR; board tracking
-"pypi:specify-cli" = "1.2.1"    # Spec Kit: `specify init` in each project
-apm = "0.34.0"                  # installs the package (`apm install`, `mise run test:apm`)
-node = "24.22.1"                # npx, for `install.sh deps` (skills CLI)
-uv = "0.13.4"                   # backend for the pypi: tools
-shellcheck = "0.11.0"           # lints install.sh, the scripts and their tests
+claude = "2.1.337"              # runs /feat and its agents
+gh = "2.106.1"                  # phase 8 pushes and opens the PR; board tracking
+"pypi:specify-cli" = "1.4.8"    # Spec Kit: `specify init` in each project
+apm = "0.39.4"                  # installs the package (`apm install`, `mise run test:apm`)
+node = "26.14.0"                # npx, for `install.sh deps` (skills CLI)
+uv = "0.13.13"                   # backend for the pypi: tools
+shellcheck = "0.12.0"           # lints install.sh, the scripts and their tests
 actionlint = "1.7.12"           # lints .github/workflows
-hugo-extended = "0.167.0"       # builds the documentation website
-go = "1.27.1"                   # Hugo fetches its theme as a Go module
-d2 = "0.9.0"                    # renders the diagrams in docs/img (`mise run diagrams`)
+hugo-extended = "0.171.0"       # builds the documentation website
+go = "1.27.4"                   # Hugo fetches its theme as a Go module
+d2 = "0.10.1"                    # renders the diagrams in docs/img (`mise run diagrams`)
 
 [tasks.lint]
 description = "shellcheck the shell scripts (preflight.sh and trail.sh included) and their tests (tests/preflight and tests/trail included), actionlint the workflows, grep the skills for the state-file wording state.sh replaced, grep both SKILL.md files for a size table or a gate table, both and harness.md for merge rules 2-6 and the base and repair check prose, harness.md and move.md for the Harness values step.sh replaced (step.sh applies those rules now), both SKILL.md files for the setup prose preflight.sh replaced, the bug assessor and the implementer for the rename, slug and redaction prose trail.sh replaced, compile the Python test stub and measure.py (checked against Python 3.11), check sizes.tsv and the size tables' copies match sizes.json, validate the Claude Code plugin, check every agent denies Artifact, EnterWorktree and Skill, check the six agents' Last step paragraphs are the same"
