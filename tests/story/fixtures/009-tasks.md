@@ -84,8 +84,8 @@ description: "Tasks for soft-design-gate"
 
 - [x] T010 [US5] In `.apm/skills/feat/SKILL.md` section 4, write the Log paragraph (contract §6, FR-010): soft `- [x] 4 Design review — auto-applied <ids | none>; skipped <id> (reviewer: "<why>"), …`; hard `- [x] 4 Design review — picked <ids> | none picked; rejected <id> (user: "<words>"), <id> (as recommended), …`; one indented line per finding `    - <id> <artifact>: <section> — <a few words> — rec: <value>` (a `[sec]` finding gives its title only); accepted design findings are the `auto-applied` and `picked` ids (phase 7 gives accepted `[sec]` ones to lens 7b); `skipped` and rejected `D` findings reach later reviewers as rejected findings.
 - [x] T011 [P] [US5] In `.apm/agents/feat-shipper.agent.md` (about line 74), where "accepted design findings" are read, add their source: "(the `auto-applied` and `picked` ids of the `4 Design review` Log line; `accepted` in older runs)". Report format unchanged.
-- [x] T012 [P] [US5] In `docs/workflow.md`, edit the phase table row 4 (Gate cell: hard only on a finding that needs you (`user`), a user-call assumption, a constitution violation, a blocker, a size increase, a paraphrase that contradicts the brief or an unchecked checklist item after a soft phase 2, else soft and the `apply` findings are applied, always hard for large; Produces cell: a paraphrase, findings D1… with recommendations) and, in `### 4 Design review`, replace the paragraph from "Each `D…` gets a recommendation" through "…the accepted ones" with the reviewer-recommends rules (plan.md section 4). Keep the planner amend pass text. No re-alignment of the table.
-- [x] T013 [P] [US5] In `docs/usage.md`, replace the "Answering a gate" example's "I recommend accepting" with the reviewer's recs, `user` first (contract §7), rewrite the paragraph below it (on small and medium the gate stops only when something needs your call; "ok" applies every `apply` and leaves every `skip`; a `user` finding needs its own answer) and change the plain-words example to "apply D1, leave D2: behind the VPN".
+- [x] T012 [P] [US5] In `docs/develop/workflow/_index.md`, edit the phase table row 4 (Gate cell: hard only on a finding that needs you (`user`), a user-call assumption, a constitution violation, a blocker, a size increase, a paraphrase that contradicts the brief or an unchecked checklist item after a soft phase 2, else soft and the `apply` findings are applied, always hard for large; Produces cell: a paraphrase, findings D1… with recommendations) and, in `### 4 Design review`, replace the paragraph from "Each `D…` gets a recommendation" through "…the accepted ones" with the reviewer-recommends rules (plan.md section 4). Keep the planner amend pass text. No re-alignment of the table.
+- [x] T013 [P] [US5] In `docs/use/_index.md`, replace the "Answering a gate" example's "I recommend accepting" with the reviewer's recs, `user` first (contract §7), rewrite the paragraph below it (on small and medium the gate stops only when something needs your call; "ok" applies every `apply` and leaves every `skip`; a `user` finding needs its own answer) and change the plain-words example to "apply D1, leave D2: behind the VPN".
 - [x] T014 [P] [US5] In `docs/diagrams/gates.d2` line 26, set the label to `cc -> you: check the spec, decide on findings that need you, if any {class: maybe}`; in `docs/diagrams/chain.d2`, set the `g4` label to `you check the spec,\ndecide on findings\nthat need you` (class `maybe` unchanged).
 - [x] T015 [P] [US5] In `README.md`, change the chain alt text "you check the spec and decide on findings, then spec and plan are amended" to "you check the spec and decide on findings that need you, then spec and plan are amended". Leave the gates alt text.
 - [x] T016 [US5] Run `mise run diagrams` to re-render `docs/img/gates.svg` and `docs/img/chain.svg` (after T014); `docs/img/models.svg` must come out unchanged.
@@ -97,7 +97,7 @@ description: "Tasks for soft-design-gate"
 ## Phase 8: Polish and checks
 
 - [x] T017 Run `mise run lint` and `mise run test:apm` from the worktree root; both must pass (FR-015, SC-005). Fix any `/feat`-only-word or shellcheck complaint in the touched files.
-- [x] T018 Run the quickstart §2 text checks and confirm each SC-004 grep finds no match (`grep -n 'above nice-to-have' .apm/skills/feat/SKILL.md`; `grep -n 'real finding\|finding above' docs/workflow.md README.md docs/usage.md`; `grep -n 'decide on the findings\|decide on findings,' docs/workflow.md README.md docs/usage.md docs/diagrams/gates.d2`; `grep -n 'decide on findings {' docs/diagrams/chain.d2`), `grep -n 'I recommend' docs/usage.md` shows nothing on a `D` finding, and `git diff --quiet origin/main -- .apm/skills/feat/references/harness.md .apm/skills/fix/SKILL.md .apm/agents/feat-code-reviewer.agent.md docs/diagrams/models.py` exits 0.
+- [x] T018 Run the quickstart §2 text checks and confirm each SC-004 grep finds no match (`grep -n 'above nice-to-have' .apm/skills/feat/SKILL.md`; `grep -n 'real finding\|finding above' docs/develop/workflow/_index.md README.md docs/use/_index.md`; `grep -n 'decide on the findings\|decide on findings,' docs/develop/workflow/_index.md README.md docs/use/_index.md docs/diagrams/gates.d2`; `grep -n 'decide on findings {' docs/diagrams/chain.d2`), `grep -n 'I recommend' docs/use/_index.md` shows nothing on a `D` finding, and `git diff --quiet origin/main -- .apm/skills/feat/references/harness.md .apm/skills/fix/SKILL.md .apm/agents/feat-code-reviewer.agent.md docs/diagrams/models.py` exits 0.
 - [x] T019 Walk quickstart §3 cases A to H against section 4 of `.apm/skills/feat/SKILL.md` (reading only) and fix any case that gives the wrong gate. Also confirm section 4 tells `/feat` to work from the reviewer's report and never to read the spec or plan for this (FR-013).
 
 ---
@@ -115,8 +115,8 @@ description: "Tasks for soft-design-gate"
 ```text
 After T010:
 Task: T011 feat-shipper.agent.md
-Task: T012 docs/workflow.md
-Task: T013 docs/usage.md
+Task: T012 docs/develop/workflow/_index.md
+Task: T013 docs/use/_index.md
 Task: T014 docs/diagrams/*.d2
 Task: T015 README.md
 ```

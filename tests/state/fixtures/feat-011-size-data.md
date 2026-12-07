@@ -30,13 +30,13 @@ Models and efforts are written by hand in:
   the phase number inside the label cell, e.g. "1 Brief review
   (`/brief`)");
 - `.apm/skills/fix/SKILL.md`, `## Size table` (same shape);
-- `docs/workflow.md`, `## Size × phase matrix`: the same rows with a
+- `docs/develop/workflow/_index.md`, `## Size × phase matrix`: the same rows with a
   separate `#` column, other labels ("Brief review", "Tasks + analyze",
   "Implement (×1 per story)", "∥" on parallel lenses), no `Loads`, plus a
   "1 Brief / your session" row and a `huge` column;
-- `docs/workflow.md`, `/fix`'s `### Size matrix` (no `Loads`; row 2 is
+- `docs/develop/workflow/_index.md`, `/fix`'s `### Size matrix` (no `Loads`; row 2 is
   "Fix (review fixes and moves)"; one row overflows its column);
-- `docs/workflow.md`, `## Agents`: its "small size" column, not
+- `docs/develop/workflow/_index.md`, `## Agents`: its "small size" column, not
   column-padded (the bug assessor's cell holds both modes: "opus · medium
   (assess), sonnet · medium (test)");
 - `.apm/skills/brief/SKILL.md`: row 1 written out as prose ("small and
@@ -71,7 +71,7 @@ commit; only the SVG is checked (CI renders and diffs `docs/img`).
   - rewrites the text between HTML comment markers in
     `.apm/skills/feat/SKILL.md`, `.apm/skills/fix/SKILL.md`,
     `.apm/skills/brief/SKILL.md` (an inline pair around row 1's sentence)
-    and `docs/workflow.md` (both matrices and the agents table). Table
+    and `docs/develop/workflow/_index.md` (both matrices and the agents table). Table
     markers wrap the whole table, header included;
   - adds the docs-only parts as fixed template text: the "your session"
     row, the `huge` column ("first capability's size" on row 1, "—"
@@ -169,14 +169,14 @@ commit; only the SVG is checked (CI renders and diffs `docs/img`).
 ## Constraints / decisions already made
 - Python 3.11 or later, standard library only (constitution V), run with
   `python3 -I`.
-- Markers are HTML comments (as release-please's in `docs/install.md`);
+- Markers are HTML comments (as release-please's in `docs/use/start/install.md`);
   the website renders raw HTML (`hugo.toml`: `unsafe = true`), so they
   stay invisible there.
 - `measure.py` stays the only script in the shipped `scripts/`; the JSON
   ships, the generator does not.
 - Every place naming `models.py` or "read from the size table" follows
   the rename and the new source: `mise.toml`'s `py_compile` list (lint),
-  its `diagrams` task and description, and `docs/workflow.md`'s "drawn
+  its `diagrams` task and description, and `docs/develop/workflow/_index.md`'s "drawn
   from the size table by `mise run diagrams`".
 - The CI step that renders and diffs `docs/img` stays.
 - #28 reads this JSON; its path and format are a contract for #28's
@@ -192,7 +192,7 @@ commit; only the SVG is checked (CI renders and diffs `docs/img`).
     - Unchecked checklist items: none
 - [x] brief moved into this file; specs/briefs/size-data.md deleted
 - [x] 3 Plan — plan.md, research.md, data-model.md, quickstart.md, contracts/sizes-json.md, contracts/sizes-cli.md; no size trigger, no blocker, no new dependency; constitution pass (III amended, 1.2.0 → 1.3.0)
-    - Planner assumptions (all needs user: no, recommended: keep): 1. one command is `mise run diagrams` (writes copies, then renders); 2. one marker pair wraps the whole agents table, only `small size` cells replaced and table re-padded; 3. JSON shape `{"feat":{"rows":[…],"groups":{"4":{size:[[ids]]},"7":{…}}},"fix":{"rows":[…]}}`, row `{id,label,agent,loads:[…],small|medium|large:{model,effort}}`, no version field, unknown keys fail; 4. diagram column titles fixed in the generator, fail if `/feat` phases differ; 5. only haiku/sonnet/opus and low…max accepted; 6. wording updates beyond FR-016 (SKILL.md source-of-truth sentences, docs/usage.md Tuning, CONTRIBUTING.md, check.yml comment, CLAUDE.md Python bullet); 7. exit 0 clean / 1 drift / 2 error, generate writes nothing on error; 8. constitution 1.3.0 (MINOR); 9. note for #28: installed sizes.json can disagree with hand-tuned tables
+    - Planner assumptions (all needs user: no, recommended: keep): 1. one command is `mise run diagrams` (writes copies, then renders); 2. one marker pair wraps the whole agents table, only `small size` cells replaced and table re-padded; 3. JSON shape `{"feat":{"rows":[…],"groups":{"4":{size:[[ids]]},"7":{…}}},"fix":{"rows":[…]}}`, row `{id,label,agent,loads:[…],small|medium|large:{model,effort}}`, no version field, unknown keys fail; 4. diagram column titles fixed in the generator, fail if `/feat` phases differ; 5. only haiku/sonnet/opus and low…max accepted; 6. wording updates beyond FR-016 (SKILL.md source-of-truth sentences, docs/use/_index.md Tuning, CONTRIBUTING.md, check.yml comment, CLAUDE.md Python bullet); 7. exit 0 clean / 1 drift / 2 error, generate writes nothing on error; 8. constitution 1.3.0 (MINOR); 9. note for #28: installed sizes.json can disagree with hand-tuned tables
     - Markers: `<!-- sizes-start NAME -->` / `<!-- sizes-end NAME -->`, NAME in feat-table, fix-table, brief-review (inline), feat-matrix, fix-matrix, agents-table; CLI `sizes.py [--root DIR] [--check | --d2]`
 - [x] 4 Design review — auto-applied D1, D2, D3; skipped D4 (reviewer: "R4 already records this as accepted; the same command fixes it"), D5 (reviewer: "decided in the brief"); spec assumptions 1–5 kept at their recommendations; checklist: none; paraphrase matches the brief
     - D1 data-model.md: Row table — schema forbids only `|` in label; tighten label/agent/loads, reject unknown top and skill keys — rec: apply

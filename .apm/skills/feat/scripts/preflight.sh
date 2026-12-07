@@ -1010,7 +1010,7 @@ elif [ "$kind" = symptom ] && [ "$has_words" = 0 ]; then
 fi
 
 emit kind "$kind"
-[ -n "${CLAUDE_CODE_FORK_SUBAGENT:-}" ] || emit 'spawn note' 'to wait for each agent instead of running it in the background, add "env": {"CLAUDE_CODE_FORK_SUBAGENT": "0"} to <repo>/.claude/settings.local.json (docs/install.md): one model call less per agent spawn in interactive sessions; "1" keeps background spawns and hides this note'
+[ -n "${CLAUDE_CODE_FORK_SUBAGENT:-}" ] || emit 'spawn note' 'to wait for each agent instead of running it in the background, add "env": {"CLAUDE_CODE_FORK_SUBAGENT": "0"} to <repo>/.claude/settings.local.json (docs/use/start/install.md section 4): one model call less per agent spawn in interactive sessions; "1" keeps background spawns and hides this note'
 case "$skill:$kind" in
   *:empty)
     if [ "$skill" = feat ]; then

@@ -6,18 +6,19 @@ coordinates a bugfix, `.apm/skills/tiny/SKILL.md` makes a trivial change in
 one session) and the phase subagents
 (`.apm/agents/*.agent.md`), distributed three ways from one source, for Claude Code only: an APM
 package (`apm.yml`), a Claude Code plugin (`.claude-plugin/`), and
-`install.sh` for development. See README.md and docs/install.md.
+`install.sh` for development. See README.md and docs/use/start/install.md.
 
 When changing it:
 - `.apm/skills/feat/sizes.json` is the source of models, efforts, loads and
   both skills' reviewer groups (`/feat` phases 4 and 7, `/fix` phase 4).
   Edit it and run `mise run diagrams`: that regenerates
   `.apm/skills/feat/sizes.tsv` (what `step.sh` reads; never edit it in the
-  repo), the matrices and agents table in `docs/workflow.md`, and row 1's
+  repo), the matrices and agents table in
+  `docs/develop/workflow/_index.md`, and row 1's
   sentence in `.apm/skills/brief/SKILL.md`. Neither `/feat` nor `/fix`
   holds a size table. Never edit between a `sizes-start`/`sizes-end`
   marker pair by hand; `mise run lint` fails on drift. The reviewer-group
-  prose in `docs/workflow.md` stays hand-written and changes with the
+  prose in `docs/develop/workflow/` stays hand-written and changes with the
   groups.
   Agent frontmatter carries no `model`, `effort`, `tools` or `color`
   (`/feat` and `/fix` pass the model and effort `step.sh` prints per
@@ -38,7 +39,7 @@ When changing it:
   `mise run lint` greps them.
 - Adding or removing a third-party skill: update `dependencies` in
   `apm.yml`, `deps` in `install.sh`, the `npx skills add` line in
-  `docs/install.md` and its table, and the agent's `skills:` (or the lens in
+  `docs/use/start/install.md` and its table, and the agent's `skills:` (or the lens in
   `feat-code-reviewer.md`), `loads` in `sizes.json`, and, for a lens skill,
   the lens list and install line in `preflight.sh`.
 - Agent prompts end with a fixed report format; `step.sh` parses it and
@@ -91,9 +92,15 @@ When changing it:
   in a commit message (release-please would copy it into the release PR
   and move the closed card back to In review); follow-ups are new issues.
 - The website (GitHub Pages, `.github/workflows/docs.yml`) is Hugo with the
-  hugo-book theme over README.md and `docs/` (`hugo.toml` mounts them). A
-  new page in `docs/` needs `title` and `weight` front matter; link repo
-  files outside `docs/` with absolute GitHub URLs, pages with relative ones.
+  Hextra theme over README.md and `docs/` (`hugo.toml` mounts them). A
+  new page in `docs/` needs `title` and `weight` front matter, a
+  `**For**:` line, and a line in its own folder's "I want to | See" table
+  (a group's table lists pages, a section's its groups and direct pages);
+  link repo files outside `docs/` with absolute GitHub URLs, pages with
+  relative ones, images root-relative (`/docs/img/…`). Bumping Hextra in
+  `go.mod` means re-diffing `layouts/_markup/render-link.html` against the
+  new release and re-checking the pinned FlexSearch version in
+  `hugo.toml`. See `docs/develop/contributing/writing-docs.md`.
 - Tools and tasks are in `mise.toml`: `mise run lint` and `mise run
   test:apm` before committing. Bump the tool pins there when you test on
   newer versions.
