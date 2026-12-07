@@ -1,0 +1,31 @@
+Tool use                        before   since    diff
+  feat-implementer
+    calls/task                       3       -
+    multi-tool                      0%      0%     0pp
+    bash reads/spawn               0.5     0.5       0
+    refused/spawn                    0       0       0
+    classifier                       0       0       0
+    guard                            0       0       0
+    other                            0       0       0
+  feat-code-reviewer
+    multi-tool                     33%      0%   -33pp
+    bash reads/spawn                 2       1      -1
+    refused/spawn                    3       1      -2
+    classifier                       1       1       0
+    guard                            1       0      -1
+    other                            1       0      -1
+  feat-shipper
+    multi-tool                       -       -
+    bash reads/spawn                 0       0       0
+    refused/spawn                    0       0       0
+    classifier                       0       0       0
+    guard                            0       0       0
+    other                            0       0       0
+  feat-planner
+    multi-tool                     50%       -
+    bash reads/spawn                 0       -
+    refused/spawn                    0       -
+    classifier                       0       -
+    guard                            0       -
+    other                            0       -
+exit 0

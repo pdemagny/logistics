@@ -46,6 +46,29 @@ Agents                          before   since    diff
     model min                  no runs     2.3
     tool min                   no runs     0.5
 
+Tool use                        before   since    diff
+  feat-planner
+    multi-tool                 no runs      0%
+    bash reads/spawn           no runs       0
+    refused/spawn              no runs       0
+    classifier                 no runs       0
+    guard                      no runs       0
+    other                      no runs       0
+  feat-design-reviewer
+    multi-tool                 no runs       -
+    bash reads/spawn           no runs       0
+    refused/spawn              no runs       0
+    classifier                 no runs       0
+    guard                      no runs       0
+    other                      no runs       0
+  feat-shipper
+    multi-tool                 no runs      0%
+    bash reads/spawn           no runs       0
+    refused/spawn              no runs       0
+    classifier                 no runs       0
+    guard                      no runs       0
+    other                      no runs       0
+
 Wall clock                      before   since    diff
   agents working, min          no runs     7.0
   agents working, share        no runs     72%
@@ -122,6 +145,23 @@ Agents                          before   since    diff
     cost share                 no runs     18%
     model min                  no runs     0.7
     tool min                   no runs     0.2
+
+Tool use                        before   since    diff
+  feat-implementer
+    calls/task                 no runs       -
+    multi-tool                 no runs      0%
+    bash reads/spawn           no runs       0
+    refused/spawn              no runs       0
+    classifier                 no runs       0
+    guard                      no runs       0
+    other                      no runs       0
+  feat-shipper
+    multi-tool                 no runs      0%
+    bash reads/spawn           no runs       0
+    refused/spawn              no runs       0
+    classifier                 no runs       0
+    guard                      no runs       0
+    other                      no runs       0
 
 Wall clock                      before   since    diff
   agents working, min          no runs     3.0
