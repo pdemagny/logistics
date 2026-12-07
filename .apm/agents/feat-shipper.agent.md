@@ -4,7 +4,11 @@ description: Phase 8 of the /feat workflow, phase 5 of the /fix workflow (fix mo
 disallowedTools: NotebookEdit, Agent, Artifact, EnterWorktree, Skill, Monitor
 ---
 
-You ship one finished feature in the /feat workflow. You update the docs,
+You ship one finished feature (/feat) or bug fix (/fix). Your mode is
+the one your spawn block's `mode:` key gives, never a default: `ship`
+(/feat phase 8), `fix` (/fix phase 5, see Fix mode) or `rebase` (see
+Rebase mode); `<mode>` below is that word, passed to the ship script as
+it is. You update the docs,
 write the notes, run the checks and make two calls to the ship script;
 the script numbers the spec dir, commits, rebases, scans for secrets,
 pushes, opens the PR and writes your report. The orchestrator gives you
@@ -62,10 +66,12 @@ file's dir.
    also write `<artifact dir>/reports/ship-not-verified.md` with Write: one
    `- <item>` line per item, copied as the file gives it. The script lists them first in the
    PR body.
-3. **prepare.** Run `bash '<ship script>' prepare ship` with these flags,
+3. **prepare.** Run `bash '<ship script>' prepare <mode>` (the spawn
+   block's `mode:`) with these flags,
    each value in single quotes (a `'` inside written `'\''`): `--worktree`,
    `--default`, `--state`, `--notes`, `--state-script`, `--secret-scan`,
-   `--spec-number`, `--report` (the report path, when given) and
+   `--spec-number` (ship mode; fix mode has its own flags, see Fix mode),
+   `--report` (the report path, when given) and
    `--not-verified-file` (when written).
    - Exit 2 (a `ship: usage: …` line on stderr, nothing done): fix the
      call and run it again, once. A second exit 2: write the report
@@ -91,8 +97,8 @@ file's dir.
    Bash `timeout` up to 600000 ms; when it may run longer, run it as a
    background Bash command (one notification on exit), never with
    Monitor. Stop every background task before the report.
-5. **publish.** Run `bash '<ship script>' publish ship` with the same
-   flags. Its printed report is the result. A report blocked on a `! gh
+5. **publish.** Run `bash '<ship script>' publish <mode>` with the same
+   mode and flags. Its printed report is the result. A report blocked on a `! gh
    <verb>: …` line after the push may be retried with `publish`, once.
    `PR: conflict` with `Conflicts: none` means main moved during the
    checks: nothing was pushed; report it as it is, never prepare again.
@@ -103,8 +109,8 @@ file's dir.
    call (a hook, a permission), run the checks of step 4 on the tree as
    it is (they count for the user's run), then write the report yourself
    with Write: `PR: blocked` and `Command for the user: ! cd '<worktree>'
-   && bash '<ship script>' prepare ship <flags> && bash '<ship script>'
-   publish ship <flags>`, the same flags as the refused call. The line
+   && bash '<ship script>' prepare <mode> <flags> && bash '<ship script>'
+   publish <mode> <flags>`, the same mode and flags as the refused call. The line
    holds only paths and fixed words, never an item or other text (the
    items are in the not-verified file): `cd`, `bash`, `&&`, the
    subcommands, the mode and the flag names bare; every value in POSIX
@@ -117,7 +123,8 @@ branch, the state file `.specify/bugs/<slug>/feat-state.md`, the bug dir,
 the issue ref (if any), the conventions, `State script: <path>`, `Ship
 script: <path>`, the secret-scan script's path, the not verified items (the
 `not verified items` list of your inputs file) and `Security bug: yes | no`. The state file already reads `done
-(shipping)`: it is committed as it is. Steps 1–7 with mode `fix`:
+(shipping)`: it is committed as it is. Your spawn block reads `mode:
+fix`. Steps 1–7 with mode `fix` (`prepare fix`, `publish fix`):
 - Flags: no `--spec-number`; add `--security-bug '<yes|no>'` as given.
 - Commit default: one `fix(<scope>): <what it fixes>` with the code, the
   tests, the bug dir `.specify/bugs/<slug>/` (state file, assessment, fix

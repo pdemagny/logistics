@@ -2043,7 +2043,10 @@ enter_ship() {
   # humanize on: the row's humanize line (row_get) and humanizer's path
   if [[ $F_HUM == on ]]; then hum_skill; fi
   qlog "- [x] $SHIP Ship"
-  spawn_row "$SHIP" ship "$SHIP-ship"
+  # the shipper's ship.sh mode: /fix ships in fix mode, /feat in ship mode
+  local smode=ship
+  if [[ $SKILL == fix ]]; then smode=fix; fi
+  spawn_row "$SHIP" "$smode" "$SHIP-ship"
   if [[ $F_HUM == on ]]; then skey 'skill humanizer' "$HSK"; fi
   not_verified_lists
   slist 'not verified items' ${NVL[@]+"${NVL[@]}"}

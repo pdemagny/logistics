@@ -3,7 +3,7 @@ base: same
 counts: 0 findings, 0 to apply, 0 skipped
 spawn: feat-shipper
   row: 5
-  mode: ship
+  mode: fix
   model: sonnet
   effort: medium
   report: @TOP@/specs/x/reports/5-ship.md
