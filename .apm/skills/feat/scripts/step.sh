@@ -2115,6 +2115,13 @@ story_state() {
   case ${LG[lw]} in
     "- [x] 6 $u — not verified:"*) if (( lg < lw )); then ST_DONE=1; fi ;;
     "- [x] 6 $u — checks failed (retry 1 of 1): "*)
+      if has_sub "$lw" '    - override: hard — '; then
+        answer_of "$lw"
+        case $AK in
+          '' | changed | 'back to '* | stop) ;;
+          *) ST_DONE=1; return 0 ;;
+        esac
+      fi
       ST_RETRY=1 ST_RETRY_LINE=${LG[lw]#"- [x] 6 $u — checks failed (retry 1 of 1): "} ;;
   esac
 }
