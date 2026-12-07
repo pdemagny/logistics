@@ -23,6 +23,11 @@ Agents
   feat-implementer             1           1            2       1500         34%        1.5       0.1
   feat-shipper                 1           1            2       1000         21%        0.7       0.2
 
+Tool use
+  type                      calls/task  multi-tool  bash reads/spawn  refused/spawn  classifier  guard  other
+  feat-implementer                   -          0%                 0              0           0      0      0
+  feat-shipper                                  0%                 0              0           0      0      0
+
 Wall clock                         min  share
   agents working                   3.0    90%
   waiting for the user             0.0     0%

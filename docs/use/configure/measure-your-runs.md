@@ -141,6 +141,36 @@ split: a gap in the agent's transcript ended by a model reply is model
 time, one ended by a tool result is tool time. Per-spawn figures are the
 mean over that run's spawns of the type.
 
+**Tool use**: right under Agents, one row per agent type, each figure a
+median over the runs where it has a value. Per-spawn columns are the mean
+over that run's spawns of the type.
+- `calls/task`: implementers only (`-` for other types). The model calls of
+  the implementer spawns whose last `Tasks done:` line lists at least one
+  task ID, divided by the number of IDs those lines list (a ratio of sums,
+  not a mean of ratios). The line is read from the spawn's own output only,
+  never from tool inputs or results. A range such as `T001–T004` counts as
+  four; `n/a`, `none` or no line leaves the spawn out.
+- `multi-tool`: the share of the spawn's model calls that carry two or more
+  tool calls, of the calls that carry at least one.
+- `bash reads/spawn`: Bash calls that only read, meaning a command that,
+  after a leading `cd <dir> &&` and `rtk ` are dropped, starts with `grep`,
+  `rg`, `sed -n`, `cat`, `head`, `tail`, `ls`, `find` or `wc`. A chained
+  command counts once, by its first word. False positives are accepted: a
+  `cat` that writes through a redirect still counts as a read. A type that
+  never calls Bash shows 0.
+- `refused/spawn`: tool calls that never ran, split by cause into
+  `classifier` (auto mode's classifier gave no verdict or denied the call),
+  `guard` (the worktree isolation guard) and `other` (a hook block, you
+  rejecting the call, or a tool refusing its input). Tool input errors,
+  such as an Edit whose `old_string` is not found, a Read of a missing file
+  or a Write before a Read, count as refusals under `other`, because the
+  call never ran. A command that ran and exited non-zero is not counted.
+- `-` means the run has no value for that figure (no implementer spawn
+  with task IDs, for instance); it is left out of the median.
+
+No command, result or report text is stored or printed: the figures are
+counts.
+
 **Wall clock**, in minutes and as a share of the run's duration, split
 along the coordinator's own timeline, each gap between two of its events
 going to what ended it:
@@ -175,6 +205,9 @@ calls show each side's total and number of runs with no diff, since totals
 over different numbers of runs don't subtract. The comparison is a
 difference of medians and nothing more: with a handful of runs on each
 side, read it as a hint.
+
+A `Tool use` section follows the Agents section, one block per agent type
+with a before, since and diff row per figure.
 
 ## Weights and prices
 
@@ -233,6 +266,9 @@ use are ignored.
   transcript records. A worktree counts for its repo, but a worktree
   outside the repo's directory that no longer exists can't be traced back,
   so it counts as its own repo.
+- Refusals are recognised from the start of a tool result marked as an
+  error. Wording this reader doesn't know falls to `other`, so a new
+  Claude Code message can hide a classifier or guard refusal there.
 - First-request sizes are characters, not tokens, and come from each
   type's first spawn in a run.
 - Messages you queue while the coordinator works, and other records that

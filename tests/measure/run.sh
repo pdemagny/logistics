@@ -78,7 +78,10 @@ install_fixtures "$here/fixtures/projects" "$work/config/projects"
 # fixtures/edge: sessions that must not end the report, under their own
 # config dir so no other case selects them (the `edge` case).
 install_fixtures "$here/fixtures/edge" "$work/edge/projects"
-chmod -R a-w "$work/config" "$work/edge"
+# fixtures/tool-use: the Tool use figures (`tool-use*` cases), also under
+# their own config dir so no existing case selects them.
+install_fixtures "$here/fixtures/tool-use" "$work/tool-use/projects"
+chmod -R a-w "$work/config" "$work/edge" "$work/tool-use"
 
 # --- cases --------------------------------------------------------------------
 
@@ -556,6 +559,73 @@ for want in "sess-async-1|2" "sess-fg-1|0"; do
 done
 printf 'ok %s\n' "$current"
 
+# run_tool_use <case> [args...]: runs measure.py from app over the tool-use
+# fixtures (CLAUDE_CONFIG_DIR=$work/tool-use), fails on fixture text (SECRET-)
+# or a traceback anywhere in the output, and compares only the Tool use table
+# or section (its title line to the next blank line, or the end) plus
+# `exit <code>` with expected/<case>.txt.
+run_tool_use() {
+  current="$1"
+  shift
+  local dir="$work/cases/$current" rc=0
+  mkdir -p "$dir"
+  (cd "$work/app" && CLAUDE_CONFIG_DIR="$work/tool-use" python3 -I "$script" "$@") \
+    >"$dir/stdout" 2>"$dir/stderr" || rc=$?
+  if grep -q 'SECRET-\|Traceback' "$dir/stdout" "$dir/stderr"; then
+    fail "output holds fixture or error text" "$dir/stdout"
+  fi
+  {
+    awk '/^Tool use/ { on = 1 } on && /^$/ { exit } on' "$dir/stdout"
+    printf 'exit %s\n' "$rc"
+  } >"$dir/actual"
+  if ! diff -u "$expected/$current.txt" "$dir/actual" >"$dir/diff"; then
+    fail "output differs from ${expected#"$here/"}/$current.txt" "$dir/diff"
+  fi
+  printf 'ok %s\n' "$current"
+}
+
+# tool-use-na: --session sess-tool-2 (fixtures/tool-use), SC-004. Every call
+# is one model call carrying at most one tool call, so the usage is the same
+# everywhere (10 in + 10 out = 60 x sonnet 3 = 180 units) and the cost order
+# is the number of calls: implementers E and F 3 + 3 = 6, reviewer 2,
+# shipper 1.
+#   implementer E: [Bash ls] (a read), [Edit], text `Tasks done: n/a` (no
+#   IDs). F: [Edit] whose new_string and [Bash printf ...] whose command
+#   hold a `Tasks done:` line (neither is read), text with no line. No spawn
+#   lists an ID: calls/task `-`. multi-tool 0 calls with 2+ tools / 4 = 0%;
+#   bash reads (1 + 0) / 2 spawns = 0.5 (printf is not a read); no refusals.
+#   reviewer: [Bash head] answered by a classifier denial, text: multi-tool
+#   0 / 1 = 0%, reads 1, refused 1 (classifier). shipper: text only,
+#   multi-tool `-`.
+run_tool_use tool-use-na --session sess-tool-2
+
+# tool-use: --session sess-tool-1 (fixtures/tool-use), SC-001 to SC-003 and
+# SC-006. Every call is one model call carrying at most one tool call, or
+# two tool calls sharing a message id (a multi-tool call).
+#   implementers t11 to t14, calls 10 + 5 + 3 + 3; tasks 3 (the handback's
+#   last `Tasks done: T001–T003`; the Write and Edit lines are earlier or
+#   not read), 2 (T004, T005; T005a counts 0), then `n/a` and `none` with no
+#   IDs: calls/task (10 + 5) / (3 + 2) = 3, spawns with no ID left out.
+#   No two tools share a message: multi-tool 0%. Bash reads: t11 has
+#   `cd SECRET-d && rtk grep` and `sed -n` (reads), `git status` (not):
+#   (2 + 0 + 0 + 0) / 4 = 0.5. No refusals.
+#   reviewer t16: classifier no-verdict, guard in <tool_use_error>, `Exit code
+#   1` (ran, not counted), Read input error (other): refused 3, one each.
+#   Tool-bearing calls 3 (two Bash share a message id): 1 / 3 = 33%; reads
+#   grep and cat 2.
+#   planner t15: Read + Grep share a message, then a Read: 1 / 2 = 50%.
+#   shipper t17: text only, multi-tool `-`.
+run_tool_use tool-use --session sess-tool-1
+
+# tool-use-report: the default report over the tool-use fixtures (both
+# runs), the table of FR-001 as the default mode prints it.
+run_tool_use tool-use-report
+
+# tool-use-compare: --compare-since 2026-04-05 puts sess-tool-1 (2026-04-01)
+# before and sess-tool-2 (2026-04-10) since: the Tool use section with
+# before / since / diff rows per type (SC-005).
+run_tool_use tool-use-compare --compare-since 2026-04-05
+
 # window: one date bound only; the missing side prints as `start` or `now`
 # (docs/use/configure/measure-your-runs.md). No golden file: one fixed line each, exit 0.
 current="window"
@@ -594,6 +664,13 @@ grep -q '^weight: ' <<<"$front" || fail "docs/use/configure/measure-your-runs.md
 line="$(tail -n 1 "$dir/stdout")"
 [[ "$line" == weights:* ]] || fail "--help does not end with the weights line" "$dir/stdout"
 grep -qxF -- "$line" "$page" || fail "docs/use/configure/measure-your-runs.md does not quote: $line"
+for col in 'calls/task' 'multi-tool' 'bash reads/spawn' 'refused/spawn' 'classifier' 'guard' 'other'; do
+  grep -qF -- "\`$col\`" "$page" || fail "docs/use/configure/measure-your-runs.md does not name the column $col"
+done
+flat="$(tr '\n' ' ' <"$page" | tr -s ' ')"
+# shellcheck disable=SC2016
+grep -qF 'count as refusals under `other`' <<<"$flat" ||
+  fail "docs/use/configure/measure-your-runs.md does not say tool input errors count under other"
 printf 'ok %s\n' "$current"
 
 # install-check (FR-021): install.sh check with stubs first on PATH (claude
@@ -686,7 +763,7 @@ printf 'ok %s\n' "$current"
 # The fixtures were read from read-only files and directories (chmod a-w at
 # setup): every case above ran on them.
 current="read-only fixtures"
-if [ -n "$(find "$work/config" "$work/edge" -perm /222 -print -quit)" ]; then
+if [ -n "$(find "$work/config" "$work/edge" "$work/tool-use" -perm /222 -print -quit)" ]; then
   fail "a fixture is writable"
 fi
 printf 'ok %s\n' "$current"

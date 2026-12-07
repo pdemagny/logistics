@@ -12,7 +12,9 @@ Read-only and offline: files are only opened for reading, nothing is written
 but the report on stdout (usage errors on stderr), no network, no
 subprocess. It prints only counts, tool names, agent types, model ids,
 session ids, dates and repo paths, never a message, prompt, tool output,
-file content or error text.
+file content or error text. To classify, it reads the start of an error
+result, the first words of a Bash command and the `Tasks done:` line of an
+implementer's own report, and stores only counts.
 
 Python 3.11 or later, standard library only.
 Usage: python3 measure.py [options]   (--help lists them)
@@ -53,6 +55,17 @@ TOKEN_KINDS = ("input", "cache_write_5m", "cache_write_1h", "cache_read", "outpu
 SPAWN_TOOLS = ("Agent", "Task")
 WAIT_TOOLS = SPAWN_TOOLS + ("SendMessage",)  # calls whose result the coordinator waits for
 SHIPPER = "feat-shipper"
+IMPLEMENTER = "feat-implementer"
+# A Bash command whose first word (after `cd <dir> &&` and `rtk `) is one of
+# these, or `sed -n`, reads rather than changes (research R4).
+READ_WORDS = ("grep", "rg", "cat", "head", "tail", "ls", "find", "wc")
+# Where an error result's text starts, per cause of refusal (research R1).
+CLASSIFIER_PREFIXES = (
+    "The server-side auto mode classifier",
+    "Permission for this action was denied by the Claude Code auto mode classifier",
+)
+GUARD_PREFIXES = ("This session is isolated in the worktree", "This agent is isolated in the worktree")
+CAUSES = ("classifier", "guard", "other")
 
 
 def wnum(x):
@@ -501,6 +514,66 @@ def first_request(recs):
             "system": system_chars, "files": files, "instructions": instructions}
 
 
+_BASH_PREFIX = re.compile(r"""cd[ \t]+(?:'[^']*'|"[^"]*"|\S+)[ \t]*&&[ \t]*|rtk[ \t]+""")
+_TASKS_DONE = re.compile(r"^Tasks done:[ \t]*(.*)$", re.MULTILINE)
+_ID_RANGE = re.compile(r"T([0-9]+)[\u2013-]T?([0-9]+)")
+_ID_ONE = re.compile(r"T([0-9]+)")
+_EXIT = re.compile(r"Exit code [0-9]+")
+
+
+def bash_read(command):
+    """Whether a Bash command reads (research R4): the first word decides."""
+    command = command.lstrip()
+    while True:
+        m = _BASH_PREFIX.match(command)
+        if m is None:
+            break
+        command = command[m.end() :].lstrip()
+    words = command.split(None, 2)
+    if not words:
+        return False
+    return words[0] in READ_WORDS or words[:2] == ["sed", "-n"]
+
+
+def refusal(block):
+    """The cause of a refused call from its error result: "classifier",
+    "guard" or "other"; None when the command ran and failed (research R1).
+    Only the first 200 characters are looked at; the text is never kept."""
+    content = block.get("content")
+    if isinstance(content, list):
+        text = "".join(as_str(as_dict(b).get("text")) or "" for b in content if as_dict(b).get("type") == "text")
+    else:
+        text = as_str(content) or ""
+    text = text[:200].strip()
+    for prefix in ("<tool_use_error>", "Error: "):
+        if text.startswith(prefix):
+            text = text[len(prefix) :].lstrip()
+    if _EXIT.match(text):
+        return None
+    if text.startswith(CLASSIFIER_PREFIXES):
+        return "classifier"
+    if text.startswith(GUARD_PREFIXES):
+        return "guard"
+    return "other"
+
+
+def task_count(text):
+    """The task IDs of the last `Tasks done:` line of `text`, or None when it
+    has none (research R2, R3). Tokens as step.sh's id_list reads them; any
+    other token counts 0."""
+    found = _TASKS_DONE.findall(text)
+    if not found:
+        return None
+    total = 0
+    for token in re.split(r"[ \t,]+", found[-1]):
+        m = _ID_RANGE.fullmatch(token)
+        if m:
+            total += max(int(m.group(2)) - int(m.group(1)) + 1, 0)
+        elif _ID_ONE.fullmatch(token):
+            total += 1
+    return total
+
+
 def parse_agent(path, meta_path, inv_time, spawned_type):
     """One agent of the run ({"type": ..., ...}), None if it started before
     the invocation; with a left-out reason, the agent holds only its type."""
@@ -524,6 +597,8 @@ def parse_agent(path, meta_path, inv_time, spawned_type):
     calls = Calls()
     model_s = tool_s = 0.0
     prev = None
+    bash_reads, tasks = 0, None
+    refused = dict.fromkeys(CAUSES, 0)
     for rec in recs:
         kind = rec.get("type")
         if kind not in ("assistant", "user"):
@@ -534,15 +609,36 @@ def parse_agent(path, meta_path, inv_time, spawned_type):
         msg = as_dict(rec.get("message"))
         gap = (t - prev).total_seconds() if prev is not None else 0.0
         if kind == "assistant":
-            calls.add(rec, msg, t)
+            uses = calls.add(rec, msg, t)
             model_s += gap
-        elif any(b.get("type") == "tool_result" for b in blocks(msg)):
-            tool_s += gap
+            # The agent's own output only: its text, a Write's content, a
+            # handback's message; never an Edit or Bash input (FR-006).
+            texts = [as_str(b.get("text")) for b in blocks(msg) if b.get("type") == "text"]
+            for b in uses:
+                name, given = as_str(b.get("name")), as_dict(b.get("input"))
+                if name == "Bash" and isinstance(given.get("command"), str):
+                    bash_reads += bash_read(given["command"])
+                elif name == "Write":
+                    texts.append(given.get("content"))
+                elif name == "SubagentHandback":
+                    texts.append(given.get("message"))
+            for text in texts:
+                if isinstance(text, str) and (n := task_count(text)) is not None:
+                    tasks = n
+        else:
+            results = [b for b in blocks(msg) if b.get("type") == "tool_result"]
+            if results:
+                tool_s += gap
+            for b in results:
+                cause = refusal(b) if b.get("is_error") is True else None
+                if cause:
+                    refused[cause] += 1
         prev = t
     done, reason = calls.finish()
     if reason:
         return agent, reason
-    agent.update(first_time=first, calls=done, model_s=model_s, tool_s=tool_s, recs=recs)
+    agent.update(first_time=first, calls=done, model_s=model_s, tool_s=tool_s, recs=recs,
+                 bash_reads=bash_reads, refused=refused, tasks=tasks)
     return agent, None
 
 
@@ -905,6 +1001,17 @@ def share(part, total):
     return part / total if total else 0.0
 
 
+def share_or_none(part, total):
+    return part / total if total else None
+
+
+def calls_task(spawns):
+    """Model calls per task done, over the spawns that list task IDs; None
+    when none does (FR-005)."""
+    done = [a for a in spawns if a["tasks"]]
+    return share_or_none(sum(len(a["calls"]) for a in done), sum(a["tasks"] for a in done))
+
+
 def run_figures(run, weights, missing):
     coord = run["calls"]
     coord_units = sum(call_units(c, weights, missing) for c in coord)
@@ -944,6 +1051,14 @@ def run_figures(run, weights, missing):
             "model_s": mean([a["model_s"] for a in lst]),
             "tool_s": mean([a["tool_s"] for a in lst]),
             "first_request": fr,
+            "calls_task": calls_task(lst) if t == IMPLEMENTER else None,
+            "multi": share_or_none(
+                sum(1 for a in lst for c in a["calls"] if len(c["tools"]) >= 2),
+                sum(1 for a in lst for c in a["calls"] if c["tools"]),
+            ),
+            "bash_reads": mean([a["bash_reads"] for a in lst]),
+            "refused": mean([sum(a["refused"].values()) for a in lst]),
+            **{cause: mean([a["refused"][cause] for a in lst]) for cause in CAUSES},
         }
     wall = dict(run["timeline"])
     duration = sum(wall.values())
@@ -977,6 +1092,10 @@ def median(values):
     return statistics.median(values) if values else None
 
 
+TYPE_KEYS = ("spawns", "calls", "ctx_first", "share", "model_s", "tool_s",
+             "calls_task", "multi", "bash_reads", "refused", *CAUSES)
+
+
 def aggregate(figs):
     """Medians over runs (research R10); failed tool calls as totals."""
     agg = {"n": len(figs)}
@@ -987,7 +1106,7 @@ def aggregate(figs):
     agg["types"] = {}
     for t in sorted({t for f in figs for t in f["types"]}):
         per = [f["types"][t] for f in figs if t in f["types"]]
-        row = {k: median([p[k] for p in per]) for k in ("spawns", "calls", "ctx_first", "share", "model_s", "tool_s")}
+        row = {k: median([p[k] for p in per]) for k in TYPE_KEYS}
         row["runs"] = len(per)
         recorded = [p["first_request"] for p in per if p["first_request"] is not None]
         row["first_request"] = None
@@ -1058,6 +1177,20 @@ def render_block(heading, agg, single=False):
         lines.append(
             f"  {safe(t):<24}{runs_cell}{fnum(x['spawns']):>12}{fnum(x['calls']):>13}{ftok(x['ctx_first']):>11}"
             f"{fpct(x['share']):>12}{fmin(x['model_s']):>11}{fmin(x['tool_s']):>10}"
+        )
+
+    lines += [
+        "",
+        "Tool use",
+        f"  {'type':<24}{'calls/task':>12}{'multi-tool':>12}{'bash reads/spawn':>18}{'refused/spawn':>15}"
+        f"{'classifier':>12}{'guard':>7}{'other':>7}",
+    ]
+    for t in order:
+        x = agg["types"][t]
+        per_task = fnum(x["calls_task"]) if t == IMPLEMENTER else ""
+        lines.append(
+            f"  {safe(t):<24}{per_task:>12}{fpct(x['multi']):>12}{fnum(x['bash_reads']):>18}{fnum(x['refused']):>15}"
+            f"{fnum(x['classifier']):>12}{fnum(x['guard']):>7}{fnum(x['other']):>7}"
         )
 
     w = agg["wall"]
@@ -1190,6 +1323,20 @@ def render_compare(heading, before, since):
             ("model_s", "model min", fmin, None),
             ("tool_s", "tool min", fmin, None),
         ):
+            lines.append(line(label, ("types", t, key), fmt, dfmt, indent=4, width=LABEL - 2))
+
+    lines += ["", head("Tool use")]
+    for t in types:
+        lines.append(f"  {safe(t)}")
+        for key, label, fmt, dfmt in (
+            ("calls_task", "calls/task", fnum, None),
+            ("multi", "multi-tool", fpct, fpp),
+            ("bash_reads", "bash reads/spawn", fnum, None),
+            ("refused", "refused/spawn", fnum, None),
+            *((cause, cause, fnum, None) for cause in CAUSES),
+        ):
+            if key == "calls_task" and t != IMPLEMENTER:
+                continue
             lines.append(line(label, ("types", t, key), fmt, dfmt, indent=4, width=LABEL - 2))
 
     lines += ["", head("Wall clock")]
