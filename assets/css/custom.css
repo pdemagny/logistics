@@ -1,0 +1,10 @@
+/* Magenta accent and a softer dark background than Hextra's #111; an
+   unlayered :root rule overrides the variable Hextra sets in its theme layer. */
+:root { --primary-hue: 325deg; --primary-saturation: 75%; --primary-lightness: 50%; --hx-color-dark: #1a1a1a; }
+
+/* Lighter magenta in dark mode so link text keeps AA contrast on #1a1a1a. */
+.dark { --primary-hue: 325deg; --primary-saturation: 75%; --primary-lightness: 75%; }
+
+/* Hextra prints the title; hide the page's own # heading (kept for GitHub).
+   The home page has no theme title, so the README's heading stays visible. */
+.content > h1:not(:first-child) { display: none; }
