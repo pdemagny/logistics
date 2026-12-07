@@ -2,7 +2,7 @@ soft
 base: same
 spawn: feat-shipper
   row: 5
-  mode: ship
+  mode: fix
   model: sonnet
   effort: medium
   report: @TOP@/specs/x/reports/5-ship.md

@@ -131,7 +131,7 @@ assess gate: passed
 base: same
 spawn: feat-shipper
   row: 5
-  mode: ship
+  mode: fix
   model: haiku
   effort: low
   report: @TOP@/specs/x/reports/5-ship.md
@@ -274,7 +274,7 @@ assess gate: passed
 base: same
 spawn: feat-shipper
   row: 5
-  mode: ship
+  mode: fix
   model: haiku
   effort: medium
   report: @TOP@/specs/x/reports/5-ship.md
@@ -417,7 +417,7 @@ assess gate: passed
 base: same
 spawn: feat-shipper
   row: 5
-  mode: ship
+  mode: fix
   model: haiku
   effort: high
   report: @TOP@/specs/x/reports/5-ship.md
