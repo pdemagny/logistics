@@ -1007,6 +1007,188 @@ done
 [ ! -e "$PF_CASE/gates-args" ] || fail "tracker.sh gates called on resume or rebase"
 ok
 
+# --- humanize (specs/023-humanize-prose, contracts/setting.md) ----------------------------
+
+HUM_ARGS=('feat x' 'fix #7' 'fix button-crashes slug=button')
+
+new_case "humanize: on in each spelling prints humanize: on after gates (brief, issue, symptom)"
+issue7
+skill_in home humanizer
+for v in 'on' 'On' 'ON' '"on"' "'On'" 'on # comment' '"on" # c'; do
+  on_origin .logistics.yml '# repo settings' "humanize: $v"
+  for args in "${HUM_ARGS[@]}"; do
+    current="humanize: on as $v, $args"
+    # shellcheck disable=SC2086 # the words are the arguments
+    pre $args
+    expect_exit 0
+    expect_line 'humanize: on'
+    [[ "$out" == *$'\ngates: none\nhumanize: on\ndefault: main\n'* ]] || fail "humanize: not between gates: and default:"
+  done
+done
+ok
+
+new_case "humanize: off for every other value prints and checks nothing"
+issue7
+# humanizer absent from HOME: off never looks for it
+for args in "${HUM_ARGS[@]}"; do
+  current="humanize: no file, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key humanize
+done
+on_origin .logistics.yml '# repo settings'
+for args in "${HUM_ARGS[@]}"; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key humanize
+  printf '%s\n' "$out" >"$work/hum-base-${args%% *}-${args##* }"
+done
+for line in 'humanize: off' 'humanize: yes' 'humanize: true' 'humanize:' 'humanize: ' 'humanize:on' \
+  'humanize: "on' "humanize: 'on" 'humanize: onn' 'humanize: on-ish' 'humanize: off # on'; do
+  on_origin .logistics.yml '# repo settings' "$line"
+  for args in "${HUM_ARGS[@]}"; do
+    current="humanize: off as '$line', $args"
+    # shellcheck disable=SC2086 # the words are the arguments
+    pre $args
+    expect_exit 0
+    expect_no_key humanize
+    [ "$out" = "$(cat "$work/hum-base-${args%% *}-${args##* }")" ] || fail "output differs from the same case without the key"
+  done
+done
+current="humanize: off for every other value prints and checks nothing"
+ok
+
+new_case "humanize: the first top-level key counts"
+issue7
+skill_in home humanizer
+on_origin .logistics.yml 'humanize: off' 'humanize: on'
+for args in "${HUM_ARGS[@]}"; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key humanize
+done
+on_origin .logistics.yml 'humanize: on' 'humanize: off'
+for args in "${HUM_ARGS[@]}"; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_line 'humanize: on'
+done
+ok
+
+new_case "humanize: nested is refused by the real tracker.sh, never read"
+issue7
+skill_in home humanizer
+cp "$src/tracker.sh" "$src/secret-scan.sh" "$c/base/.claude/skills/feat/scripts/"
+on_origin .logistics.yml 'tracker:' '  humanize: on'
+for args in "${HUM_ARGS[@]}"; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 1
+  expect_last 'stop: origin/main:.logistics.yml line 2: unknown key'
+  expect_no_key humanize
+done
+on_origin .logistics.yml 'gates:' '  humanize: on'
+for args in "${HUM_ARGS[@]}"; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 1
+  expect_last 'stop: origin/main:.logistics.yml line 2: unknown skill humanize (feat or fix)'
+  expect_no_key humanize
+done
+# beside a real gates section, the top-level key is skipped by the parser
+on_origin .logistics.yml "${GATES_YML[@]}" 'humanize: on'
+pre feat x
+expect_exit 0
+expect_line 'gates: feat.3=hard'
+expect_line 'humanize: on'
+ok
+
+HUM_STOP='stop: humanize is on (origin/main:.logistics.yml) and humanizer isn'\''t installed (searched @TOP@/.claude/skills and ~/.claude/skills; a skill only a plugin provides isn'\''t found): npx -y skills@1.7.6 add https://github.com/blader/humanizer/tree/v4.0.0 -s humanizer -a claude-code -g -y'
+
+new_case "humanize: on finds humanizer in HOME or the main checkout, else stops"
+issue7
+on_origin .logistics.yml 'humanize: on'
+for args in "${HUM_ARGS[@]}"; do
+  current="humanize: on, humanizer missing, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 1
+  [[ "$out" == *$'\ngates: none\nhumanize: on\ndefault: main\n'* ]] || fail "humanize: not between gates: and default:"
+  expect_last "$HUM_STOP"
+  expect_no_key 'skill humanizer'
+done
+skill_in project humanizer
+for args in "${HUM_ARGS[@]}"; do
+  current="humanize: on, humanizer in the main checkout, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_line 'humanize: on'
+  expect_no_key stop
+  expect_no_key 'skill humanizer'
+done
+command rm -rf -- "$top/.claude/skills/humanizer"
+skill_in home humanizer
+for args in "${HUM_ARGS[@]}"; do
+  current="humanize: on, humanizer in HOME, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_line 'humanize: on'
+  expect_no_key stop
+  expect_no_key 'skill humanizer'
+done
+current="humanize: on finds humanizer in HOME or the main checkout, else stops"
+ok
+
+new_case "humanize: a linked worktree's own .claude/skills is never searched"
+issue7
+second_worktree
+mkdir -p "$wt2/.claude/skills/humanizer"
+printf -- '---\nname: humanizer\n---\n' >"$wt2/.claude/skills/humanizer/SKILL.md"
+on_origin .logistics.yml 'humanize: on'
+for args in 'fix #7' 'fix button-crashes slug=button'; do
+  current="humanize: linked worktree only, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre_in "$wt2" $args
+  expect_exit 1
+  expect_last "$HUM_STOP"
+  expect_line 'humanize: on'
+done
+current="humanize: a linked worktree's own .claude/skills is never searched"
+ok
+
+new_case "humanize: off with humanizer missing passes and never mentions it"
+issue7
+for f in 'humanize: off' '# repo settings'; do
+  on_origin .logistics.yml "$f"
+  for args in "${HUM_ARGS[@]}"; do
+    current="humanize: '$f', humanizer missing, $args"
+    # shellcheck disable=SC2086 # the words are the arguments
+    pre $args
+    expect_exit 0
+    [[ "$out" != *humanizer* ]] || fail "output mentions humanizer"
+  done
+done
+current="humanize: off with humanizer missing passes and never mentions it"
+ok
+
+new_case "humanize: resume and rebase print no humanize: line"
+skill_in home humanizer
+on_origin .logistics.yml 'humanize: on'
+printf 'humanize: on\n' >"$top/.logistics.yml"
+for args in 'feat resume' 'feat rebase' 'fix resume' 'fix rebase'; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key humanize
+done
+ok
+
 # --- hooks ---------------------------------------------------------------------------
 
 # Spec Kit's own layout (PyYAML: indentless lists), with a disabled hook and

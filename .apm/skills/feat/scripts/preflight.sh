@@ -15,14 +15,14 @@
 # Mode 1 classifies the argument (kind: brief, issue, symptom, resume,
 # rebase, empty, or a refused one), then runs the steps that kind needs:
 # brief lookup and fields, install, board check, default branch and fetch,
-# gates, hooks, issue title and author, slug. Worktree mode checks its arguments,
+# gates, humanize, hooks, issue title and author, slug. Worktree mode checks its arguments,
 # the bug dir (/fix), renames the branch and checks .logistics.yml; it makes
 # no network call.
 #
 # Output: `key: value` lines on stdout in a fixed order, whatever order the
 # steps run in: kind, usage, rebase target, brief, candidate, brief in
 # checkout, title, size, size note, short name, map, issue, behaviour,
-# acceptance, github, author, install, bug extension, board, gates, default, fetch,
+# acceptance, github, author, install, bug extension, board, gates, humanize, default, fetch,
 # hook won't run, hook would branch or commit, hooks allowed, skill <name>
 # (one per skill: its SKILL.md path), slug, pointer, searched, spawn note,
 # stop; worktree mode: worktree, branch, flag. Text read from the
@@ -63,9 +63,9 @@ slot() {
     'brief in checkout') S=6 ;; title) S=7 ;; size) S=8 ;; 'size note') S=9 ;;
     'short name') S=10 ;; map) S=11 ;; issue) S=12 ;; behaviour) S=13 ;; acceptance) S=14 ;;
     github) S=15 ;; author) S=16 ;; install) S=17 ;; 'bug extension') S=18 ;; board) S=19 ;;
-    gates) S=20 ;; default) S=21 ;; fetch) S=22 ;; "hook won't run") S=23 ;; 'hook would branch or commit') S=24 ;;
-    'hooks allowed') S=25 ;; 'skill '*) S=26 ;; slug) S=27 ;; pointer) S=28 ;; searched) S=29 ;; 'spawn note') S=30 ;; stop) S=99 ;;
-    worktree) S=31 ;; branch) S=32 ;; flag) S=33 ;;
+    gates) S=20 ;; humanize) S=21 ;; default) S=22 ;; fetch) S=23 ;; "hook won't run") S=24 ;; 'hook would branch or commit') S=25 ;;
+    'hooks allowed') S=26 ;; 'skill '*) S=27 ;; slug) S=28 ;; pointer) S=29 ;; searched) S=30 ;; 'spawn note') S=31 ;; stop) S=99 ;;
+    worktree) S=32 ;; branch) S=33 ;; flag) S=34 ;;
     *) S=98 ;;
   esac
 }
@@ -468,15 +468,19 @@ step_base() {
 # step_gates: the gates: section of .logistics.yml as committed on
 # origin/<default> (the tree the run's worktree gets), through tracker.sh's
 # parser (config on stdin, no gh). No file: `none`; a refused section stops
-# with the parser's line, its source named.
+# with the parser's line, its source named. CFG_TEXT = the file's text
+# (empty without a file), for step_humanize.
+CFG_TEXT=""
 step_gates() {
   local ref text o rc=0
   ref="refs/remotes/origin/$DEF:.logistics.yml"
+  CFG_TEXT=""
   if ! git -C "$top" cat-file -e "$ref" 2>/dev/null; then
     emit gates none
     return 0
   fi
   text="$(git -C "$top" show "$ref" 2>/dev/null)" || stop "can't read origin/$DEF:.logistics.yml"
+  CFG_TEXT="$text"
   o="$(printf '%s\n' "$text" | bash "$SDIR_L/tracker.sh" gates "$skill" 2>&1)" || rc=$?
   first_line "$o"
   if [ "$rc" != 0 ]; then
@@ -486,6 +490,37 @@ step_gates() {
     'tracker: gates '?*) emit gates "${L#tracker: gates }" ;;
     *) stop "origin/$DEF:.logistics.yml: tracker.sh gates printed no gates line" ;;
   esac
+}
+
+# step_humanize: the first column-0 `humanize:` line of CFG_TEXT (a nested
+# one never gets here: step_gates stopped on it). Its value, unquoted and
+# without a trailing comment, reads `on` in any case: `humanize: on`.
+# Anything else, no key or no file is off: nothing printed, nothing checked.
+step_humanize() {
+  local line
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    case "$line" in 'humanize:' | 'humanize: '*) ;; *) continue ;; esac
+    scalar "${line#humanize:}" || return 0
+    [ "$(lower "$V")" = on ] || return 0
+    emit humanize on
+    humanizer_found && return 0
+    stop "humanize is on (origin/$DEF:.logistics.yml) and humanizer isn't installed (searched $MAIN_L/.claude/skills and ~/.claude/skills; a skill only a plugin provides isn't found): npx -y skills@1.7.6 add https://github.com/blader/humanizer/tree/v4.0.0 -s humanizer -a claude-code -g -y"
+  done <<<"$CFG_TEXT"
+}
+
+# humanizer_found: 0 when humanizer/SKILL.md is in the main checkout's
+# .claude/skills (MAIN_L, the physical parent of the git common dir, never a
+# linked worktree's) or in ~/.claude/skills. Prints nothing.
+MAIN_L=""
+humanizer_found() {
+  local common
+  common="$(git -C "$top" rev-parse --git-common-dir 2>/dev/null)" || common=".git"
+  case "$common" in /*) ;; *) common="$top/$common" ;; esac
+  MAIN_L="$(cd -P "$common/.." 2>/dev/null && pwd -P)" || MAIN_L="$top"
+  if [ -f "$MAIN_L/.claude/skills/humanizer/SKILL.md" ]; then return 0; fi
+  if [ -n "${HOME:-}" ] && [ -f "$HOME/.claude/skills/humanizer/SKILL.md" ]; then return 0; fi
+  return 1
 }
 
 # --- hooks -----------------------------------------------------------------------
@@ -1018,6 +1053,7 @@ case "$kind" in
     step_board
     step_base
     step_gates
+    step_humanize
     step_hooks
     ;;
   issue | symptom)
@@ -1025,6 +1061,7 @@ case "$kind" in
     step_board
     step_base
     step_gates
+    step_humanize
     step_hooks
     step_issue
     step_slug

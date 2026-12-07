@@ -75,7 +75,7 @@ passes, else keep it in your list. Run the check of each `n/a` item again
 too, and list it again unless it now runs and passes.
 
 **Fix mode** (phase 7): apply the findings in your `apply` list, in this order:
-bugs and security; cuts; performance; readability.
+bugs and security; cuts; performance; readability; prose.
 - Performance: each fix is a hypothesis. Measure the baseline with the
   finding's command, apply that one fix, measure again the same way
   (repeat to see the noise), keep it only if it beats the noise with tests
@@ -83,6 +83,12 @@ bugs and security; cuts; performance; readability.
   finding asks for it.
 - Readability: one change at a time, tests after each; if an existing test
   would have to change, the change alters behaviour: revert it.
+- Prose (`W`), applied last: find the lines by the finding's quote (at its
+  `at:`, or within a few lines, since earlier fixes may have shifted them),
+  replace lines a-b with its `fix:` re-wrapped to the surrounding lines'
+  width, and rewrite no other line; when the quote no longer matches, apply
+  nothing and list the id as `reverted (quote not found)` in `Fixes (fix
+  mode)`.
 - Rerun the checks of step 2 at the end.
 - In `/fix` (its phase 4) fix mode is the same and never touches the bug
   dir's `fix.md`.

@@ -226,6 +226,51 @@ expect_usage
 same "$fx/feat-old-normal.md" "$f"
 ok
 
+new_case "init: Humanize field"
+# Humanize=on writes `- Humanize: on` after the Gates line; off or no field
+# writes the same file as without it; anything else is refused.
+for sk in feat fix; do
+  for val in on off -; do
+    command rm -rf -- "$work/ih" "$work/ih0"
+    extra=()
+    if [ "$val" != - ]; then extra=("Humanize=$val"); fi
+    if [ "$sk" = feat ]; then
+      run init feat "$work/ih/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' 'Gates=feat.3=hard' ${extra[@]+"${extra[@]}"}
+      expect_ok ""
+      run init feat "$work/ih0/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' 'Gates=feat.3=hard'
+    else
+      run init fix "$work/ih/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' ${extra[@]+"${extra[@]}"}
+      expect_ok ""
+      run init fix "$work/ih0/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess'
+    fi
+    expect_ok ""
+    if [ "$val" = on ]; then
+      [ "$(sed -n 11p "$work/ih/feat-state.md")" = "- Gates: $([ "$sk" = feat ] && echo feat.3=hard || echo none)" ] || fail "$sk on: Gates line moved"
+      [ "$(sed -n 12p "$work/ih/feat-state.md")" = "- Humanize: on" ] || fail "$sk on: no Humanize line after Gates"
+      [ "$(sed 12d "$work/ih/feat-state.md")" = "$(cat "$work/ih0/feat-state.md")" ] || fail "$sk on: more than the Humanize line differs"
+    else
+      same "$work/ih0/feat-state.md" "$work/ih/feat-state.md"
+    fi
+  done
+  for val in x On '' 'on '; do
+    command rm -rf -- "$work/ib"
+    if [ "$sk" = feat ]; then
+      run init feat "$work/ib/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' "Humanize=$val"
+    else
+      run init fix "$work/ib/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' "Humanize=$val"
+    fi
+    expect_error "Humanize must be on or off, not: $val"
+    [ ! -e "$work/ib" ] || fail "$val: a refused init created something"
+  done
+done
+# set refuses Humanize: it is fixed for the run.
+copy feat-old-normal.md humanize-set.md
+run set "$f" Humanize on
+expect_usage
+[[ "$out" == *"unknown field Humanize"* ]] || fail "set took Humanize"
+same "$fx/feat-old-normal.md" "$f"
+ok
+
 new_case "init fix: golden, defaults"
 # shellcheck disable=SC2016
 run init fix "$work/i2/feat-state.md" "It's broken" 'it crashes; then $(nothing) runs' \
@@ -249,7 +294,10 @@ names() {
   done
 }
 tmpl="$(names "$harness" '/^```markdown$/,/^## /p')"
-init_names="$(names "$work/i2/feat-state.md" '1,/^## /p')"
+# every field init can write: Humanize only with Humanize=on
+run init fix "$work/i2h/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' Humanize=on
+expect_ok ""
+init_names="$(names "$work/i2h/feat-state.md" '1,/^## /p')"
 [ -n "$tmpl" ] || fail "no template in harness.md"
 [ "$tmpl" = "$init_names" ] || fail "harness template fields: $(echo "$tmpl" | tr '\n' ,) init: $(echo "$init_names" | tr '\n' ,)"
 ok

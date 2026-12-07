@@ -168,6 +168,9 @@ F_TITLE='' F_BRANCH='' F_WT='' F_SIZE='' F_AGENTS='' F_PHASE='' F_ISSUE=''
 # the Gates: field (none when missing: a run started before it; data-model.md
 # of specs/configurable-gates, Gates field)
 F_GATES=none
+# the Humanize: field (off when missing; data-model.md of
+# specs/023-humanize-prose, State file field)
+F_HUM=off
 # the fields as read, which a commit that fails part way puts back (undo_sets)
 O_TITLE='' O_SIZE='' O_AGENTS='' O_PHASE=''
 LG=()   # the Log's lines, gate lines without their tag
@@ -194,6 +197,7 @@ read_state() {
   [[ -f $SF && -r $SF ]] || die "$SF is not a state file"
   F_TITLE='' F_BRANCH='' F_WT='' F_SIZE='' F_AGENTS='' F_PHASE='' F_ISSUE=''
   F_GATES=none
+  F_HUM=off
   LG=() LT=() LOG0=()
   {
     IFS= read -r line || true
@@ -222,9 +226,11 @@ read_state() {
         '- Current phase: '*) F_PHASE=${line#'- Current phase: '} ;;
         '- Issue: '*) F_ISSUE=${line#'- Issue: '} ;;
         '- Gates:'*) F_GATES=${line#'- Gates:'}; F_GATES=${F_GATES# } ;;
+        '- Humanize: '*) F_HUM=${line#'- Humanize: '} ;;
       esac
     done
   } <"$SF"
+  case $F_HUM in on | off) ;; *) die "Humanize: $F_HUM is not on or off" ;; esac
   (( in_log )) || die "$SF has no ## Log"
   O_SIZE=$F_SIZE O_AGENTS=$F_AGENTS O_PHASE=$F_PHASE
 }
@@ -639,17 +645,21 @@ size_col() {
   esac
 }
 
-# row_get <row>: R_AGENT, R_LENS, R_MODEL, R_EFFORT for the run's size
+# row_get <row>: R_AGENT, R_LENS, R_MODEL, R_EFFORT for the run's size: its
+# humanize row line when Humanize is on and it has one, else its default one
 row_get() {
-  local line skill row agent lens size model effort
+  local line skill row agent lens size variant model effort want wants=default
   tsv_load
   size_col
-  for line in ${TSV_R[@]+"${TSV_R[@]}"}; do
-    IFS=$TAB read -r _ skill row agent lens size model effort <<<"$line"
-    if [[ $skill == "$SKILL" && $row == "$1" && $size == "$SC" ]]; then
-      R_AGENT=$agent R_LENS=$lens R_MODEL=$model R_EFFORT=$effort
-      return 0
-    fi
+  [[ $F_HUM != on ]] || wants='humanize default'
+  for want in $wants; do
+    for line in ${TSV_R[@]+"${TSV_R[@]}"}; do
+      IFS=$TAB read -r _ skill row agent lens size variant model effort <<<"$line"
+      if [[ $skill == "$SKILL" && $row == "$1" && $size == "$SC" && $variant == "$want" ]]; then
+        R_AGENT=$agent R_LENS=$lens R_MODEL=$model R_EFFORT=$effort
+        return 0
+      fi
+    done
   done
   die "sizes.tsv has no $1 $SC"
 }
@@ -1066,6 +1076,7 @@ schema() {
           7c) sk L 1 'Performance (7c)' ;;
           7d) sk L 1 'Cuts (7d)'; sk 1 1 net ;;
           7e) sk L 1 'Readability (7e)' ;;
+          7f) sk L 1 'Prose (7f)' ;;
         esac
       done
       sk 1 0 Dismissed; sk W 1 Wrote ;;
@@ -1127,7 +1138,7 @@ pstray() {
   SL='' SK=''
   for k in 'Bugs (7a)' 'Spec (7a)' 'Standards (7a)' 'Acceptance criteria (7a)' \
     'Security (7b)' 'Accepted design findings built (7b)' 'Performance (7c)' \
-    'Cuts (7d)' 'net (7d)' 'Readability (7e)'; do
+    'Cuts (7d)' 'net (7d)' 'Readability (7e)' 'Prose (7f)'; do
     SK=$k
     if [[ $k == 'net (7d)' ]]; then SK=net; fi
     if [[ $1 == "$SK: "* || $1 == "$SK:" ]]; then
@@ -1699,23 +1710,55 @@ reformat() {
   if (( own )); then bline "$1" "${words[@]}"; else out_call 22 'boundary:' "$1" "${words[@]}"; fi
 }
 
-# lens_rows <lenses>: the rows of a group from its lenses (feat: the same ids)
+# lens_rows <lenses>: the rows of a group from its lenses (feat: the same ids;
+# fix: each lens's row through sizes.tsv's row lines, 7f to 4e)
 lens_rows() {
-  local l r=
+  local l r='' line skill row agent lens hit
   if [[ $SKILL == feat ]]; then printf '%s\n' "$1"; return 0; fi
-  for l in ${1//+/ }; do r+="${r:++}4${l#7}"; done
+  tsv_load
+  for l in ${1//+/ }; do
+    hit=
+    for line in ${TSV_R[@]+"${TSV_R[@]}"}; do
+      IFS=$TAB read -r _ skill row agent lens _ <<<"$line"
+      if [[ $skill == "$SKILL" && $lens == "$l" && $agent == *reviewer ]]; then hit=$row; break; fi
+    done
+    [[ -n $hit ]] || die "sizes.tsv has no $SKILL row for lens $l"
+    r+="${r:++}$hit"
+  done
   printf '%s\n' "$r"
 }
 
+# hum_skill: HSK = humanizer's SKILL.md, looked up in the main checkout's
+# .claude/skills (the physical parent of TOP's git common dir, never TOP: a
+# copy the run's branch adds is not read) then ~/.claude/skills, the roots
+# setup checked; none found is a step: error (FR-021). Only called when on
+HSK=
+hum_skill() {
+  local common main
+  if [[ -n $HSK ]]; then return 0; fi
+  common=$(git -C "$TOP" rev-parse --git-common-dir 2>/dev/null) || die "git rev-parse failed in $TOP"
+  case $common in /*) ;; *) common=$TOP/$common ;; esac
+  main=$(CDPATH='' cd -P -- "$common/.." 2>/dev/null && pwd -P) || die "cannot read $common/.."
+  if [[ -f $main/.claude/skills/humanizer/SKILL.md ]]; then
+    HSK=$main/.claude/skills/humanizer/SKILL.md
+  elif [[ -n ${HOME:-} && -f $HOME/.claude/skills/humanizer/SKILL.md ]]; then
+    HSK=$HOME/.claude/skills/humanizer/SKILL.md
+  else
+    die "humanize is on and humanizer isn't installed (searched $main/.claude/skills and ~/.claude/skills): npx -y skills@1.7.6 add https://github.com/blader/humanizer/tree/v4.0.0 -s humanizer -a claude-code -g -y"
+  fi
+}
+
 # spawn_group <rows> <mode> <key>: a reviewer group's first keys, from its
-# group line (any variant); RPATH = its report path
+# group line (any variant), with humanizer's path when its lenses include 7f
+# and Humanize is on; RPATH = its report path
 spawn_group() {
-  local line skill phase size variant rows lenses model effort
+  local line skill phase size variant rows lenses model effort hum=0
   tsv_load
   size_col
   for line in ${TSV_G[@]+"${TSV_G[@]}"}; do
     IFS=$TAB read -r _ skill phase size variant rows lenses model effort <<<"$line"
     if [[ $skill == "$SKILL" && $size == "$SC" && $rows == "$1" ]]; then
+      if [[ $F_HUM == on && +$lenses+ == *+7f+* ]]; then hum=1; hum_skill; fi
       row_get "${1%%+*}"
       new_report "$3"
       IN_L=() IN_ANY=0
@@ -1727,6 +1770,7 @@ spawn_group() {
       skey effort "$effort"
       skey report "$RPATH"
       skey continue fresh
+      if (( hum )); then skey 'skill humanizer' "$HSK"; fi
       return 0
     fi
   done
@@ -1996,8 +2040,11 @@ enter_ship() {
   ship_phase
   qset 'Current phase' 'done (shipping)'
   base_check || return 0
+  # humanize on: the row's humanize line (row_get) and humanizer's path
+  if [[ $F_HUM == on ]]; then hum_skill; fi
   qlog "- [x] $SHIP Ship"
   spawn_row "$SHIP" ship "$SHIP-ship"
+  if [[ $F_HUM == on ]]; then skey 'skill humanizer' "$HSK"; fi
   not_verified_lists
   slist 'not verified items' ${NVL[@]+"${NVL[@]}"}
   sinputs
@@ -2122,18 +2169,45 @@ next_story() {
   enter 7
 }
 
+# run_var: RV = the run's group variant for /feat (humanize when Humanize is
+# on, else default; groups_get falls back to default, so /feat 4 is as off)
+run_var() {
+  RV=default
+  if [[ $SKILL == feat && $F_HUM == on ]]; then RV=humanize; fi
+}
+
+# key_7e: K7E = /feat 7's second-batch key on medium and large, 7-<the
+# lenses of the phase's last group> under the run's variant (7-7e off,
+# 7-7e+7f on); '' on small and in /fix. Sets GR_*: a caller fetches its
+# groups after it
+key_7e() {
+  K7E=
+  [[ $SKILL == feat ]] || return 0
+  run_var
+  groups_get 7 "$RV"
+  [[ $SC != small ]] || return 0
+  K7E=7-${GR_LENSES[${#GR_LENSES[@]} - 1]}
+}
+
 # batch_groups <phase>: GR_* for the phase's reviewer groups (/fix 4 with its
-# variant); GLAST = the last group of the first batch (/feat 7 on medium and
-# large leaves 7e to the second)
+# variant, /feat with the run's); GLAST = the last group of the first batch
+# (/feat 7 on medium and large leaves 7e's group to the second)
 batch_groups() {
   local v=default
   if [[ $SKILL == fix ]]; then
     assess_facts
     if (( ! AF_HAS_PERF )) || [[ $AF_PERF == yes ]]; then v=performance; fi
+    # humanize on: the variant with row 4e (groups_get falls back to default)
+    if [[ $F_HUM == on ]]; then
+      if [[ $v == default ]]; then v=humanize; else v=$v+humanize; fi
+    fi
+  else
+    run_var
+    v=$RV
   fi
   groups_get "$1" "$v"
   GLAST=$(( ${#GR_ROWS[@]} - 1 ))
-  if [[ $SKILL == feat && $1 == 7 && $GLAST -gt 0 && ${GR_LENSES[GLAST]} == 7e ]]; then
+  if [[ $SKILL == feat && $1 == 7 && $GLAST -gt 0 && +${GR_LENSES[GLAST]}+ == *+7e+* ]]; then
     size_col
     if [[ $SC != small ]]; then GLAST=$((GLAST - 1)); fi
   fi
@@ -2194,7 +2268,8 @@ review_spawn() {
 # missing (reformat), as the batch spawned it; RPATH = its report path
 review_respawn() {
   local p=${1%e} l=${2#*-} i
-  if [[ $SKILL:$l == feat:7e ]]; then spawn_7e_block; return 0; fi
+  key_7e
+  if [[ -n $K7E && $2 == "$K7E" ]]; then spawn_7e_block; return 0; fi
   batch_groups "$p"
   if [[ $SKILL:$p == feat:7 || $SKILL:$p == fix:4 ]] && [[ -z $DIFF_BASE ]]; then
     diff_base
@@ -2559,12 +2634,12 @@ merge_rules() {
 }
 
 # merge_ids <design>: D1… in report order; else B (Bugs and Spec), S, P, C,
-# R, [std], each numbered in collection order (lens, report, line); ORD in
-# that print order
+# R, W (Prose), [std], each numbered in collection order (lens, report,
+# line); ORD in that print order
 merge_ids() {
   local d=$1 i g p c
   ORD=()
-  for g in B S P C R std D; do
+  for g in B S P C R W std D; do
     c=0
     for (( i = 0; i < ${#M_SEC[@]}; i++ )); do
       (( M_KEEP[i] )) || continue
@@ -2575,6 +2650,7 @@ merge_ids() {
           Performance) p=P ;;
           Cuts) p=C ;;
           Readability) p=R ;;
+          Prose) p=W ;;
           *) p=std ;;
         esac
       fi
@@ -2599,7 +2675,7 @@ rp_ok() {
 merge_code() {
   local l r it sec secs lenses
   mreset
-  for l in 7a 7b 7c 7d 7e; do
+  for l in 7a 7b 7c 7d 7e 7f; do
     for (( r = 0; r < ${#RP_PATH[@]}; r++ )); do
       rp_ok "$r" || continue
       report_key "${RP_PATH[r]##*/}"
@@ -2613,7 +2689,8 @@ merge_code() {
         7b) secs=Security ;;
         7c) secs=Performance ;;
         7d) secs=Cuts ;;
-        *) secs=Readability ;;
+        7e) secs=Readability ;;
+        *) secs=Prose ;;
       esac
       for sec in $secs; do
         pitems "$sec ($l)"
@@ -2671,15 +2748,15 @@ fsub() {
   esac
 }
 
-# id_group <id>: IG = its group (B, S, [std], C, P, R, D)
+# id_group <id>: IG = its group (B, S, [std], C, P, R, W, D)
 id_group() { IG=${1%%[0-9]*}; }
 
 # apply_ord <index>...: AO = the indices in apply order (bugs and security,
-# standards, cuts, performance, readability; design in its order)
+# standards, cuts, performance, readability, prose; design in its order)
 apply_ord() {
   local g i
   AO=()
-  for g in B S '[std]' C P R D; do
+  for g in B S '[std]' C P R W D; do
     for i in "$@"; do
       id_group "${M_ID[i]}"
       if [[ $IG == "$g" ]]; then AO+=("$i"); fi
@@ -2802,7 +2879,7 @@ log_apply() {
     if [[ ${LG[j]} == '    - dropped: '* ]]; then id=${LG[j]#'    - dropped: '}; d+="${id%% *} "; fi
   done
   [[ $ids != none ]] || ids=
-  for g2 in B S '[std]' C P R D; do
+  for g2 in B S '[std]' C P R W D; do
     for id in ${ids//,/ }; do
       id_group "$id"
       [[ $IG == "$g2" && $d != *" $id "* ]] || continue
@@ -2822,7 +2899,7 @@ log_ids() {
   for j in ${SUBS[@]+"${SUBS[@]}"}; do
     id=${LG[j]#'    - '}
     id=${id%% *}
-    if [[ $id =~ ^([BSPCRD]|\[std\])[0-9]+$ ]]; then MIDS+=("$id"); fi
+    if [[ $id =~ ^([BSPCRDW]|\[std\])[0-9]+$ ]]; then MIDS+=("$id"); fi
   done
 }
 
@@ -2990,14 +3067,15 @@ spawn_7e() {
   out_call 22 'boundary:' 7e "${words[@]}" 'snapshot=@SNAP@'
 }
 
-# spawn_7e_block: lens 7e's spawn block (its cuts: 7d's report among the
-# call's reports); RPATH = its report path
+# spawn_7e_block: the second batch's spawn block, lens 7e's group under the
+# run's variant (its cuts: 7d's report among the call's reports); RPATH = its
+# report path
 spawn_7e_block() {
   local k cuts=none
-  groups_get 7 default
+  key_7e
   diff_base
   out 12 "diff: git diff $DIFF_BASE"
-  spawn_group "${GR_ROWS[${#GR_ROWS[@]} - 1]}" review 7-7e
+  spawn_group "${GR_ROWS[${#GR_ROWS[@]} - 1]}" review "$K7E"
   diff_write
   skey diff "git diff $DIFF_BASE"
   skey 'diff file' "$DIFF_FILE"
@@ -3131,6 +3209,7 @@ review_boundary() {
   local tok=$1 f i turn=1 new rf=0 again=1 slip=0
   [[ -n $A_SNAP ]] || usage "snapshot= missing on a reviewer batch call: $SYN"
   (( ${#A_REPORTS[@]} )) || usage "boundary $tok takes the batch's reports: $SYN"
+  key_7e
   batch_covered "$tok"
   phase_head "$tok"
   role_of "$tok"
@@ -3146,7 +3225,7 @@ review_boundary() {
       new=0
     else
       report_key "${f##*/}"
-      if [[ $tok == 7e && $RK != 7-7e ]] || { [[ $tok != 7e ]] && (( rf )) && [[ "$RFK$FSK" != *" $RK "* ]]; }; then
+      if [[ $tok == 7e && $RK != "$K7E" ]] || { [[ $tok != 7e ]] && (( rf )) && [[ "$RFK$FSK" != *" $RK "* ]]; }; then
         usage "sum= missing for ${f##*/}: $SYN"
       fi
     fi
@@ -3309,9 +3388,10 @@ review_premerge() {
     size_col
     if [[ $SC != small ]]; then
       NO7E=1
+      key_7e
       for f in ${A_REPORTS[@]+"${A_REPORTS[@]}"}; do
         report_key "${f##*/}"
-        if [[ $RK == 7-7e ]]; then NO7E=0; fi
+        if [[ $RK == "$K7E" ]]; then NO7E=0; fi
       done
     fi
   fi
@@ -4433,13 +4513,13 @@ key_ok() {
     feat:4) re='^4-4[a-c](\+4[a-c])*$' ;;
     feat:5) re='^5-tasks$' ;;
     feat:6) re='^6-US[0-9]+$' ;;
-    feat:7 | feat:7e) re='^7-7[a-e](\+7[a-e])*$' ;;
+    feat:7 | feat:7e) re='^7-7[a-f](\+7[a-f])*$' ;;
     feat:7-fixes) re='^7-fixes$' ;;
     feat:8) re='^(8-ship|move)$' ;;
     fix:1) re='^1-assess$' ;;
     fix:2) re='^2-fix$' ;;
     fix:3) re='^3-test$' ;;
-    fix:4) re='^4-7[a-d](\+7[a-d])*$' ;;
+    fix:4) re='^4-7[a-df](\+7[a-df])*$' ;;
     fix:4-fixes) re='^4-fixes$' ;;
     fix:5) re='^(5-ship|move)$' ;;
     *) re='^move$' ;;

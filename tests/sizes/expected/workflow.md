@@ -2,19 +2,21 @@
 
 <!-- sizes-start feat-matrix -->
 
-| #  | Phase           | Agent                  | small          | medium          | large           | huge                         |
-| -- | --------------- | ---------------------- | -------------- | --------------- | --------------- | ---------------------------- |
-| 1  | Brief           | your session           | session        | session         | session         | session, plus capability map |
-| 1  | Brief review    | `feat-brief-reviewer`  | haiku · low    | haiku · low     | sonnet · high   | first capability's size      |
-| 2  | Specify         | `feat-specifier`       | sonnet · low   | sonnet · medium | opus · high     | —                            |
-| 3  | Plan            | `feat-planner`         | opus · xhigh   | opus · xhigh    | opus · max      | —                            |
-| 4a | Security design | `feat-design-reviewer` | sonnet · low   | sonnet · medium | opus · medium   | —                            |
-| 4b | Cost design     | `feat-design-reviewer` | sonnet · low   | haiku · high    | sonnet · high   | —                            |
-| 5  | Tasks           | `feat-tasker`          | sonnet · low   | sonnet · low    | sonnet · medium | —                            |
-| 6  | Implement       | `feat-implementer`     | haiku · high   | sonnet · high   | opus · high     | —                            |
-| 7a | Correctness     | `feat-code-reviewer`   | sonnet · high  | sonnet · medium | opus · medium   | —                            |
-| 7b | Security        | `feat-code-reviewer`   | opus · medium  | sonnet · medium | opus · high     | —                            |
-| 8  | Ship            | `feat-shipper`         | haiku · medium | haiku · medium  | haiku · high    | —                            |
+| #  | Phase              | Agent                  | small          | medium          | large           | huge                         |
+| -- | ------------------ | ---------------------- | -------------- | --------------- | --------------- | ---------------------------- |
+| 1  | Brief              | your session           | session        | session         | session         | session, plus capability map |
+| 1  | Brief review       | `feat-brief-reviewer`  | haiku · low    | haiku · low     | sonnet · high   | first capability's size      |
+| 2  | Specify            | `feat-specifier`       | sonnet · low   | sonnet · medium | opus · high     | —                            |
+| 3  | Plan               | `feat-planner`         | opus · xhigh   | opus · xhigh    | opus · max      | —                            |
+| 4a | Security design    | `feat-design-reviewer` | sonnet · low   | sonnet · medium | opus · medium   | —                            |
+| 4b | Cost design        | `feat-design-reviewer` | sonnet · low   | haiku · high    | sonnet · high   | —                            |
+| 5  | Tasks              | `feat-tasker`          | sonnet · low   | sonnet · low    | sonnet · medium | —                            |
+| 6  | Implement          | `feat-implementer`     | haiku · high   | sonnet · high   | opus · high     | —                            |
+| 7a | Correctness        | `feat-code-reviewer`   | sonnet · high  | sonnet · medium | opus · medium   | —                            |
+| 7b | Security           | `feat-code-reviewer`   | opus · medium  | sonnet · medium | opus · high     | —                            |
+| 7f | Prose, humanize on | `feat-code-reviewer`   | haiku · xhigh  | sonnet · high   | haiku · medium  | —                            |
+| 8  | Ship               | `feat-shipper`         | haiku · medium | haiku · medium  | haiku · high    | —                            |
+| 8  | Ship, humanize on  | `feat-shipper`         | sonnet · low   | sonnet · low    | sonnet · high   | —                            |
 
 <!-- sizes-end feat-matrix -->
 
@@ -22,15 +24,17 @@ Between.
 
 <!-- sizes-start fix-matrix -->
 
-| #  | Phase                 | Agent                | small          | medium         | large         |
-| -- | --------------------- | -------------------- | -------------- | -------------- | ------------- |
-| 1  | Assess                | `feat-bug-assessor`  | opus · low     | opus · medium  | opus · high   |
-| 2  | Fix                   | `feat-implementer`   | haiku · high   | sonnet · high  | opus · high   |
-| 3  | Test                  | `feat-bug-assessor`  | sonnet · high  | sonnet · high  | sonnet · high |
-| 4a | Correctness (lens 7a) | `feat-code-reviewer` | sonnet · high  | sonnet · low   | opus · medium |
-| 4b | Security (lens 7b)    | `feat-code-reviewer` | opus · medium  | haiku · high   | sonnet · max  |
-| 4c | Performance (lens 7c) | `feat-code-reviewer` | sonnet · high  | opus · low     | haiku · low   |
-| 5  | Ship                  | `feat-shipper`       | haiku · medium | haiku · medium | haiku · high  |
+| #  | Phase                        | Agent                | small          | medium         | large          |
+| -- | ---------------------------- | -------------------- | -------------- | -------------- | -------------- |
+| 1  | Assess                       | `feat-bug-assessor`  | opus · low     | opus · medium  | opus · high    |
+| 2  | Fix                          | `feat-implementer`   | haiku · high   | sonnet · high  | opus · high    |
+| 3  | Test                         | `feat-bug-assessor`  | sonnet · high  | sonnet · high  | sonnet · high  |
+| 4a | Correctness (lens 7a)        | `feat-code-reviewer` | sonnet · high  | sonnet · low   | opus · medium  |
+| 4b | Security (lens 7b)           | `feat-code-reviewer` | opus · medium  | haiku · high   | sonnet · max   |
+| 4c | Performance (lens 7c)        | `feat-code-reviewer` | sonnet · high  | opus · low     | haiku · low    |
+| 4e | Prose (lens 7f), humanize on | `feat-code-reviewer` | haiku · xhigh  | sonnet · high  | haiku · medium |
+| 5  | Ship                         | `feat-shipper`       | haiku · medium | haiku · medium | haiku · high   |
+| 5  | Ship, humanize on            | `feat-shipper`       | sonnet · low   | sonnet · low   | sonnet · high  |
 
 <!-- sizes-end fix-matrix -->
 

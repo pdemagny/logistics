@@ -292,7 +292,7 @@ cmd_init() {
     fix) (( $# >= 2 )) || usage "$SYN_INIT" ;;
     *) usage "$SYN_INIT" ;;
   esac
-  local v_Branch='' v_Worktree=none v_Size='' v_Agents=none v_Phase='' v_Conventions=none v_Hooks=none v_Map=none v_Issue=none v_Gates=none
+  local v_Branch='' v_Worktree=none v_Size='' v_Agents=none v_Phase='' v_Conventions=none v_Hooks=none v_Map=none v_Issue=none v_Gates=none v_Humanize=off
   local has_branch=0 has_size=0 has_phase=0
   local src=$1
   if [[ $skill == fix ]]; then title=$1; input=("$2"); shift 2; else shift 1; fi
@@ -311,7 +311,8 @@ cmd_init() {
       Map) v_Map=$value ;;
       Issue) v_Issue=$value ;;
       Gates) v_Gates=$value ;;
-      *) usage "unknown field $name (fields: Branch, Worktree, Size, Agents, Current phase, Conventions, Allowed Spec Kit hooks, Map, Issue, Gates)" ;;
+      Humanize) v_Humanize=$value ;;
+      *) usage "unknown field $name (fields: Branch, Worktree, Size, Agents, Current phase, Conventions, Allowed Spec Kit hooks, Map, Issue, Gates, Humanize)" ;;
     esac
   done
   (( has_branch )) || die "init needs Branch=<value>"
@@ -319,6 +320,7 @@ cmd_init() {
   (( has_phase )) || die "init needs Current phase=<value>"
   valid_size "$v_Size" || die "Size must be small, medium, large or not set, not: $v_Size"
   canon_gates "$skill" "$v_Gates" || die "Gates must be none or canonical $skill gate tokens, not: $v_Gates"
+  case $v_Humanize in on | off) ;; *) die "Humanize must be on or off, not: $v_Humanize" ;; esac
   no_symlink "$f"
   if [[ -e $f ]]; then die "$f exists"; fi
   if [[ $skill == feat ]]; then
@@ -346,8 +348,10 @@ cmd_init() {
     "- Allowed Spec Kit hooks: $v_Hooks"
     "- Map: $v_Map"
     "- Issue: $v_Issue"
-    "- Gates: $v_Gates"
-    '' "$sect" '')
+    "- Gates: $v_Gates")
+  # off writes no line: the file reads as before the setting existed
+  if [[ $v_Humanize == on ]]; then L+=('- Humanize: on'); fi
+  L+=('' "$sect" '')
   if (( ${#input[@]} > 0 )); then L+=("${input[@]}" ''); fi
   L+=('## Log' '')
   write_file "$f"

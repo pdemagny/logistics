@@ -321,7 +321,8 @@ spawn from it, and the coordinator passes them on every agent call.
   `/fix` phase 4) and run `mise run diagrams`, which regenerates
   `sizes.tsv` and the tables in [workflow.md](workflow.md).
 - **In an install**, edit the installed `sizes.tsv`: the `row` line for
-  the phase and size, and every `group` line that names that row. A group
+  the phase, size and variant (`default`, or `humanize` for a spawn with
+  `humanize: on`), and every `group` line that names that row. A group
   line carries its own model and effort (the strongest of its rows), and
   the groups are what `/feat` phases 4 and 7 and `/fix` phase 4 spawn.
 
@@ -352,6 +353,7 @@ so on.
 | `apm` or `specify`: command not found after installing | `uv tool update-shell`, then open a new shell |
 | `/brief`, `/feat`, `/fix` or `/tiny` is not a known command | Restart Claude Code after installing. Installed as a plugin, they are `/logistics:brief` and so on. `install.sh check` lists what is missing ([install.md](install.md#4-check)) |
 | `/fix` stops at setup and names `specify extension add bug` | Run it in the project, then `/fix` again |
+| A run stops at setup with `humanize is on … and humanizer isn't installed` (or `/tiny` with `install humanizer: …`) | The project's `.logistics.yml` has `humanize: on`. Run the `npx` line it prints, then start again; or remove the line (and push) to run without it ([install.md](install.md#8-humanize-the-prose-optional)). A humanizer only a plugin provides isn't found |
 | `tracker: error: …` at the start of a run | Check `.logistics.yml` is committed and pushed, and `gh auth refresh -s project` ([board tracking](install.md#5-board-tracking-optional)); setup's `origin/<default>:.logistics.yml line <n>: …` names a line of the file as pushed (its `gates:` section included): fix that line and push it ([gates](install.md#7-configure-the-gates-optional)) |
 | A `[!] tracker:` line at a gate | A board move failed; the run went on. Move the card by hand |
 | The run ends with a line starting `! cd … && bash … ship.sh prepare …` | The ship script was blocked in the session. Type that line as is: the `!` runs it in Claude Code |

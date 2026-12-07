@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Board tracking for /brief, /feat, /fix and /tiny: moves the feature's issue across the
-# GitHub Projects board named in <repo root>/.logistics.yml.
+# GitHub Projects board named in <repo root>/.logistics.yml. That file holds the
+# `tracker` and `gates` sections, and a top-level `humanize:` that tracker.sh
+# ignores (read by preflight.sh).
 #
 #   tracker.sh check
 #   tracker.sh read-issue <ref>
@@ -265,7 +267,8 @@ gate_value() {
   [ "$v" = auto ] || gcells="$gcells$t=$v "
 }
 
-# parse_config: reads $config (tracker and gates, each optional, any order).
+# parse_config: reads $config (tracker and gates, each optional, any order,
+# and a top-level humanize: that tracker.sh ignores: preflight.sh reads it).
 # Sets the tracker values (their checks only when tracker is present) and
 # $gcells.
 parse_config() {
@@ -278,6 +281,10 @@ parse_config() {
     [[ "$line" =~ $RE_KEY ]] || cfg_err "$n" "not a key: value line"
     indent="${#BASH_REMATCH[1]}" key="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[3]}"
     case "$indent" in 0 | 2 | 4) ;; *) cfg_err "$n" "bad indentation (0, 2 or 4 spaces)" ;; esac
+    # a top-level humanize: is preflight.sh's: skipped, its value not read,
+    # repeats allowed; it closes the section above it, so a line indented
+    # under it is refused, never read as that section's
+    [ "$indent:$key" != 0:humanize ] || { top="" skill="" section=""; continue; }
     case "$indent:$key" in
       0:tracker | 0:gates) path="$key" top="$key" skill="" section="" ;;
       2:provider | 2:project | 2:statuses)

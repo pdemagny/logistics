@@ -132,7 +132,8 @@ those calls.
 
 ![Grid of phases by size, coloured by model: Opus plans at every size and runs most of a large feature, Sonnet most of a small one, Haiku ships. Split cells are reviewers running in parallel (O = Opus, S = Sonnet).](img/models.svg)
 
-Opus where judgment decides, Sonnet for the routine work, Haiku to ship. A
+Opus where judgment decides, Sonnet for the routine work, Haiku to ship
+(unless `humanize: on`, which moves shipping to Sonnet). A
 split cell is a phase whose reviewers run in parallel, one per group of
 lenses (O = Opus, S = Sonnet). The picture is drawn from
 `.apm/skills/feat/sizes.json` by `mise run diagrams`.
@@ -158,7 +159,9 @@ Each cell: model · effort, printed by `step.sh` in every spawn block (from
 | 7c | Performance                  | `feat-code-reviewer`   | sonnet · medium | sonnet · medium | opus · medium   | —                            |
 | 7d | Over-engineering             | `feat-code-reviewer`   | sonnet · medium | sonnet · medium | sonnet · medium | —                            |
 | 7e | Readability                  | `feat-code-reviewer`   | sonnet · medium | sonnet · medium | sonnet · medium | —                            |
+| 7f | Prose, humanize on           | `feat-code-reviewer`   | sonnet · medium | sonnet · medium | sonnet · medium | —                            |
 | 8  | Ship                         | `feat-shipper`         | haiku · medium  | haiku · medium  | haiku · medium  | —                            |
+| 8  | Ship, humanize on            | `feat-shipper`         | sonnet · medium | sonnet · medium | sonnet · medium | —                            |
 
 <!-- sizes-end feat-matrix -->
 
@@ -169,6 +172,10 @@ large: one reviewer per lens, in parallel.
 
 **Phase 7 reviewers.** small: two reviewers, lenses 7a+7b and 7c+7d+7e. medium and large: one reviewer per lens, 7a–7d in parallel, then 7e
 with 7d's cuts. A group runs on the strongest model and effort among its lenses.
+With `humanize: on`, lens 7f (Prose) joins 7e's reviewer: small 7a+7b and
+7c+7d+7e+7f, medium and large 7e+7f after 7d's cuts (the `humanize`
+variant in `sizes.json`'s `groups`); the shipper then runs on sonnet ·
+medium.
 Applying the review fixes and moving onto a new main use the phase 6 row.
 The groups are `sizes.json`'s `groups`, carried into `sizes.tsv` with
 their precomputed model and effort.
@@ -205,6 +212,8 @@ gets its own brief and size column.
   and the design reviews.
 - **Ship on Haiku.** Commits, push and a PR body from the state file need
   little reasoning; it used to run at the coordinator's full context.
+  Unless `humanize: on`, which moves shipping to Sonnet: rewriting its
+  own prose with humanizer needs more than Haiku.
 - **Huge is a scoping problem.** One spec with a dozen capabilities gives a
   shallow review and a PR nobody can read.
 
@@ -282,6 +291,14 @@ size.
 
 The rules behind each row, and the `tests/step` cases that pin them, are in
 the [contract](https://github.com/pdemagny/logistics/blob/main/specs/configurable-gates/contracts/gates.md).
+
+The same file takes one more setting, a top-level `humanize: on` line.
+Read and fixed for the run the same way, it adds lens 7f (Prose) to
+`/feat` phase 7 and reviewer 4e to `/fix` phase 4, moves shipping to
+Sonnet, and has the shipper and `/tiny` pass their own prose through the
+`humanizer` skill; it changes no gate. What it changes, what it never
+touches, its cost and how to install humanizer:
+[install.md](install.md#8-humanize-the-prose-optional).
 
 ## Phase details
 
@@ -917,7 +934,9 @@ at the assess gate, so phase 1 is the same in every column.
 | 4b | Security (lens 7b)                     | `feat-code-reviewer` | sonnet · medium | opus · medium   | opus · high     |
 | 4c | Performance (lens 7c)                  | `feat-code-reviewer` | sonnet · medium | sonnet · medium | opus · medium   |
 | 4d | Over-engineering (lens 7d)             | `feat-code-reviewer` | sonnet · medium | sonnet · medium | sonnet · medium |
+| 4e | Prose (lens 7f), humanize on           | `feat-code-reviewer` | sonnet · medium | sonnet · medium | sonnet · medium |
 | 5  | Ship                                   | `feat-shipper`       | haiku · medium  | haiku · medium  | haiku · medium  |
+| 5  | Ship, humanize on                      | `feat-shipper`       | sonnet · medium | sonnet · medium | sonnet · medium |
 
 <!-- sizes-end fix-matrix -->
 
@@ -926,7 +945,9 @@ reviewer, 7a+7b (7a+7b+7c for a performance bug). large: 7a and 7b in
 parallel, plus 7c for a performance bug. A group runs on the strongest
 model and effort among its lenses. These groups are now in `sizes.json`'s
 `fix.groups` (the `performance` set for a performance bug), carried into
-`sizes.tsv`. The spec pass reads assessment.md and fix.md, as a bug has no
+`sizes.tsv`. With `humanize: on`, 4e (lens 7f) joins the one reviewer at
+small and runs as a reviewer of its own at medium and large, for a
+performance bug or not (the `humanize` and `performance+humanize` sets). The spec pass reads assessment.md and fix.md, as a bug has no
 spec.md. Applying the review fixes and moving onto a new main use the
 phase 2 row.
 

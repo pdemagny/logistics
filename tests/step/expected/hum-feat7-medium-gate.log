@@ -1,0 +1,12 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 Code review [hard] — B2, W2 need you; S1 security
+    - B1 src/a.sh:3 — off-by-one on the last page — rec: apply
+    - B2 src/a.sh:40-44 — scope creep: a --verbose flag — rec: user (the user may want it)
+    - S1 src/auth.sh — a token reaches the log
+    - R1 src/a.sh:11 — rename p to page — rec: apply
+    - W1 README.md:1 — "The page helper is fast,": a forced triad — rec: apply
+    - W2 README.md:3-4 — "Simply put, run it": a filler opener — rec: user (the owner may like the phrase)

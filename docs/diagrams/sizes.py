@@ -4,7 +4,7 @@
     python3 -I docs/diagrams/sizes.py [--root DIR] [--check | --d2]
 
 With no mode it rewrites .apm/skills/feat/sizes.tsv (the whole file step.sh reads: one line per
-row and size, one per review group) and the marked regions (<!-- sizes-start NAME --> ...
+row, size and variant, one per review group) and the marked regions (<!-- sizes-start NAME --> ...
 <!-- sizes-end NAME -->) of /brief's row 1 sentence and docs/workflow.md's matrices and agents
 table. With --d2 it prints the D2 source of docs/img/models.svg: one cell per phase and size,
 coloured by model; a split cell is a phase that runs several reviewers in parallel, each group
@@ -22,7 +22,7 @@ JSON_PATH = ".apm/skills/feat/sizes.json"
 SIZES = ("small", "medium", "large")
 MODELS = ("haiku", "sonnet", "opus")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-LENSES = ("7a", "7b", "7c", "7d", "7e")
+LENSES = ("7a", "7b", "7c", "7d", "7e", "7f")
 # The diagram's columns: (phase, title). Fixed text: the titles are not row labels.
 COLUMNS = [(1, "Brief review"), (2, "Specify"), (3, "Plan"), (4, "Design review"), (5, "Tasks"),
            (6, "Implement"), (7, "Code review"), (8, "Ship")]
@@ -65,9 +65,29 @@ def only_keys(obj, where, allowed, required=None):
             bad(f"{where}.{key}" if where else key, "missing")
 
 
+def check_spawn(spawn, where):
+    only_keys(spawn, where, ("model", "effort"))
+    if spawn["model"] not in MODELS:
+        bad(f"{where}.model", f"must be one of {', '.join(MODELS)}")
+    if spawn["effort"] not in EFFORTS:
+        bad(f"{where}.effort", f"must be one of {', '.join(EFFORTS)}")
+
+
+def has_default(row):
+    return any(size in row for size in SIZES)
+
+
 def check_row(row, where, skill):
-    keys = ("id", "label", "agent", "loads") + SIZES
-    only_keys(row, where, keys + (("lens",) if skill == "fix" else ()), keys)
+    """A row holds the default sizes, a `humanize` object (its spawn when humanize is on), or
+    both; a row with only `humanize` is an on-only row."""
+    keys = ("id", "label", "agent", "loads")
+    if not isinstance(row, dict):
+        bad(where, "must be an object")
+    if "humanize" not in row and not has_default(row):
+        bad(where, "needs small, medium and large, or humanize")
+    sizes = SIZES if has_default(row) else ()
+    only_keys(row, where, keys + SIZES + ("humanize",) + (("lens",) if skill == "fix" else ()),
+              keys + sizes)
     if skill == "fix":
         if row["agent"] == "feat-code-reviewer" and "lens" not in row:
             bad(f"{where}.lens", "missing")
@@ -87,26 +107,33 @@ def check_row(row, where, skill):
     for k, name in enumerate(row["loads"]):
         if not isinstance(name, str) or not NAME_RE.fullmatch(name):
             bad(f"{where}.loads[{k}]", "must match ^[a-z0-9-]+$")
-    for size in SIZES:
-        spawn = row[size]
-        only_keys(spawn, f"{where}.{size}", ("model", "effort"))
-        if spawn["model"] not in MODELS:
-            bad(f"{where}.{size}.model", f"must be one of {', '.join(MODELS)}")
-        if spawn["effort"] not in EFFORTS:
-            bad(f"{where}.{size}.effort", f"must be one of {', '.join(EFFORTS)}")
+    for size in sizes:
+        check_spawn(row[size], f"{where}.{size}")
+    if "humanize" in row:
+        only_keys(row["humanize"], f"{where}.humanize", SIZES)
+        for size in SIZES:
+            check_spawn(row["humanize"][size], f"{where}.humanize.{size}")
 
 
 def phase_of(row_id):
     return int(re.match(r"\d+", row_id).group())
 
 
+# The group variants each skill allows beside the default sizes; a humanize variant (its name
+# holds `humanize`) runs only with humanize on and may list on-only rows.
+VARIANTS = {"feat": ("humanize",), "fix": ("performance", "humanize", "performance+humanize")}
+
+
 def check_groups(groups, rows, skill, strict):
     """<skill>.groups. Strict (feat): every phase with two or more rows has groups and each size
-    lists its rows once. Loose (fix): each listed id is a row of that phase, no id twice in one
-    size, every size present; an optional `performance` object may leave a size out."""
+    lists its rows with default sizes once, and a `humanize` variant, when present, every row of
+    the phase once. Loose (fix): each listed id is a row of that phase, no id twice in one size,
+    every size present; an optional `performance` object may leave a size out, the `humanize`
+    and `performance+humanize` ones may not. Only a humanize variant names an on-only row."""
     phases = {}
     for row in rows:
         phases.setdefault(phase_of(row["id"]), []).append(row["id"])
+    on_only = {r["id"] for r in rows if not has_default(r)}
     multi = {str(p): ids for p, ids in phases.items() if len(ids) > 1}
     if not isinstance(groups, dict):
         bad(f"{skill}.groups", "must be an object")
@@ -119,18 +146,29 @@ def check_groups(groups, rows, skill, strict):
                 bad(f"{skill}.groups.{phase}", "missing")
             continue
         where = f"{skill}.groups.{phase}"
-        if strict:
-            only_keys(groups[phase], where, SIZES)
-        else:
-            only_keys(groups[phase], where, SIZES + ("performance",), SIZES)
-        variants = [(groups[phase], where, SIZES)]
-        if not strict and "performance" in groups[phase]:
-            perf = groups[phase]["performance"]
-            only_keys(perf, f"{where}.performance", SIZES, ())
-            variants.append((perf, f"{where}.performance", tuple(s for s in SIZES if s in perf)))
-        for by_size, base, sizes in variants:
+        only_keys(groups[phase], where, SIZES + VARIANTS[skill], SIZES)
+        default_ids = [i for i in ids if i not in on_only]
+        variants = [(groups[phase], where, SIZES, default_ids)]
+        for name in VARIANTS[skill]:
+            if name not in groups[phase]:
+                continue
+            obj = groups[phase][name]
+            humanize = "humanize" in name
+            only_keys(obj, f"{where}.{name}", SIZES, SIZES if humanize else ())
+            variants.append((obj, f"{where}.{name}", tuple(s for s in SIZES if s in obj),
+                             ids if humanize else default_ids))
+        for by_size, base, sizes, allowed in variants:
             for size in sizes:
-                check_group_list(by_size[size], f"{base}.{size}", ids, strict)
+                check_on_only(by_size[size], f"{base}.{size}", allowed, on_only)
+                check_group_list(by_size[size], f"{base}.{size}", allowed, strict)
+
+
+def check_on_only(listed, where, allowed, on_only):
+    if not isinstance(listed, list):
+        return
+    for i in [i for g in listed if isinstance(g, list) for i in g]:
+        if i in on_only and i not in allowed:
+            bad(where, f"{i} runs only with humanize")
 
 
 def check_group_list(listed, where, ids, strict):
@@ -181,8 +219,9 @@ def strongest(pairs):
 
 
 def d2(data):
+    # the default sizes only: the default groups never name an on-only row
     rows = {r["id"]: {size: (r[size]["model"], r[size]["effort"]) for size in SIZES}
-            for r in data["feat"]["rows"]}
+            for r in data["feat"]["rows"] if has_default(r)}
     groups = data["feat"]["groups"]
     columns = []
     for phase, title in COLUMNS:
@@ -236,16 +275,28 @@ def spawn(row, size):
     return f"{row[size]['model']} · {row[size]['effort']}"
 
 
+def matrix_lines(rows):
+    """(row, label, spawns, on) per matrix line: a row's default sizes as they are, then, for a
+    row with `humanize`, a `<label>, humanize on` line; an on-only row has only that one."""
+    for r in rows:
+        if has_default(r):
+            yield r, r["label"], r, False
+        if "humanize" in r:
+            yield r, f"{r['label']}, humanize on", r["humanize"], True
+
+
 def feat_matrix(rows):
     first = ["1", "Brief", "your session", "session", "session", "session", "session, plus capability map"]
-    body = [[r["id"], r["label"], f"`{r['agent']}`", *[spawn(r, s) for s in SIZES],
-             "first capability's size" if r["id"] == "1" else "—"] for r in rows]
+    body = [[r["id"], label, f"`{r['agent']}`", *[spawn(spawns, s) for s in SIZES],
+             "first capability's size" if r["id"] == "1" and not on else "—"]
+            for r, label, spawns, on in matrix_lines(rows)]
     return table(["#", "Phase", "Agent", *SIZES, "huge"], [first] + body)
 
 
 def fix_matrix(rows):
     return table(["#", "Phase", "Agent", *SIZES],
-                 [[r["id"], r["label"], f"`{r['agent']}`", *[spawn(r, s) for s in SIZES]] for r in rows])
+                 [[r["id"], label, f"`{r['agent']}`", *[spawn(spawns, s) for s in SIZES]]
+                  for r, label, spawns, _ in matrix_lines(rows)])
 
 
 def brief_sentence(data):
@@ -277,8 +328,10 @@ def agents_table(region, data):
         raise Fail(where + "header lacks Agent or small size")
     agent_col, small_col = header.index("Agent"), header.index("small size")
     values = {}
+    # the default sizes only: an on-only row is skipped
     for row in data["feat"]["rows"] + data["fix"]["rows"]:
-        values.setdefault(row["agent"], []).append(row)
+        if has_default(row):
+            values.setdefault(row["agent"], []).append(row)
     body, seen = [], set()
     for ln in lines[2:]:
         cells = split(ln)
@@ -344,7 +397,7 @@ TSV_HEADER = [
     " that names it:",
     "# each group line carries its own model and effort (the strongest of its rows), and groups"
     " are what review phases spawn.",
-    "# row\tskill\trow\tagent\tlens\tsize\tmodel\teffort",
+    "# row\tskill\trow\tagent\tlens\tsize\tvariant\tmodel\teffort",
     "# group\tskill\tphase\tsize\tvariant\trows\tlenses\tmodel\teffort",
 ]
 
@@ -355,24 +408,38 @@ def row_lens(skill, row):
     return row["id"] if re.fullmatch(r"[47][a-z]", row["id"]) else "-"
 
 
+def row_spawn(row, size, variant):
+    """A row's spawn at a size: its `humanize` object under a humanize variant when it has one,
+    else its default sizes."""
+    if "humanize" in variant and "humanize" in row:
+        return row["humanize"][size]
+    return row[size]
+
+
 def tsv(data):
-    """The text of sizes.tsv: one `row` line per row and size, then one `group` line per phase,
-    size, variant and group, each group on the strongest model and effort among its rows."""
+    """The text of sizes.tsv: one `row` line per row, size and variant (`default` for the default
+    sizes, then `humanize` for the `humanize` object), then one `group` line per phase, size,
+    variant and group, each group on the strongest model and effort among its rows."""
     out = list(TSV_HEADER)
     for skill in ("feat", "fix"):
         for row in data[skill]["rows"]:
-            for size in SIZES:
-                out.append("\t".join(["row", skill, row["id"], row["agent"], row_lens(skill, row),
-                                      size, row[size]["model"], row[size]["effort"]]))
+            for variant, spawns in (("default", row if has_default(row) else None),
+                                    ("humanize", row.get("humanize"))):
+                for size in SIZES if spawns else ():
+                    out.append("\t".join(["row", skill, row["id"], row["agent"], row_lens(skill, row),
+                                          size, variant, spawns[size]["model"],
+                                          spawns[size]["effort"]]))
     for skill in ("feat", "fix"):
         rows = {r["id"]: r for r in data[skill]["rows"]}
         for phase, by_size in data[skill].get("groups", {}).items():
-            perf = by_size.get("performance", {})
+            names = ("default",) + VARIANTS[skill]
             for size in SIZES:
-                for variant, listed in (("default", by_size[size]), ("performance", perf.get(size))):
+                for variant in names:
+                    listed = by_size[size] if variant == "default" else by_size.get(variant, {}).get(size)
                     for group in listed or []:
+                        spawns = [row_spawn(rows[i], size, variant) for i in group]
                         (model, _), (_, effort) = strongest(
-                            [(rows[i][size]["model"], rows[i][size]["effort"]) for i in group])
+                            [(s["model"], s["effort"]) for s in spawns])
                         lenses = [row_lens(skill, rows[i]) for i in group]
                         out.append("\t".join(["group", skill, phase, size, variant, "+".join(group),
                                               "+".join(lenses), model, effort]))

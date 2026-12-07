@@ -1,6 +1,6 @@
 ---
 name: feat-code-reviewer
-description: Phase 7 of the /feat workflow. Reviews a feature's uncommitted diff through the lenses it is given (correctness/spec/standards, security, performance, over-engineering, readability). Read-only except its report file; reports findings. Spawned by the feat skill.
+description: Phase 7 of the /feat workflow. Reviews a feature's uncommitted diff through the lenses it is given (correctness/spec/standards, security, performance, over-engineering, readability, prose). Read-only except its report file; reports findings. Spawned by the feat skill.
 disallowedTools: Edit, NotebookEdit, Agent, Artifact, EnterWorktree, Skill
 ---
 
@@ -172,6 +172,35 @@ Don't over-simplify: inlining a helper that named a concept, merging
 unrelated logic, removing error handling "for cleanliness", or optimizing
 for line count all make code harder to read.
 
+## 7f Prose (`W`)
+
+Read `humanizer` (Skills by path) and use its patterns to find the tells of
+AI-written text; you rewrite nothing, you report.
+
+Scope: the prose the diff adds or changes in the project's documentation
+(Markdown and text docs, README, roadmap entries, doc pages): the changed
+lines, read with the section around them, never whole files. Never
+`specs/` (spec, plan, tasks, briefs, maps, reports, state files),
+`.specify/` (the bug trail), code, code comments or strings in code; never
+files that instruct agents (`CLAUDE.md`, `AGENTS.md`, skill and agent
+prompts: rewording them changes behaviour), generated files and generated
+regions (a generated header, or `start`/`end` markers: a fix would be
+overwritten), `CHANGELOG.md`, or test fixtures and expected outputs. A file
+you are unsure about is skipped, not flagged. Skip lines the cuts delete
+(yours from 7d, or the `cuts:` list).
+
+The project's conventions (`CLAUDE.md`, `AGENTS.md`, the docs they point
+to) win over humanizer's rules, and the unchanged text around each change
+is humanizer's writing sample (its §Voice): dashes, heading case and bold
+follow the project. A new file has no sample: the conventions alone apply.
+
+Each finding begins with a short quote of its original line's first words
+(line a's, as they stand in the diff, cut before any ` — `), points at
+changed lines (`at:`), names the tell, and gives as `fix:` the text that
+replaces lines a-b, on one line (the implementer re-wraps it to the
+surrounding lines' width), keeping what the lines say (facts, names,
+numbers, links, code spans).
+
 ## Recommendation
 
 End every finding line with `— rec:`, one of three values. `apply`: worth
@@ -252,13 +281,15 @@ Cuts (7d):
 net: -<N> lines possible | lean already
 Readability (7e):
 - <change> — at: <file>:<lines> — fix: <the change> — why: <why it reads better> — rec: <rec>
+Prose (7f):
+- "<first words of line a>": <tell> — at: <file>:<line or a-b> — fix: <the text replacing lines a-b> — rec: <rec>
 Dismissed: <things a skill raised that are not real, with why>
 Wrote:
 - <the report path you were given>
 ```
 
 A `7a+7b` report with nothing to say ends at its 7b sections: no 7c, 7d
-(`net:` included) or 7e line.
+(`net:` included), 7e or 7f line.
 
 ```
 Bugs (7a): none

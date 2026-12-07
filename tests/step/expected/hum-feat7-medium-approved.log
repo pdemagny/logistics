@@ -1,0 +1,9 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+    - answer: approved (user: "go")
+    - answer: fix B2 (user: "go")
+    - answer: leave W2 (user: "the owner likes it")
+    - outcome: picked B1, B2, S1, R1, W1; rejected W2 (user: "the owner likes it"); untested: AC-2 an empty list prints nothing
