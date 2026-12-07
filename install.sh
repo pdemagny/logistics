@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Developer install of the feat skills and feat-* subagents into Claude Code:
 # symlinks into this repo, so edits apply at once. Users install with APM or
-# the Claude Code plugin instead (docs/install.md); `check` works for all three.
+# the Claude Code plugin instead (docs/use/start/install.md); `check` works for all three.
 #
 #   ./install.sh [install] [--copy] [--target DIR]   link (or copy) skills + agents
 #   ./install.sh deps                                install the third-party skills
@@ -134,12 +134,12 @@ case "$cmd" in
     if python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
       echo "ok       python3 3.11 or later (measure.py)"
     else
-      echo "note     python3 3.11 or later not found (needed by measure.py only: docs/measure.md)"
+      echo "note     python3 3.11 or later not found (needed by measure.py only: docs/use/configure/measure-your-runs.md)"
     fi
     if [ "${CLAUDE_CODE_FORK_SUBAGENT:-}" = 0 ]; then
       echo "ok       CLAUDE_CODE_FORK_SUBAGENT=0 (agents run in the foreground)"
     else
-      echo "note     CLAUDE_CODE_FORK_SUBAGENT is not 0 in this shell: to wait for each agent, add \"env\": {\"CLAUDE_CODE_FORK_SUBAGENT\": \"0\"} to <repo>/.claude/settings.local.json; Claude Code sets it in its own sessions, so run check from one (! ./install.sh check) to see it (docs/install.md section 6)"
+      echo "note     CLAUDE_CODE_FORK_SUBAGENT is not 0 in this shell: to wait for each agent, add \"env\": {\"CLAUDE_CODE_FORK_SUBAGENT\": \"0\"} to <repo>/.claude/settings.local.json; Claude Code sets it in its own sessions, so run check from one (! ./install.sh check) to see it (docs/use/start/install.md section 4)"
     fi
     expect "gh authenticated" "gh auth login" gh auth status
     if has_plugin; then
@@ -147,15 +147,15 @@ case "$cmd" in
     else
       for d in "$repo"/.apm/skills/*/; do
         s="$(basename "$d")"
-        expect "skill $s" "see docs/install.md" has_skill "$s"
+        expect "skill $s" "see docs/use/start/install.md" has_skill "$s"
       done
       for f in "$repo"/.apm/agents/*.agent.md; do
         a="$(basename "$f" .agent.md)"
-        expect "agent $a" "see docs/install.md" has_agent "$a.md"
+        expect "agent $a" "see docs/use/start/install.md" has_agent "$a.md"
       done
     fi
     for skill in "${deps[@]}"; do
-      expect "skill $skill" "APM installs it; plugin or clone: docs/install.md section 2" has_skill "$skill"
+      expect "skill $skill" "APM installs it; plugin or clone: docs/use/start/install.md section 2" has_skill "$skill"
     done
     # Not counted as missing: only projects with `humanize: on` need it.
     if has_skill humanizer; then

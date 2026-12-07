@@ -1,4 +1,4 @@
-# Lint and the offline tests, as CONTRIBUTING asks before a pull request.
+# Lint and the offline tests, as docs/develop/contributing/tests-and-lint.md asks before a pull request.
 name: check
 
 on:

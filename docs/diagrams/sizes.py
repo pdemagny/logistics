@@ -5,8 +5,8 @@
 
 With no mode it rewrites .apm/skills/feat/sizes.tsv (the whole file step.sh reads: one line per
 row, size and variant, one per review group) and the marked regions (<!-- sizes-start NAME --> ...
-<!-- sizes-end NAME -->) of /brief's row 1 sentence and docs/workflow.md's matrices and agents
-table. With --d2 it prints the D2 source of docs/img/models.svg: one cell per phase and size,
+<!-- sizes-end NAME -->) of /brief's row 1 sentence and docs/develop/workflow/_index.md's matrices
+and agents table. With --d2 it prints the D2 source of docs/img/models.svg: one cell per phase and size,
 coloured by model; a split cell is a phase that runs several reviewers in parallel, each group
 of lenses on the strongest model and effort among its rows. With --check it writes nothing and
 exits 1, naming each file that differs. Exit 0, or 2 on an error (nothing is written then).
@@ -37,9 +37,9 @@ MARKER_RE = re.compile(r"<!-- sizes-(start|end) (\S+) -->")
 # Marker name -> (kind, file); the regions each target file must hold.
 TARGETS = {
     ".apm/skills/brief/SKILL.md": {"brief-review": "inline"},
-    "docs/workflow.md": {"feat-matrix": "block", "fix-matrix": "block", "agents-table": "block"},
+    "docs/develop/workflow/_index.md": {"feat-matrix": "block", "fix-matrix": "block", "agents-table": "block"},
 }
-WORKFLOW = "docs/workflow.md"
+WORKFLOW = "docs/develop/workflow/_index.md"
 # The whole-file target step.sh reads.
 TSV_PATH = ".apm/skills/feat/sizes.tsv"
 

@@ -11,7 +11,7 @@
           "path": "apm.yml"
         },
         "README.md",
-        "docs/install.md",
+        "docs/use/start/install.md",
         {
           "type": "json",
           "path": ".claude-plugin/plugin.json",

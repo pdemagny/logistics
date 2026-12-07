@@ -23,13 +23,13 @@ advisory and the CHANGELOG unless you'd rather not.
 ## Supported versions
 
 Only the latest release gets fixes. Update before reporting
-([docs/install.md](docs/install.md#updating)).
+([docs/use/configure/update-and-uninstall.md](docs/use/configure/update-and-uninstall.md#updating)).
 
 ## In scope
 
 - A brief, issue, bug report or repository content that gets an agent to
   run commands, write outside its worktree, commit or push without the gate
-  the workflow promises (see [docs/workflow.md](docs/workflow.md)).
+  the workflow promises (see [docs/develop/workflow/_index.md](docs/develop/workflow/_index.md)).
 - Secrets or other sensitive data ending up in commits, pull request
   bodies, issues or `.specify/` trails, past the checks `/fix` and `/tiny`
   run.
@@ -46,5 +46,5 @@ Report these upstream instead:
 - Spec Kit and its bug extension:
   [github/spec-kit](https://github.com/github/spec-kit/security/policy).
 - The third-party skills logistics installs (see
-  [docs/install.md](docs/install.md#2-the-third-party-skills)): their own
+  [docs/use/start/install.md](docs/use/start/install.md#2-the-third-party-skills)): their own
   repositories.

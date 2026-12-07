@@ -557,7 +557,7 @@ done
 printf 'ok %s\n' "$current"
 
 # window: one date bound only; the missing side prints as `start` or `now`
-# (docs/measure.md). No golden file: one fixed line each, exit 0.
+# (docs/use/configure/measure-your-runs.md). No golden file: one fixed line each, exit 0.
 current="window"
 for args in "--since 2099-01-01|2099-01-01 to now" "--until 2000-01-01|start to 2000-01-01"; do
   read -r opt day <<<"${args%%|*}"
@@ -582,18 +582,18 @@ grep -q '^usage: measure.py ' "$dir/stdout" || fail "no usage line" "$dir/stdout
 diff -u "$expected/help.txt" "$dir/actual" >"$dir/diff" || fail "output differs from expected/help.txt" "$dir/diff"
 printf 'ok %s\n' "$current"
 
-# docs: docs/measure.md begins with its title and weight front matter and
+# docs: docs/use/configure/measure-your-runs.md begins with its title and weight front matter and
 # quotes the default weights line exactly as --help prints it (FR-020).
 current="docs"
-page="$root/docs/measure.md"
-[ -f "$page" ] || fail "no docs/measure.md"
-[ "$(sed -n 1p "$page")" = "---" ] || fail "docs/measure.md has no front matter"
+page="$root/docs/use/configure/measure-your-runs.md"
+[ -f "$page" ] || fail "no docs/use/configure/measure-your-runs.md"
+[ "$(sed -n 1p "$page")" = "---" ] || fail "docs/use/configure/measure-your-runs.md has no front matter"
 front="$(sed -n '2,/^---$/p' "$page")"
-grep -q '^title: ' <<<"$front" || fail "docs/measure.md front matter has no title"
-grep -q '^weight: ' <<<"$front" || fail "docs/measure.md front matter has no weight"
+grep -q '^title: ' <<<"$front" || fail "docs/use/configure/measure-your-runs.md front matter has no title"
+grep -q '^weight: ' <<<"$front" || fail "docs/use/configure/measure-your-runs.md front matter has no weight"
 line="$(tail -n 1 "$dir/stdout")"
 [[ "$line" == weights:* ]] || fail "--help does not end with the weights line" "$dir/stdout"
-grep -qxF -- "$line" "$page" || fail "docs/measure.md does not quote: $line"
+grep -qxF -- "$line" "$page" || fail "docs/use/configure/measure-your-runs.md does not quote: $line"
 printf 'ok %s\n' "$current"
 
 # install-check (FR-021): install.sh check with stubs first on PATH (claude
@@ -611,7 +611,7 @@ for py in new old; do
 done
 grep -qxF "ok       python3 3.11 or later (measure.py)" "$dir/new" ||
   fail "no ok line for python3" "$dir/new"
-grep -qxF "note     python3 3.11 or later not found (needed by measure.py only: docs/measure.md)" "$dir/old" ||
+grep -qxF "note     python3 3.11 or later not found (needed by measure.py only: docs/use/configure/measure-your-runs.md)" "$dir/old" ||
   fail "no note line for python3" "$dir/old"
 if grep -q 'MISSING.*python' "$dir/old"; then fail "python3 counted as missing" "$dir/old"; fi
 [ "${check_rc[old]}" = "${check_rc[new]}" ] ||

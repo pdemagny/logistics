@@ -15,7 +15,7 @@ ex="$here/expected"
 
 json=".apm/skills/feat/sizes.json"
 brief=".apm/skills/brief/SKILL.md"
-wf="docs/workflow.md"
+wf="docs/develop/workflow/_index.md"
 tsv=".apm/skills/feat/sizes.tsv"
 
 current="setup"
@@ -33,7 +33,7 @@ n=0
 mk() {
   n=$((n + 1))
   root="$work/root$n"
-  mkdir -p "$root/.apm/skills/feat" "$root/.apm/skills/brief" "$root/docs"
+  mkdir -p "$root/.apm/skills/feat" "$root/.apm/skills/brief" "$root/docs/develop/workflow"
   cp "$fx/sizes.json" "$root/$json"
   cp "$fx/brief-SKILL.md" "$root/$brief"
   cp "$fx/workflow.md" "$root/$wf"
