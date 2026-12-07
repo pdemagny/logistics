@@ -1,9 +1,12 @@
 ---
 title: Design notes
-weight: 40
+weight: 30
+aliases: [/docs/design/]
 ---
 
 # Design notes
+
+**For**: contributors. It answers why logistics is one coordinating skill plus phase subagents, and what Claude Code behaviour that relies on.
 
 Why the workflow is built as one orchestrating skill plus phase subagents,
 and the Claude Code behaviour it relies on. Checked against the Claude Code
@@ -71,7 +74,7 @@ Two other shapes were considered:
   others. The orchestrator ends its turn while they run and continues when
   they report. With fork mode off (`CLAUDE_CODE_FORK_SUBAGENT=0`),
   `run_in_background: false` makes them block, and the coordinators pass it
-  (docs/install.md section 6).
+  (docs/use/start/install.md section 4).
 - **Subagents may spawn subagents** (up to three levels). Writing agents
   disallow `Agent` to keep cost bounded; no feat agent spawns further
   agents.

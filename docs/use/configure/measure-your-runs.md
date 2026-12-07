@@ -1,9 +1,12 @@
 ---
-title: Measure
-weight: 35
+title: Measuring what a run costs
+weight: 50
+aliases: [/docs/measure/]
 ---
 
 # Measuring what a run costs
+
+**For**: anyone running logistics who wants to know what a run cost. It answers how many tokens and how much time each run, phase and agent spent.
 
 `measure.py` reads the session transcripts Claude Code keeps on your
 machine and reports what your `/feat` and `/fix` runs cost: tokens, a
@@ -14,7 +17,7 @@ change, measure again.
 It only reads. It opens transcripts read-only, writes nothing but its
 terminal output, makes no network call and starts no other program. It
 needs Python 3.11 or later (standard library only); `install.sh check`
-says whether you have it ([install.md](install.md#4-check)). Nothing else
+says whether you have it ([Checking your setup](../start/check-your-setup.md)). Nothing else
 in logistics needs Python.
 
 ## Running it
@@ -121,7 +124,7 @@ shares need not add up to 100%.
   of background spawns (the coordinator answers "agent launched, waiting"
   and a model call is spent); with foreground spawns it is about 0
   (`SendMessage` continuations aside). See
-  [install.md](install.md#6-wait-for-agents-optional);
+  [Installing logistics](../start/install.md#4-wait-for-each-agent-optional);
 - `context, first call`, `context, median of calls`, `context, max of
   calls`: the tokens in its context (input, cache write and cache read) at
   its first call, and the median and largest over all its calls;
