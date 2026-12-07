@@ -227,6 +227,9 @@ nothing else: no other file, no new finding, no check run again. Its
 `Wrote:` lists the new report path in place of the old one. Hand back the
 digest.
 
+If Write is not in your tool list (only named among the deferred tools),
+load it with ToolSearch, query `select:Write`, before your first write.
+
 The orchestrator may give a report path with its request (the spawn, or a
 message asking for a new report). Then, once the review is done, write the
 full report below (its `Wrote:` field listing that path) to that path with
