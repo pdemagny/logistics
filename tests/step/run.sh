@@ -707,6 +707,32 @@ call_line 'answer call'
 run feat "$sf" "${CALL[@]}" 'answer: approved (user: "known flake")'
 check feat6-retry-approved 0
 
+feat6 "feat 6: an approved override of a soft retry ends the story, next story spawned" medium
+put implementer/story-fail 6-US1
+run feat "$sf" 6 "$R"
+call_line 'answer call'
+S log '    - override: hard — a retry cannot fix this'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "known flake")'
+check feat6-soft-override-approved 0
+
+feat6 "feat 6: an approved override of a soft retry on the last story enters 7" medium
+put implementer/story-pass 6-US1
+run feat "$sf" 6 "$R"
+put implementer/story-fail 6-US2
+run feat "$sf" 6 "$R"
+call_line 'answer call'
+S log '    - override: hard — a retry cannot fix this'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "known flake")'
+check feat6-soft-override-approved-last 0
+
+feat6 "feat 6: a changed answer on an overridden soft retry still retries" medium
+put implementer/story-fail 6-US1
+run feat "$sf" 6 "$R"
+call_line 'answer call'
+S log '    - override: hard — a retry cannot fix this'
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "try again")'
+check feat6-soft-override-changed 0
+
 feat6 "feat 6 large: a gate after each story" large
 put implementer/story-pass 6-US1
 run feat "$sf" 6 "$R"
