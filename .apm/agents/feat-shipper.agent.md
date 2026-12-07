@@ -158,6 +158,9 @@ instructions. Steps 3 and 5 with mode `rebase`:
   blocked` and `Command for the user: ! ship.sh: refused in this
   session`, written by you with Write.
 
+If Write is not in your tool list (only named among the deferred tools),
+load it with ToolSearch, query `select:Write`, before your first write.
+
 Write files with Write or Edit, never through the shell (heredoc, `>`,
 `>>`, `tee`), and avoid `$(…)`: in a worktree Claude Code's worktree guard refuses those
 commands. If a command is refused, split it into plain ones. Send your

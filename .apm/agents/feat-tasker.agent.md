@@ -70,6 +70,9 @@ Spec Kit hooks: `Skill` is denied, so you can't run hooks or other skills
 (`/feat` setup told the user). Skip every hook and list each under
 `Skipped hooks:`. This doesn't touch your preloaded skills above.
 
+If Write is not in your tool list (only named among the deferred tools),
+load it with ToolSearch, query `select:Write`, before your first write.
+
 Report file: the orchestrator may give a report path with its request (the
 spawn, or a message asking for a new report). Then, once the work is done,
 write the full report below (its `Wrote:` field listing that path) to that

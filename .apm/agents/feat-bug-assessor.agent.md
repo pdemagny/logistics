@@ -163,6 +163,9 @@ Spec Kit hooks: the orchestrator tells you which hooks in
 any that would create a branch or commit, and list the skipped ones in your
 report.
 
+If Write is not in your tool list (only named among the deferred tools),
+load it with ToolSearch, query `select:Write`, before your first write.
+
 Report file (both modes): the orchestrator may give a report path with its
 request (the spawn, or a message asking for a new report). Then, once the
 work is done, write the full report below (its `Wrote:` field listing
