@@ -4,10 +4,10 @@ name: docs
 
 on:
   pull_request:
-    paths: [README.md, docs/**, hugo.toml, go.mod, go.sum, mise.toml, .github/workflows/docs.yml]
+    paths: [README.md, docs/**, assets/**, layouts/**, hugo.toml, go.mod, go.sum, mise.toml, .github/workflows/docs.yml]
   push:
     branches: [main]
-    paths: [README.md, docs/**, hugo.toml, go.mod, go.sum, mise.toml, .github/workflows/docs.yml]
+    paths: [README.md, docs/**, assets/**, layouts/**, hugo.toml, go.mod, go.sum, mise.toml, .github/workflows/docs.yml]
   workflow_dispatch:
 
 permissions: {}
