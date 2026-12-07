@@ -92,6 +92,7 @@ new_case() {
   unset out
   sub_from=()
   sub_to=()
+  HHOME=''
   n=$((n + 1))
   mkdir -p "$work/c/$n"
   cp -R "$tmpl/repo" "$work/c/$n/repo"
@@ -118,14 +119,17 @@ put_analyze() {
 # S <state.sh args>: adjusts the case's state file
 S() { bash "$skill/scripts/state.sh" "$1" "$sf" "${@:2}" >/dev/null; }
 
-# run <args>: runs step.sh; out, rc, raw (stdout as printed)
+# run <args>: runs step.sh; out, rc, raw (stdout as printed). HHOME, when a
+# case sets it, is step.sh's HOME (where it looks for humanizer), written
+# @HOME@ in out
 run() {
   rc=0
   before="$(grep -c '' "$sf")"
-  raw="$(bash "$step" "$@" 2>"$work/stderr")" || rc=$?
+  raw="$(HOME="${HHOME:-$HOME}" bash "$step" "$@" 2>"$work/stderr")" || rc=$?
   [ ! -s "$work/stderr" ] || fail "stderr not empty: $(head -n 1 "$work/stderr")"
   out="${raw//"$top"/@TOP@}"
   out="${out//"$skill"/@SKILL@}"
+  if [ -n "${HHOME-}" ]; then out="${out//"$HHOME"/@HOME@}"; fi
   subst "$out"
   out="$(printf '%s\n' "$SUBST" | sed -E 's/(sum=[^:	]*:)[0-9a-f]{12}/\1@SUM@/g; s/snapshot=[0-9a-f]{12}/snapshot=@SNAP@/g; s/[0-9a-f]{40}/@SHA@/g')"
 }
@@ -296,22 +300,29 @@ check error-sizes-row 1
 
 current="the real sizes.tsv names every row and group of sizes.json"
 real_tsv="$root/.apm/skills/feat/sizes.tsv"
-while IFS=$'\t' read -r kind sk id sz; do
+while IFS=$'\t' read -r kind sk id sz var; do
   if [ "$kind" = row ]; then
-    grep -q "^row	$sk	$id	[^	]*	[^	]*	$sz	" "$real_tsv" || fail "no row line for $sk $id $sz"
+    grep -q "^row	$sk	$id	[^	]*	[^	]*	$sz	$var	" "$real_tsv" || fail "no row line for $sk $id $sz $var"
   else
-    grep -q "^group	$sk	$id	$sz	" "$real_tsv" || fail "no group line for $sk $id $sz"
+    grep -q "^group	$sk	$id	$sz	$var	" "$real_tsv" || fail "no group line for $sk $id $sz $var"
   fi
 done < <(python3 -I -c '
 import json, sys
 d = json.load(open(sys.argv[1]))
+sizes = ("small", "medium", "large")
 for sk in ("feat", "fix"):
     for row in d[sk]["rows"]:
-        for sz in ("small", "medium", "large"):
-            print("row", sk, row["id"], sz, sep="\t")
+        for sz in sizes:
+            if sz in row:
+                print("row", sk, row["id"], sz, "default", sep="\t")
+            if "humanize" in row:
+                print("row", sk, row["id"], sz, "humanize", sep="\t")
     for ph, g in d[sk].get("groups", {}).items():
-        for sz in ("small", "medium", "large"):
-            print("group", sk, ph, sz, sep="\t")
+        for sz in sizes:
+            print("group", sk, ph, sz, "default", sep="\t")
+            for var, by_size in g.items():
+                if var not in sizes and sz in by_size:
+                    print("group", sk, ph, sz, var, sep="\t")
 ' "$root/.apm/skills/feat/sizes.json")
 (
   # shellcheck source=/dev/null
@@ -323,6 +334,22 @@ for sk in ("feat", "fix"):
   groups_get 4 performance
   [ "${#GR_ROWS[@]}" = 3 ] || { echo "groups ${#GR_ROWS[@]}"; exit 1; }
 ) || fail "step.sh's reader on the real sizes.tsv"
+
+current="the sourced reader picks the default row line, or the humanize one when on"
+(
+  # shellcheck source=/dev/null
+  source "$src/step.sh"
+  # shellcheck disable=SC2034 # read by the sourced step.sh
+  SDIR="$skill/scripts" SKILL=feat F_SIZE=large
+  row_get 8
+  [ "$R_MODEL $R_EFFORT" = "haiku high" ] || { echo "off: $R_MODEL $R_EFFORT"; exit 1; }
+  # shellcheck disable=SC2034 # read by the sourced step.sh
+  F_HUM=on
+  row_get 8
+  [ "$R_MODEL $R_EFFORT" = "sonnet high" ] || { echo "on: $R_MODEL $R_EFFORT"; exit 1; }
+  row_get 7a
+  [ "$R_MODEL $R_EFFORT" = "opus high" ] || { echo "on, no humanize line: $R_MODEL $R_EFFORT"; exit 1; }
+) || fail "row_get's variant"
 
 # --- log-readers-agree (research R6) ---------------------------------------------------
 # step.sh's own Log reader (sourced behind its main guard) and state.sh's
@@ -1342,9 +1369,11 @@ P3_FACTS='- [x] 3 Plan — merged with 4; assumptions needing you: none; constit
 A1_PASS='- [x] 1 Assess [soft] — gate: valid, high confidence, reproduced, 1 remediation(s); size small; risk area none; performance bug no'
 
 # review_case <name> <skill> <size> <phase> [<Log line>...]: a case at a
-# review phase whose batch a resume printed; CALL = its boundary words
+# review phase whose batch a resume printed (PRE, when set, runs right after
+# new_case); CALL = its boundary words
 review_case() {
   new_case "$1" "$2"
+  if [ -n "${PRE-}" ]; then "$PRE"; fi
   S set Size "$3"
   S set 'Current phase' "$4"
   shift 4
@@ -1717,7 +1746,7 @@ usage_no_log "the answer call's reports do not give back gate 7's findings"
 # the code reviewers' formats fail closed
 
 for v in bad-no-security:'Security \(7b\)' bad-indented:'Bugs \(7a\)' bad-star:'Security \(7b\)' \
-  bad-stray-7c:'Performance \(7c\)' bad-stray-net:net; do
+  bad-stray-7c:'Performance \(7c\)' bad-stray-net:net bad-stray-7f:'Prose \(7f\)'; do
   review_case "format: code reviewer ${v%%:*}" feat small '7 Code review'
   put "code-reviewer/${v%%:*}" 7-7a+7b
   put code-reviewer/7c+7d+7e-zero 7-7c+7d+7e
@@ -2739,6 +2768,7 @@ zero_reports() {
         7c) printf 'Performance (7c): none\n' ;;
         7d) printf 'Cuts (7d): none\nnet: lean already\n' ;;
         7e) printf 'Readability (7e): none\n' ;;
+        7f) printf 'Prose (7f): none\n' ;;
       esac
     done >"$w"
     printf 'Dismissed: none\nWrote:\n- %s\n' "$w" >>"$w"
@@ -3239,6 +3269,246 @@ grep -q '^boundary:	4	' "$work/keep-c18-auto-none.out" || fail "the resume does 
 same_run c18-auto-nofield c18-auto-none
 current="case 18: Gates: none, the file edited after init, resume"
 same_run c18-auto-edited c18-auto-none
+
+# --- humanize (specs/023-humanize-prose, contracts/setting.md, data-model.md) ----------------
+# The Humanize: field is on or off; off and no field give today's output.
+
+# hum_field <value>: `- Humanize: <value>` after the state file's `- Issue:`
+# line (state.sh init writes it after a Gates: line, which these cases lack)
+hum_field() { sed -i "s/^- Issue: .*/&\n- Humanize: $1/" "$sf"; }
+hum_off() { hum_field off; }
+
+# FR-003, SC-001: Humanize: off is no field, at every gate and the spawn
+# after it (gate 7 spawns the shipper), on each size
+for g in f2:medium f3:small f3:large f4:medium f5:large:61 f6:small f6:large f7:small f7:large x1:medium x2:small x2:medium x3:medium x4:large; do
+  IFS=: read -r gg zz vv <<<"$g"
+  PRE=hum_off gate_at "hum-$gg-$zz-off" "$gg" "$zz" - "$vv"
+  gate_at "hum-$gg-$zz-nofield" "$gg" "$zz" - "$vv"
+  current="humanize off: $gg $zz"
+  same_run "hum-$gg-$zz-off" "hum-$gg-$zz-nofield"
+done
+
+for v in maybe On '' 'on '; do
+  new_case "humanize: Humanize: $v" feat
+  hum_field "$v"
+  run resume "$sf"
+  one_line 1 "step: error: Humanize: $v is not on or off"
+done
+
+for sk in feat fix; do
+  new_case "humanize: Humanize: on resumes" "$sk"
+  hum_field on
+  run resume "$sf"
+  [ "$rc" = 0 ] || fail "exit $rc"
+done
+
+# --- humanize: lens 7f at /feat 7 (US3; contracts/spawns.md) -----------------------------
+# A HOME with humanizer and one without; the fixture's 7f rows are haiku, so
+# a humanize group shows in the goldens.
+
+hum_home="$work/home-hum"
+mkdir -p "$hum_home/.claude/skills/humanizer" "$work/home-none"
+printf '# humanizer stub\n' >"$hum_home/.claude/skills/humanizer/SKILL.md"
+# hum_on: Humanize on, humanizer in HOME; hum_none: on, humanizer nowhere
+hum_on() { hum_field on; HHOME="$hum_home"; }
+hum_none() { hum_field on; HHOME="$work/home-none"; }
+NOT_INSTALLED='step: error: humanize is on and humanizer isn'\''t installed (searched @TOP@/.claude/skills and ~/.claude/skills): npx -y skills@1.7.6 add https://github.com/blader/humanizer/tree/v4.0.0 -s humanizer -a claude-code -g -y'
+
+# small: 7f in 7e's group, the skill line in that block only
+PRE=hum_on review_case "humanize: feat 7 small, 7f with 7e" feat small '7 Code review'
+check hum-feat7-small 0
+[ "$(grep -c '^  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md$' <<<"$out")" = 1 ] || fail "not one skill line"
+
+# hum7 <name> <size> [<Log line>...]: medium or large, on, 7a-7d's reports
+# in and their call run; CALL = the second batch's words
+hum7() {
+  PRE=${PRE:-hum_on} review_case "$1" feat "$2" '7 Code review' "${@:3}"
+  put code-reviewer/7a-plain 7-7a
+  put code-reviewer/7b-sec 7-7b
+  put code-reviewer/7c-zero 7-7c
+  put code-reviewer/7d-zero 7-7d
+  command rm -f "$rd/review.diff"
+  run feat "$sf" "${CALL[@]}"
+  [ "$rc" = 0 ] || fail "7a-7d call: exit $rc"
+  call_line boundary
+}
+
+hum7 "humanize: feat 7 medium, the 7e+7f batch, a Prose gate, the answer" medium
+check hum-feat7-medium-first 0
+put code-reviewer/7e+7f-prose 7-7e+7f
+run feat "$sf" "${CALL[@]}"
+check hum-feat7-medium-gate 0
+call_line 'answer call'
+CALL0=(feat "$sf")
+refused_all 'W2 need' 'answer: approved (user: "go")|answer: fix B2 (user: "go")'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "go")' 'answer: fix B2 (user: "go")' 'answer: leave W2 (user: "the owner likes it")'
+check hum-feat7-medium-approved 0
+
+hum7 "humanize: feat 7 large, the 7e+7f batch" large
+check hum-feat7-large-first 0
+
+hum7 "humanize: feat 7 medium, the 7e+7f report missing: once again" medium
+run feat "$sf" "${CALL[@]}"
+check hum-feat7e-missing 0
+call_line boundary
+put code-reviewer/7e+7f-prose 7-7e+7f
+run feat "$sf" "${CALL[@]}"
+check hum-feat7-medium-gate 0
+
+# a gate made before 7e+7f ran: no pick; approved spawns the 7e+7f batch
+PRE=hum_on review_case "humanize: an answer before 7e+7f ran" feat medium '7 Code review'
+zero_reports
+printf 'more\n' >>"$top/README.md"
+run feat "$sf" "${CALL[@]}"
+[[ $out == hard:* ]] || fail "not hard before 7e+7f"
+call_line 'answer call'
+CALL0=(feat "$sf")
+refused_all 'picked is not valid before lens 7e ran' 'answer: picked B1 (user: "x")'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "go on")'
+check hum-feat7-before-7e 0
+
+# a W finding skipped at an earlier gate 7 comes back on rejected:
+PRE=hum_on review_case "humanize: a skipped W on the rejected list" feat medium '7 Code review' \
+  '- [x] 7 Code review [soft] — auto-applied none; skipped W1 (reviewer: "house style")' \
+  '    - W1 README.md:3 — "Simply put, run it": a filler opener — rec: skip (house style)'
+check hum-feat7-rejected 0
+
+# humanizer missing: the error at the first spawn that needs it
+PRE=hum_none review_case "humanize: humanizer missing, medium: 7a-7d run" feat medium '7 Code review'
+put code-reviewer/7a-plain 7-7a
+put code-reviewer/7b-sec 7-7b
+put code-reviewer/7c-zero 7-7c
+put code-reviewer/7d-zero 7-7d
+run feat "$sf" "${CALL[@]}"
+one_line 1 "$NOT_INSTALLED"
+new_case "humanize: humanizer missing, small" feat
+hum_none
+S set Size small
+S set 'Current phase' '7 Code review'
+run resume "$sf"
+one_line 1 "$NOT_INSTALLED"
+
+# a linked worktree: humanizer is looked up in the main checkout, never in
+# the worktree (FR-021)
+# hum_wt: the case's state file in a linked worktree of its repo, at /feat 7
+# small with a change to review
+hum_wt() {
+  local wt="$work/c/$n/wt"
+  git -C "$top" worktree add -q -b hum-wt "$wt" 2>/dev/null
+  wt="$(cd "$wt" && pwd -P)"
+  sf="$wt/specs/x/feat-state.md"
+  rd="$wt/specs/x/reports"
+  sed "s#@TOP@#$wt#g" "$fx/states/feat.md" >"$sf"
+  mkdir -p "$rd"
+  printf '*\n' >"$rd/.gitignore"
+  printf 'more\n' >>"$wt/README.md"
+  hum_field on
+  S set Size small
+  S set 'Current phase' '7 Code review'
+  WT="$wt"
+}
+new_case "humanize: humanizer only in the worktree" feat
+hum_wt
+mkdir -p "$WT/.claude/skills/humanizer"
+printf '# a copy the branch adds\n' >"$WT/.claude/skills/humanizer/SKILL.md"
+HHOME="$work/home-none"
+run resume "$sf"
+one_line 1 "$NOT_INSTALLED"
+new_case "humanize: humanizer in the main checkout" feat
+hum_wt
+mkdir -p "$top/.claude/skills/humanizer"
+printf '# humanizer stub\n' >"$top/.claude/skills/humanizer/SKILL.md"
+HHOME="$work/home-none"
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+grep -qxF '  skill humanizer: @TOP@/.claude/skills/humanizer/SKILL.md' <<<"$out" || fail "no skill line naming the main checkout"
+
+# --- humanize: the shipper (US4; contracts/spawns.md) ------------------------------------
+# On: the ship row's humanize line (the fixture's is sonnet) and the skill
+# line after continue:; off is the existing goldens (fixes-pass, fix3-to-5,
+# and the humanize-off loop above, whose f7 and x4 runs spawn the shipper)
+
+PRE=hum_on gate_at hum-feat8-medium f7 medium -
+check hum-feat8-medium 0
+grep -qxF '  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md' <<<"$out" || fail "no skill line in the ship block"
+
+# hum_fix5 <name>: /fix 3 verified after review fixes, medium: phase 5 next
+hum_fix5() {
+  fix_at "$1" '3 Test'
+  S set Size medium
+  S log '- [x] 2 implementer — not verified: none' '- [x] 2 Fix [soft] — applied; no deviations; checks pass' \
+    '- [x] 3 Test [soft] — verified' '- [x] 4 Code review [soft] — auto-applied B1' \
+    '- [x] 4 implementer — B1 → applied; checks: pass; not verified: none'
+  put bug-assessor/test-unaccounted 3-test
+}
+hum_fix5 "humanize: fix 5 medium, the shipper on its humanize row"
+hum_on
+run fix "$sf" 3 "$R"
+check hum-fix5-medium 0
+hum_fix5 "humanize: fix 5, humanizer missing"
+hum_none
+run fix "$sf" 3 "$R"
+one_line 1 "$NOT_INSTALLED"
+
+# --- humanize: row 4e at /fix 4 (US5; contracts/spawns.md) -------------------------------
+# On: 4e (lens 7f) joins the one group at small and is its own group at
+# medium and large, with and without the performance variant; the fixture's
+# 4e rows and groups are haiku, so they show in the goldens. Off: no 4e.
+
+A1_PERF="${A1_PASS% no} yes"
+for z in small medium large; do
+  PRE=hum_on review_case "humanize: fix 4 $z" fix "$z" '4 Code review' "$A1_PASS"
+  check "hum-fix4-$z" 0
+  [ "$(grep -c '^  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md$' <<<"$out")" = 1 ] || fail "not one skill line"
+  [ "$(grep -c '^boundary:' <<<"$out")" = 1 ] || fail "not one boundary: line"
+  PRE=hum_on review_case "humanize: fix 4 $z, a performance bug" fix "$z" '4 Code review' "$A1_PERF"
+  check "hum-fix4-$z-perf" 0
+  [ "$(grep -c '^  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md$' <<<"$out")" = 1 ] || fail "not one skill line"
+  [ "$(grep -c '^boundary:' <<<"$out")" = 1 ] || fail "not one boundary: line"
+done
+current="humanize: fix 4 medium, a performance bug: one boundary: line naming both reports"
+grep -qE '^boundary:	4	[^	]*/4-7a\+7b\+7c\.md	[^	]*/4-7f\.md	snapshot=@SNAP@$' <<<"$out" ||
+  grep -qE '^boundary:	4	[^	]*/4-7a\.md	[^	]*/4-7b\.md	[^	]*/4-7c\.md	[^	]*/4-7f\.md	snapshot=@SNAP@$' <<<"$out" ||
+  fail "the boundary line does not name the groups' reports"
+
+# off (and no field): today's groups, no row 4e, no skill line
+for z in small medium large; do
+  for a in "$A1_PASS" "$A1_PERF"; do
+    review_case "humanize off: fix 4 $z, no field" fix "$z" '4 Code review' "$a"
+    nofield="$out"
+    PRE=hum_off review_case "humanize off: fix 4 $z" fix "$z" '4 Code review' "$a"
+    [ "$out" = "$nofield" ] || fail "Humanize: off differs from no field"
+    ! grep -qE '^  (row: .*4e|lenses: .*7f|skill humanizer:)' <<<"$out" || fail "row 4e with humanize off"
+  done
+done
+
+# medium, on: both reports with nothing found, phase 5 (the shipper)
+PRE=hum_on review_case "humanize: fix 4 medium, nothing found" fix medium '4 Code review' "$A1_PASS"
+put code-reviewer/7a+7b-zero 4-7a+7b
+put code-reviewer/7f-zero 4-7f
+run fix "$sf" "${CALL[@]}"
+check hum-fix4-medium-zero 0
+
+# medium, on: 4e's report missing, 4e again
+PRE=hum_on review_case "humanize: fix 4 medium, 4e's report missing" fix medium '4 Code review' "$A1_PASS"
+put code-reviewer/7a+7b-zero 4-7a+7b
+run fix "$sf" "${CALL[@]}"
+check hum-fix4-missing 0
+grep -qxF '  row: 4e' <<<"$out" || fail "the respawn is not row 4e"
+
+# medium, on: a reformat of 4-7f spawns row 4e
+PRE=hum_on review_case "humanize: fix 4 medium, a reformat of 4-7f" fix medium '4 Code review' "$A1_PASS"
+put code-reviewer/7a+7b-zero 4-7a+7b
+put code-reviewer/bad-7f-star 4-7f
+run fix "$sf" "${CALL[@]}"
+check hum-fix4-reformat 0
+reformat_on 'Prose \(7f\)'
+grep -qxF '  row: 4e' <<<"$out" || fail "the reformat is not row 4e"
+grep -qxF '  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md' <<<"$out" || fail "no skill line in the reformat"
+call_line boundary
+put code-reviewer/7f-zero 4-7f-2
+run fix "$sf" "${CALL[@]}"
+[ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | head -n 1)" != reformat ] || fail "the reformatted report: exit $rc or reformat again"
 
 if [ "$update" = 1 ] && [ "$updated" = 1 ]; then
   echo "step: expected/ rewritten; review it with git diff tests/step/expected"

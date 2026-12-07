@@ -1,0 +1,14 @@
+reformat
+unparsable line: 4-7f.md: * "Simply put, run it": a filler opener — at: README.md:3 — fix: Run it once
+spawn: feat-code-reviewer
+  row: 4e
+  mode: reformat
+  lenses: 7f
+  model: haiku
+  effort: medium
+  report: @TOP@/specs/x/reports/4-7f-2.md
+  continue: fresh
+  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md
+  from: @TOP@/specs/x/reports/4-7f.md
+  unparsable: 4-7f.md: line 2 (Prose (7f)) — not a "- " item at column 0
+boundary:	4	@TOP@/specs/x/reports/4-7a+7b.md	@TOP@/specs/x/reports/4-7f-2.md	sum=4-7a+7b.md:@SUM@	snapshot=@SNAP@

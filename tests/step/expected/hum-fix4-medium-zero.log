@@ -1,0 +1,7 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: done (shipping)
+# /fix state: a reported bug
+--
+- [x] 4 Code review [soft] — auto-applied none
+- [x] 5 Ship

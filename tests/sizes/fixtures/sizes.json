@@ -19,12 +19,16 @@
        "small": {"model": "sonnet", "effort": "high"}, "medium": {"model": "sonnet", "effort": "medium"}, "large": {"model": "opus", "effort": "medium"}},
       {"id": "7b", "label": "Security", "agent": "feat-code-reviewer", "loads": ["security-and-hardening"],
        "small": {"model": "opus", "effort": "medium"}, "medium": {"model": "sonnet", "effort": "medium"}, "large": {"model": "opus", "effort": "high"}},
+      {"id": "7f", "label": "Prose", "agent": "feat-code-reviewer", "loads": ["humanizer"],
+       "humanize": {"small": {"model": "haiku", "effort": "xhigh"}, "medium": {"model": "sonnet", "effort": "high"}, "large": {"model": "haiku", "effort": "medium"}}},
       {"id": "8", "label": "Ship", "agent": "feat-shipper", "loads": [],
-       "small": {"model": "haiku", "effort": "medium"}, "medium": {"model": "haiku", "effort": "medium"}, "large": {"model": "haiku", "effort": "high"}}
+       "small": {"model": "haiku", "effort": "medium"}, "medium": {"model": "haiku", "effort": "medium"}, "large": {"model": "haiku", "effort": "high"},
+       "humanize": {"small": {"model": "sonnet", "effort": "low"}, "medium": {"model": "sonnet", "effort": "low"}, "large": {"model": "sonnet", "effort": "high"}}}
     ],
     "groups": {
       "4": {"small": [["4a", "4b"]], "medium": [["4a"], ["4b"]], "large": [["4a", "4b"]]},
-      "7": {"small": [["7a", "7b"]], "medium": [["7a"], ["7b"]], "large": [["7a"], ["7b"]]}
+      "7": {"small": [["7a", "7b"]], "medium": [["7a"], ["7b"]], "large": [["7a"], ["7b"]],
+            "humanize": {"small": [["7a", "7b", "7f"]], "medium": [["7a"], ["7b", "7f"]], "large": [["7a"], ["7b"], ["7f"]]}}
     }
   },
   "fix": {
@@ -41,12 +45,17 @@
        "small": {"model": "opus", "effort": "medium"}, "medium": {"model": "haiku", "effort": "high"}, "large": {"model": "sonnet", "effort": "max"}},
       {"id": "4c", "label": "Performance (lens 7c)", "agent": "feat-code-reviewer", "lens": "7c", "loads": [],
        "small": {"model": "sonnet", "effort": "high"}, "medium": {"model": "opus", "effort": "low"}, "large": {"model": "haiku", "effort": "low"}},
+      {"id": "4e", "label": "Prose (lens 7f)", "agent": "feat-code-reviewer", "lens": "7f", "loads": ["humanizer"],
+       "humanize": {"small": {"model": "haiku", "effort": "xhigh"}, "medium": {"model": "sonnet", "effort": "high"}, "large": {"model": "haiku", "effort": "medium"}}},
       {"id": "5", "label": "Ship", "agent": "feat-shipper", "loads": [],
-       "small": {"model": "haiku", "effort": "medium"}, "medium": {"model": "haiku", "effort": "medium"}, "large": {"model": "haiku", "effort": "high"}}
+       "small": {"model": "haiku", "effort": "medium"}, "medium": {"model": "haiku", "effort": "medium"}, "large": {"model": "haiku", "effort": "high"},
+       "humanize": {"small": {"model": "sonnet", "effort": "low"}, "medium": {"model": "sonnet", "effort": "low"}, "large": {"model": "sonnet", "effort": "high"}}}
     ],
     "groups": {
       "4": {"small": [["4a", "4b", "4c"]], "medium": [["4a", "4b"]], "large": [["4a"], ["4b"]],
-            "performance": {"medium": [["4a", "4b", "4c"]], "large": [["4a"], ["4b"], ["4c"]]}}
+            "performance": {"medium": [["4a", "4b", "4c"]], "large": [["4a"], ["4b"], ["4c"]]},
+            "humanize": {"small": [["4a", "4b", "4e"]], "medium": [["4a", "4b"], ["4e"]], "large": [["4a"], ["4b"], ["4e"]]},
+            "performance+humanize": {"small": [["4a", "4b", "4c", "4e"]], "medium": [["4a", "4b", "4c"], ["4e"]], "large": [["4a"], ["4b"], ["4c"], ["4e"]]}}
     }
   }
 }

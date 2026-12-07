@@ -255,7 +255,7 @@ both "sizes.py: $json"
 # sizes.tsv: the whole-file target step.sh reads
 new_case "sizes.tsv: a stale copy fails check with its line"
 run
-sub "$tsv" "row	fix	4b	feat-code-reviewer	7b	large	sonnet	max" "row	fix	4b	feat-code-reviewer	7b	large	opus	max"
+sub "$tsv" "row	fix	4b	feat-code-reviewer	7b	large	default	sonnet	max" "row	fix	4b	feat-code-reviewer	7b	large	default	opus	max"
 snap
 run --check
 expect_rc 1
@@ -281,9 +281,9 @@ expect_err "sizes.tsv is stale: run mise run diagrams"
 new_case "sizes.tsv: groups on the strongest model and effort, performance variant only where listed"
 run
 grep -qxF "group	fix	4	small	default	4a+4b+4c	7a+7b+7c	opus	high" "$root/$tsv" || fail "small fix group"
-! grep -qF "group	fix	4	small	performance" "$root/$tsv" || fail "performance small written"
-grep -qxF "row	feat	2	feat-specifier	-	small	sonnet	low" "$root/$tsv" || fail "feat row lens not -"
-grep -qxF "row	feat	7a	feat-code-reviewer	7a	small	sonnet	high" "$root/$tsv" || fail "feat reviewer row lens"
+! grep -qF "group	fix	4	small	performance	" "$root/$tsv" || fail "performance small written"
+grep -qxF "row	feat	2	feat-specifier	-	small	default	sonnet	low" "$root/$tsv" || fail "feat row lens not -"
+grep -qxF "row	feat	7a	feat-code-reviewer	7a	small	default	sonnet	high" "$root/$tsv" || fail "feat reviewer row lens"
 ! grep -qE '		|	$' "$root/$tsv" || fail "an empty column or a trailing tab"
 
 new_case "schema: a fix group naming a row of another phase"
@@ -300,7 +300,7 @@ both "$json: fix.groups.4.large: missing"
 
 new_case "schema: a bad lens"
 sub "$json" '"lens": "7c"' '"lens": "4c"'
-both "$json: fix.rows[5].lens: must be one of 7a, 7b, 7c, 7d, 7e"
+both "$json: fix.rows[5].lens: must be one of 7a, 7b, 7c, 7d, 7e, 7f"
 
 new_case "schema: a fix reviewer row without a lens"
 sub "$json" '"lens": "7c", ' ''
@@ -320,5 +320,61 @@ expect_fresh
 new_case "schema: a feat group missing a row is still refused"
 sub "$json" '"medium": [["4a"], ["4b"]], "large": [["4a", "4b"]]' '"medium": [["4a"]], "large": [["4a", "4b"]]'
 both "$json: feat.groups.4.medium: must list each of 4a, 4b exactly once"
+
+# humanize: on-only rows, the humanize row object, the group variants
+new_case "humanize: row lines per variant, groups on each row's humanize spawn"
+run
+grep -qxF "row	feat	8	feat-shipper	-	small	default	haiku	medium" "$root/$tsv" || fail "ship default row"
+grep -qxF "row	feat	8	feat-shipper	-	small	humanize	sonnet	low" "$root/$tsv" || fail "ship humanize row"
+grep -qxF "row	fix	4e	feat-code-reviewer	7f	small	humanize	haiku	xhigh" "$root/$tsv" || fail "fix on-only row"
+! grep -qF "row	feat	7f	feat-code-reviewer	7f	small	default" "$root/$tsv" || fail "on-only row has a default line"
+grep -qxF "group	feat	7	small	humanize	7a+7b+7f	7a+7b+7f	opus	xhigh" "$root/$tsv" || fail "feat humanize group"
+grep -qxF "group	fix	4	medium	performance+humanize	4e	7f	sonnet	high" "$root/$tsv" || fail "fix performance+humanize group"
+grep -qF "| 7f | Prose, humanize on " "$root/$wf" || fail "feat matrix humanize line"
+grep -qF "| 5  | Ship, humanize on " "$root/$wf" || fail "fix matrix humanize line"
+
+new_case "humanize: an on-only row in a feat default group"
+sub "$json" '"7": {"small": [["7a", "7b"]]' '"7": {"small": [["7a", "7b", "7f"]]'
+both "$json: feat.groups.7.small: 7f runs only with humanize"
+
+new_case "humanize: a feat humanize variant missing a size"
+sub "$json" '"humanize": {"small": [["7a", "7b", "7f"]], ' '"humanize": {'
+both "$json: feat.groups.7.humanize.small: missing"
+
+new_case "humanize: a feat humanize variant missing a row"
+sub "$json" '"large": [["7a"], ["7b"], ["7f"]]}}' '"large": [["7a"], ["7b"]]}}'
+both "$json: feat.groups.7.humanize.large: must list each of 7a, 7b, 7f exactly once"
+
+new_case "humanize: a fix humanize variant missing a size"
+sub "$json" '"humanize": {"small": [["4a", "4b", "4e"]], ' '"humanize": {'
+both "$json: fix.groups.4.humanize.small: missing"
+
+new_case "humanize: an on-only row in a fix performance group"
+sub "$json" '"performance": {"medium": [["4a", "4b", "4c"]]' '"performance": {"medium": [["4a", "4b", "4c", "4e"]]'
+both "$json: fix.groups.4.performance.medium: 4e runs only with humanize"
+
+new_case "humanize: an on-only row in a fix default group"
+sub "$json" '"4": {"small": [["4a", "4b", "4c"]]' '"4": {"small": [["4a", "4b", "4c", "4e"]]'
+both "$json: fix.groups.4.small: 4e runs only with humanize"
+
+new_case "humanize: a humanize object missing a size"
+sub "$json" '"humanize": {"small": {"model": "haiku", "effort": "xhigh"}, ' '"humanize": {'
+both "$json: feat.rows[9].humanize.small: missing"
+
+new_case "humanize: a row with neither default sizes nor humanize"
+sub "$json" '"humanize": {"small": {"model": "haiku", "effort": "xhigh"}' '"extra": {"small": {"model": "haiku", "effort": "xhigh"}'
+both "$json: feat.rows[9]: needs small, medium and large, or humanize"
+
+new_case "humanize: a row with only some default sizes"
+sub "$json" '"humanize": {"small": {"model": "haiku", "effort": "xhigh"}, ' '"small": {"model": "haiku", "effort": "xhigh"}, "humanize": {"small": {"model": "haiku", "effort": "xhigh"}, '
+both "$json: feat.rows[9].medium: missing"
+
+new_case "humanize: an unknown fix variant key"
+sub "$json" '"performance+humanize": {' '"humanize+performance": {'
+both "$json: fix.groups.4.humanize+performance: unknown key"
+
+new_case "humanize: a performance variant is unknown in feat"
+sub "$json" '"humanize": {"small": [["7a", "7b", "7f"]]' '"performance": {"small": [["7a", "7b", "7f"]]'
+both "$json: feat.groups.7.performance: unknown key"
 
 printf 'sizes: all cases pass\n'

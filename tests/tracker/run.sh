@@ -680,6 +680,45 @@ expect_out "tracker: ok users/alice/projects/2 (Brief, In progress, In review)"
 expect_ops "TrackerBoard"
 ok
 
+# 18f. A top-level humanize: (specs/023-humanize-prose, contracts/setting.md) is
+# skipped: check and gates give the same line as without it, whatever its
+# value and however often it repeats; nested, it is still refused.
+new_case "humanize key"
+HUM=$'humanize: on\n'
+HUM2=$'humanize: off\n# twice\nhumanize: on\n'
+HUM3=$'humanize: "weird # x"\n'
+write_config "$HUM$CONFIG$HUM2$(cat "$fixtures/gates.yml")"$'\n'"$HUM3"
+printf 'alice/app\n' >"$case_dir/repo"
+printf 'repo, project\n' >"$case_dir/scopes"
+fixture board.json TrackerBoard
+tracker check
+expect_rc 0
+expect_out "tracker: ok users/alice/projects/2 (Brief, In progress, In review)"
+expect_ops "TrackerBoard"
+write_config "$HUM"
+tracker check
+expect_rc 0
+expect_out "tracker: off (no tracker: in .logistics.yml)"
+gates feat <<<"$HUM$(cat "$fixtures/gates.yml")
+$HUM2$HUM3"
+expect_rc 0
+expect_out "tracker: gates feat.3=hard feat.4.small=hard feat.4.large=soft feat.6.large=soft"
+gates fix <<<"$HUM3$(cat "$fixtures/gates.yml")"
+expect_rc 0
+expect_out "tracker: gates fix.1=soft fix.4.medium=hard"
+gates feat <<<"$HUM"
+expect_rc 0
+expect_out "tracker: gates none"
+# nested: under gates, under tracker, under a gates skill
+bad_gates $'gates:\n  humanize: on' "$err_line 2: unknown skill humanize (feat or fix)"
+bad_gates "${CONFIG}  humanize: on" "$err_line 8: unknown key"
+bad_gates $'gates:\n  feat:\n    humanize: on' "$err_line 3: unknown key"
+# a line indented under a top-level humanize: is not the section above's
+bad_gates $'gates:\n  feat:\nhumanize: on\n    3: hard' "$err_line 4: 3 outside gates.feat or gates.fix"
+bad_gates $'gates:\nhumanize: on\n  feat:' "$err_line 3: feat outside gates"
+bad_gates $'tracker:\n  provider: github\nhumanize: on\n  project: https://github.com/users/alice/projects/2' "$err_line 4: project outside tracker"
+ok
+
 # 19. Bash 3.2: tracker.sh uses none of the constructs bash 3.2 lacks (the
 # list tests/step/run.sh greps step.sh for).
 current="bash 3.2 constructs only"

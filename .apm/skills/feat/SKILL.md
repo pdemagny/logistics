@@ -127,8 +127,9 @@ what you add to each prompt, and what each gate message shows.
      pick one. Run this step again with the chosen path.
    - `kind: brief`: say the brief's path (`brief:`). Keep for phase 2
      `brief:`, `brief in checkout:`, `title:`, `size:`, `short name:`,
-     `map:`, `issue:`, `hooks allowed:`, the `skill` lines and `gates:`; `board:`, `gates:`
-     and `default:` for step 4 (harness, Gates in force).
+     `map:`, `issue:`, `hooks allowed:`, the `skill` lines, `gates:` and
+     `humanize:`; `board:`, `gates:`, `humanize:` and `default:` for step 4
+     (harness, Gates in force, Humanize).
    - `kind: resume`: run steps 2 and 3, then the harness's Resume.
    - `kind: rebase`: run steps 2 and 3 (no step 4: `rebase` makes no board
      moves), then read `<this skill's base dir>/references/rebase.md` and
@@ -154,7 +155,8 @@ what you add to each prompt, and what each gate message shows.
 4. **Board check** (see Board moves): step 1 ran `check` (a failure
    stopped there). A `board:` line other than `off`: show it and say this
    run's board moves go to that board. A `gates:` line other than `none`:
-   show it (harness, Gates in force). Then the building move (phases 2–6;
+   show it (harness, Gates in force); a `humanize: on` line too (harness,
+   Humanize). Then the building move (phases 2–6;
    review from phase 7), its own `set-status` call. On resume, run `check`
    here: exit ≠ 0 → stop and show its line; a line starting `tracker:
    off` → no board moves this run (harness, Board moves).
@@ -173,8 +175,8 @@ what you add to each prompt, and what each gate message shows.
    feat '<state file>' '<brief path>' 'Branch=<short-name>'
    'Worktree=<path>' 'Size=<size>' 'Current phase=2 Specify'
    'Conventions=<…>' 'Allowed Spec Kit hooks=<…>' 'Map=<…>' 'Issue=<…>'
-   'Gates=<gates:>'`
-   (the brief's title and lines go into it), then `S log` of the setup
+   'Gates=<gates:>' ['Humanize=on']` (`'Humanize=on'` only when setup
+   printed `humanize: on`; the brief's title and lines go into it), then `S log` of the setup
    line `- [x] 0 Setup — …` and any `[!]` lines kept so far, then `T feat
    '<state file>' setup`, joined with `&&`. It prints the specifier's
    spawn. Exit ≠ 0 before `S init`: show the script's last line and stop.

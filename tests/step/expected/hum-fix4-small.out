@@ -1,0 +1,19 @@
+soft
+resume: 4 Code review
+assess gate: passed
+base: same
+untracked, not in the diff: specs/x/feat-state.md
+untracked, not in the diff: src/new.sh
+diff: git diff @SHA@
+spawn: feat-code-reviewer
+  row: 4a+4b+4d+4e
+  mode: review
+  lenses: 7a+7b+7d+7f
+  model: sonnet
+  effort: low
+  report: @TOP@/specs/x/reports/4-7a+7b+7d+7f.md
+  continue: fresh
+  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md
+  diff: git diff @SHA@
+  diff file: @TOP@/specs/x/reports/review.diff
+boundary:	4	@TOP@/specs/x/reports/4-7a+7b+7d+7f.md	snapshot=@SNAP@

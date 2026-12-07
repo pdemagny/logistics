@@ -16,8 +16,8 @@ before refs and paths wherever the command takes it.
 own reports, from the digests (never a report file).
 
 - **Model and effort**: for a spawn on the *implement row* or the *ship
-  row*, the *sizes file*'s `row` line for this skill, that row and the
-  size step 2 printed (its last two fields), read once per run.
+  row*, the *sizes file*'s `default` `row` line for this skill, that row
+  and the size step 2 printed (its last two fields), read once per run.
 - **The `Wrote:` check**, on the digest of each implementer and shipper
   spawn, before anything else in it is used: every item of its `Wrote:`
   line is absolute, inside the worktree, and free of `'`, newlines, `$`

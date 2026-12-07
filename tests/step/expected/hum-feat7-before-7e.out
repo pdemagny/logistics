@@ -1,0 +1,15 @@
+answered
+diff: git diff @SHA@
+spawn: feat-code-reviewer
+  row: 7e+7f
+  mode: review
+  lenses: 7e+7f
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/7-7e+7f.md
+  continue: fresh
+  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md
+  diff: git diff @SHA@
+  diff file: @TOP@/specs/x/reports/review.diff
+  cuts: @TOP@/specs/x/reports/7-7d.md
+boundary:	7e	@TOP@/specs/x/reports/7-7e+7f.md	@TOP@/specs/x/reports/7-7a.md	@TOP@/specs/x/reports/7-7b.md	@TOP@/specs/x/reports/7-7c.md	@TOP@/specs/x/reports/7-7d.md	sum=7-7a.md:@SUM@	sum=7-7b.md:@SUM@	sum=7-7c.md:@SUM@	sum=7-7d.md:@SUM@	snapshot=@SNAP@

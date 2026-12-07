@@ -27,7 +27,8 @@ In a clone of this repo, `mise install` installs all of these except git
 and the bug extension (plus the linters) at the versions the release was
 tested with; see [`mise.toml`](https://github.com/pdemagny/logistics/blob/main/mise.toml).
 
-The workflow uses Opus and Sonnet, and Haiku to ship. Your plan must give
+The workflow uses Opus and Sonnet, and Haiku to ship (Sonnet with
+`humanize: on`, [section 8](#8-humanize-the-prose-optional)). Your plan must give
 access to them; if one isn't available, change it in `sizes.tsv` (see [usage.md](usage.md#tuning)).
 
 ## 1. Install the skills and agents
@@ -37,7 +38,7 @@ Pick one of three ways. Use only one: two would load the workflow twice.
 ### With APM (recommended: dependencies included)
 
 [APM](https://microsoft.github.io/apm/) (Microsoft's Agent Package Manager)
-installs the 3 skills, the 9 agents and the 3 third-party skills they use,
+installs the 3 skills, the 9 agents and the 4 third-party skills they use,
 in one command:
 
 ```sh
@@ -85,6 +86,13 @@ CLI](https://github.com/vercel-labs/skills):
 npx -y skills@1.7.6 add https://github.com/addyosmani/agent-skills/tree/0.6.13/skills -s interview-me security-and-hardening performance-optimization -a claude-code -g -y
 ```
 
+and, only for projects with `humanize: on` ([section
+8](#8-humanize-the-prose-optional)):
+
+```sh
+npx -y skills@1.7.6 add https://github.com/blader/humanizer/tree/v4.0.0 -s humanizer -a claude-code -g -y
+```
+
 Update with `/plugin update logistics`.
 
 ### From a clone (to work on the workflow)
@@ -93,7 +101,7 @@ Update with `/plugin update logistics`.
 git clone https://github.com/pdemagny/logistics
 cd logistics
 ./install.sh             # symlinks into ~/.claude, so edits apply at once
-./install.sh deps        # the three third-party skills (skills CLI)
+./install.sh deps        # the third-party skills (skills CLI)
 ```
 
 `--copy` copies instead of linking; `--target ~/proj/.claude` installs for
@@ -112,6 +120,7 @@ Restart Claude Code (or start a new session) after any of the three.
 | `interview-me`             | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | `/brief` (phase 1)                                          |
 | `security-and-hardening`   | addyosmani/agent-skills                                               | `feat-design-reviewer` lens 4a, `feat-code-reviewer` lens 7b |
 | `performance-optimization` | addyosmani/agent-skills                                               | `feat-code-reviewer` lens 7c                                |
+| `humanizer`                | [blader/humanizer](https://github.com/blader/humanizer) (v4.0.0)      | `feat-code-reviewer` lens 7f, `feat-shipper`, `/tiny`, only with `humanize: on` ([section 8](#8-humanize-the-prose-optional)) |
 
 They are declared in `apm.yml` (APM installs them) and in `install.sh`
 (`./install.sh deps`).
@@ -120,8 +129,9 @@ The agents read these skills by path rather than through the Skill tool.
 At setup `/feat` and `/fix` look for each in `<project>/.claude/skills/`,
 then in `~/.claude/skills/`; a skill only a plugin provides is not found.
 Setup stops when `security-and-hardening` or `performance-optimization` is
-missing (except on `rebase`), naming it with the install line above, and
-when an allowed Spec Kit hook's skill can't be found: install it, or set
+missing (except on `rebase`), naming it with the install line above,
+when `humanizer` is missing in a project with `humanize: on` (`/tiny`
+too; off, nothing looks for it), and when an allowed Spec Kit hook's skill can't be found: install it, or set
 the hook to `enabled: false` in `.specify/extensions.yml`.
 
 Three more checklists are built into `feat-code-reviewer` instead of being
@@ -211,7 +221,8 @@ tracker:
 ```
 
 Exactly this shape: comments and quoted values are fine, other keys
-(but a `gates:` section, [section 7](#7-configure-the-gates-optional)) or
+(but a `gates:` section, [section 7](#7-configure-the-gates-optional), and
+a `humanize:` line, [section 8](#8-humanize-the-prose-optional)) or
 indents are refused. Commit and push it: `/feat` builds in a worktree
 branched from `origin/<default>`, which only sees what is pushed (without it
 the run says so and skips its moves).
@@ -313,6 +324,77 @@ Commit and push it: setup reads it from `origin/<default>`, shows the
 gates in force, and the run keeps them to its end (an edit takes effect on
 the next run). What each setting changes, gate by gate:
 [workflow.md](workflow.md#configuring-the-gates).
+
+## 8. Humanize the prose (optional)
+
+The prose a run writes into a project can read like AI wrote it:
+not-X-but-Y contrasts, forced triads, one-line closers, inflated words.
+[humanizer](https://github.com/blader/humanizer) (v4.0.0) is a skill that
+lists those patterns and rewrites text without them. A project turns it on
+with one top-level key in the same `.logistics.yml`, beside `tracker:` and
+`gates:` or alone:
+
+```yaml
+humanize: on
+```
+
+`on` in any case, quoted or not, with a `# comment` after it if you like;
+the key missing, or any other value, is off. Nested under another key it
+is refused like any unknown key, and the run stops before it starts.
+
+What it changes, when on:
+- `/feat` phase 7 gains lens 7f (Prose) in the same reviewer as lens 7e,
+  with no extra spawn. It reviews only the prose the run added or changed
+  in the project's documentation (the changed lines and the sections
+  around them), and its findings are fixed with the others.
+- `/fix` phase 4 gains reviewer 4e (lens 7f): in the one reviewer at
+  small, a reviewer of its own at medium and large.
+- The shipper (`/feat` phase 8, `/fix` phase 5) runs on Sonnet instead of
+  Haiku and passes the text it writes itself (doc entries, commit
+  messages, the PR summary) through humanizer.
+- `/tiny` loads humanizer and runs its doc edits, commit message and PR
+  body through it before rereading them.
+
+What it never touches: `spec.md`, `plan.md`, `tasks.md`, briefs,
+capability maps, reports, state files, the bug trail, the issue body built
+from a brief, code, code comments and strings in code, and existing text
+the run did not change. Only humanizer's embedded mode is used (it returns
+the rewritten text); never its file mode, which rewrites a whole file.
+
+The cost: humanizer is about 8k tokens, read by the phase 7 reviewer that
+holds lens 7f and by the shipper; the shipper moves from Haiku to Sonnet;
+`/fix` at medium and large spawns one more Sonnet reviewer. Off, none of
+this happens: no spawn, line, token or file read, and nothing checks
+whether humanizer is installed.
+
+Commit and push it: setup reads the value from `origin/<default>`, shows
+`Humanize on (from origin/<default>:.logistics.yml)`, and the run keeps it
+to its end (an edit takes effect on the next run).
+
+Install humanizer with the skills CLI, the sure route:
+
+```sh
+npx -y skills@1.7.6 add https://github.com/blader/humanizer/tree/v4.0.0 -s humanizer -a claude-code -g -y
+```
+
+(`./install.sh deps` in a clone runs the same line.) Setup looks for
+`humanizer/SKILL.md` in the main checkout's `.claude/skills/` and in
+`~/.claude/skills/` only, never in a copy inside the run's worktree, so a
+branch can't change the text the agents follow. With humanize on and
+humanizer not found, `/feat`, `/fix` and `/tiny` stop before they start
+and print that line. A humanizer installed only as a Claude Code plugin
+(humanizer's own plugin route) is not found by `/feat` and `/fix`;
+`/tiny` loads humanizer with its `Skill` tool, which does see a plugin's
+skills, so it runs while the other two stop. APM installs it as a skill
+with logistics in a project scope install; a user scope install (`apm
+install -g`) may land it as a plugin instead, with the same result: then
+use the npx line.
+
+Your conventions win. The lens, the shipper and `/tiny` follow the
+project's `CLAUDE.md`, `AGENTS.md` and the docs they point to over
+humanizer's rules (a project that allows dashes keeps its dashes), and
+give humanizer the unchanged text around each edit as its writing sample;
+a new file follows the conventions alone.
 
 ## Updating
 
