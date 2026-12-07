@@ -1,0 +1,165 @@
+---
+title: /fix
+weight: 20
+---
+
+# /fix
+
+**For**: contributors. It answers how `/fix` assesses, fixes, tests and ships a bug, and why.
+
+`/fix #N`, `/fix <issue URL>`, `/fix "<symptom>"` or `/fix resume` takes a
+bug report to a reviewed PR with Spec Kit's bug extension (`specify
+extension add bug`): assess, fix and test, each in a subagent, then the
+code review and the ship of `/feat`. It reads the same harness as `/feat`
+([`.apm/skills/feat/references/harness.md`](https://github.com/pdemagny/logistics/blob/main/.apm/skills/feat/references/harness.md):
+thin orchestrator, the step script, gate shape, review findings, state
+file, board moves, resume) and calls the same `step.sh`; its own values
+and gate messages are in [`.apm/skills/fix/SKILL.md`](https://github.com/pdemagny/logistics/blob/main/.apm/skills/fix/SKILL.md),
+which is what the coordinator reads for this section. Its sizes and
+reviewer groups are `sizes.json`'s `fix` part.
+
+## Roles
+
+- **Coordinator**: the session running `/fix`. As in `/feat`, it holds the
+  gates `step.sh` decides, changes only the state file (through `state.sh`
+  and `step.sh`), never reads
+  code, report files or runs checks; it
+  quotes a line of assessment.md, fix.md or test.md only when you must
+  decide on it. The calls to `step.sh` split as in `/feat`: the assessor
+  (assess and test), the implementer (fix and review fixes) and the
+  shipper each run their boundary's call and hand the output back; the
+  coordinator calls it at setup, after the review batch, for each answer,
+  after a move, when an agent's block slipped and for the `done:` check
+  after the shipper. Setup is two `preflight.sh` calls around `EnterWorktree`:
+  the first classifies the argument, checks the install and the three bug
+  skills (resolving each to a path), runs the board check, fetches the default branch, reads the
+  hooks as data, reads an issue's title and its author's association, and
+  builds a slug unused by any bug dir, local branch or remote branch
+  `fix-<slug>`; the second renames the branch to `fix-<slug>`, chained
+  with `state.sh init` and the first `step.sh` call. The model still
+  judges a refactor, a backport, several bugs in one report, the `/tiny`
+  offer and a symptom's slug words.
+- **`feat-bug-assessor`**: runs `speckit-bug-assess` (phase 1) or
+  `speckit-bug-test` (phase 3); never edits source. Every test is a fresh
+  spawn, never the agent that wrote the fix. Its chores are calls to
+  [`trail.sh`](https://github.com/pdemagny/logistics/blob/main/.apm/skills/feat/scripts/trail.sh):
+  `rotate` numbers an earlier report, `sections` checks the required
+  parts, `slug` compares the slugs, and `redact` replaces every
+  secret-looking value in the report with `<redacted>` by
+  `secret-scan.sh`'s own rules (a key's value whatever its length).
+- **`feat-implementer`** in bug mode runs `speckit-bug-fix` (phase 2),
+  with `trail.sh`'s `rotate`, `slug` and `redact` on `fix.md`; in fix mode
+  it applies the review fixes (phase 4).
+- **`feat-code-reviewer`**, unchanged, with a subset of its lenses.
+- **`feat-shipper`** in fix mode commits `fix(<scope>)` with the
+  `.specify/bugs/<slug>/` trail and opens the PR through the same two
+  `ship.sh` calls, with no numbering and `Fixes #N`; its `Not verified`
+  section lists the implementer's logged items, then its own unrun
+  checks. Never merges. Before
+  committing it runs `.apm/skills/feat/scripts/secret-scan.sh` on the
+  staged diff (as `/feat`'s ship now does too): only added lines count, and a match (a vendor token prefix,
+  a key named password, token, secret or api key holding a literal
+  value, an `Authorization` `Bearer` token, a bare JWT, or a URL with a
+  password in its authority) stops the ship with `<file>:<line>` and the
+  rule, never the value. The tracker refuses an issue body by the same rules.
+
+No agent is continued: every spawn is fresh.
+
+## Phases at a glance
+
+| # | Phase       | Runs in                                         | Produces                                          | Gate                                                                                         |
+| - | ----------- | ----------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 0 | Setup       | coordinator                                     | worktree on `fix-<slug>`, state file              | hard only if a hook would branch or commit                                                   |
+| 1 | Assess      | `feat-bug-assessor` (assess mode)               | `assessment.md`, the proposed size                | **stop** if not a bug; **hard** by default; soft only when nothing needs your call (below)   |
+| 2 | Fix         | `feat-implementer` (bug mode)                   | the code, `fix.md`                                | soft unless deviations from the assessment, a failing check or a status other than `applied` |
+| 3 | Test        | `feat-bug-assessor` (test mode), always fresh   | `test.md` with `verified`, `partial` or `failed`  | soft on `verified`; **hard** on `partial` or an item left unaccounted; `failed` back to 2 once, then **hard**              |
+| 4 | Code review | `feat-code-reviewer` ×1 (small, medium) or ×2–3 | findings B, S, P, C with recommendations; fixes applied, then 3 again | **hard** on a security risk area, `Size: large` (by default), or a `user` or `S` finding; else soft |
+| 5 | Ship        | `feat-shipper` (fix mode)                       | one `fix(<scope>)` commit, push, PR               | none                                                                                         |
+
+From phase 2 on (once the assess gate has set the size), each phase starts
+with the base check of [When main moves](rebase.md).
+
+## Gates
+
+`step.sh` decides each of them from the reports and the Log, as in `/feat`.
+The size rules below are the defaults: `.logistics.yml` can soften or
+harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
+
+- **Assess** stops the run when the report is not a bug (a missing
+  feature points to `/brief #N`), invalid or unintelligible; the issue is
+  left untouched. By default it is soft only for a small fix with high confidence, a
+  reproduced bug, one remediation, no public behaviour change, a trusted
+  report author, no open question, no security risk and no issue to
+  create. Nothing from the report (command, script or code) runs unless
+  you approve it, and only an `OWNER`, `MEMBER` or `COLLABORATOR` of this
+  repo's issue (or you, for a typed symptom) counts as trusted. A security bug is always hard: it
+  suggests a private security advisory instead of an issue and states the
+  repo's visibility. The assessor makes this boundary's `step.sh` call
+  itself, so the gate (or phase 2's spawn) arrives in its hand-back;
+  issue creation and the building move follow it, before the
+  implementer's spawn.
+- **Fix** turns hard on deviations from the assessment (handled like a size
+  increase: one size step up, or "back to 1"), a failing check, or a status
+  other than `applied`.
+- **Test**: the tester gets the checks the fix could not run (the fix gate
+  doesn't show them): it runs each one its rules allow or lists it under
+  `Missing for verified` (`partial`); an item it leaves unaccounted makes
+  the gate hard, and so does a missing `Not verified:` line in the review
+  fixes' report just before the test. `partial` asks you for the missing environment or evidence;
+  the first `failed` goes back to the fix once (`retry 1 of 1` in the
+  log), a second one, or one after review fixes, is hard with "back to 1"
+  offered. A verdict other than `verified` reaches ship only on your
+  explicit words, logged and copied into the PR body.
+- **Code review**, in this order: a security bug is hard (the go-ahead
+  to ship is asked here); `Size: large` is hard by default; a `user` or `S` finding is
+  hard; otherwise soft, and the reviewers' `apply` findings are fixed
+  unasked. Fixes go to the implementer in fix mode, then a fresh test
+  (`after review fixes`) must say `verified` again.
+- At every phase, a failed check of the agent's `Wrote:` line (assessment.md,
+  fix.md or test.md must be on it) makes the gate hard before any other
+  rule, as in `/feat`.
+- "skip 1", "skip 2" and "skip 3" are refused; "skip 4" on a security bug
+  still asks for the go-ahead to ship; every "back to N" is logged and
+  starts a new test cycle.
+
+The size matrix, with the phase 4 reviewer groups, is on the overview: [/fix size matrix](_index.md#fix-size-matrix).
+
+## Why these choices
+
+- **Assess on Opus at every size.** Every later phase builds on its root
+  cause, and the size isn't known until it reports.
+- **A different agent tests the fix.** The fixer never marks its own work:
+  each test run is a fresh `feat-bug-assessor`.
+- **One retry, then you.** A first `failed` is often a missed case the fix
+  can catch; a second means the assessment is wrong, which a person should
+  see.
+- **Fewer reviewers than `/feat`.** A fix is a small diff against a known
+  root cause; readability (7e) and the design review are left out, and
+  performance joins only for a performance bug.
+- **A hard assess gate by default.** Running a stranger's reproduction
+  steps, opening a public issue for a security bug or fixing the wrong
+  thing costs more than one stop.
+
+## Board moments
+
+| Moment                                                                       | Status      |
+| ---------------------------------------------------------------------------- | ----------- |
+| Assess gate passes (after creating the issue for `/fix "<symptom>"`); resume in 1–3; "back to N" (1–3) from 4 or 5 | In progress |
+| Phase 4 starts; resume in 4–5                                                | In review   |
+| The PR (`Fixes #N`) is merged                                                | Done, by the board's workflow |
+
+Setup runs `check` only. With board tracking and no issue, `/fix
+"<symptom>"` creates a `bug` issue from the assessment after the gate,
+in the repo you confirm (never for a report that isn't a bug, nor by
+default for a security bug). Without an issue there are no moves and no
+`Fixes` line.
+
+## State file
+
+`.specify/bugs/<slug>/feat-state.md`, beside the extension's reports, in
+`/feat`'s format (`# /fix state: <bug title>`, a `## Report` section
+instead of the brief). It is committed with the trail (state file,
+assessment, fix and test files; never `reports/`), already marked
+`done (shipping)`. `/fix resume` searches it in this checkout and in every
+worktree of `git worktree list`, enters that worktree, and asks when
+several runs are unfinished.

@@ -1,0 +1,54 @@
+---
+title: The state file
+weight: 50
+---
+
+# The state file
+
+**For**: contributors. It answers what the state file holds and how a run resumes from it.
+
+`specs/<short-name>/feat-state.md` (`specs/<NNN>-<short-name>/` once the
+shipper numbers it) is the memory of the run: branch,
+worktree, size, current phase, conventions, allowed hooks, the issue if any, the brief, and a
+log of every gate with what you accepted and rejected (and why) and every
+performance attempt with its numbers, and each implementer's Not verified
+list (the latest one per implementer counts). Every agent reads it; `/feat resume`
+starts from it; the PR links to it. It's updated at each gate, only
+through [`state.sh`](https://github.com/pdemagny/logistics/blob/main/.apm/skills/feat/scripts/state.sh):
+`init` creates it, `set` changes one header field, `log` appends Log
+lines, and fixed queries answer what `step.sh` and the shipper read from
+the Log (the test cycle and retry, the shipped verdict, phase 2's mode on
+resume, a refused base, the resume and rebase searches, the PR body's code
+review part). `step.sh` writes the gate lines, `Current phase`, `Size`
+and the moves; the coordinator writes only the setup line, an override,
+the tracker's and the issue's lines. The agents' report files sit beside
+it, in `reports/`, never committed.
+
+The `Gates:` header field holds the gates the repository set
+([Configuring the gates](_index.md#configuring-the-gates)), `none` when it set
+nothing. `state.sh init` writes it once at setup and `set` refuses it, so
+the run keeps the gates it started with; like `Size:`, it is trusted as
+written: nothing guards it against an edit of the state file. A run
+started before the field existed has none, and every gate is the size's.
+
+Each gate line carries its tag, `[soft]` or `[hard]`, after the phase
+name, and its sub-lines say what happened at it:
+
+```markdown
+- [x] 4 Design review [hard] — finding needs you: D2
+    - D2 <spot> — <a few words> — rec: user (<why>)
+    - answer: leave D2 (user: "behind the VPN")
+    - outcome: picked D1; rejected D2 (user: "behind the VPN")
+- [x] 5 Tasks [soft] — analyze ran, no CRITICAL/HIGH
+```
+
+- `answer:` is your answer, its kind first (`approved`, `changed`,
+  `picked`, `back to N`, `stop`, …) and your words quoted;
+- `outcome:` is what the answer led to, when it is more than the answer
+  says (the findings picked and rejected, a size change);
+- `override: hard — <reason>` is the coordinator turning a soft verdict
+  into a hard gate, written just before the boundary call.
+
+`resume` reads the tags and the `answer:` lines, so an answered gate is
+never asked again and an amend it led to is not redone. A gate the user
+has not answered yet is shown again by `resume`, never stepped over.
