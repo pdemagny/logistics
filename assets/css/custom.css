@@ -8,3 +8,7 @@
 /* Hextra prints the title; hide the page's own # heading (kept for GitHub).
    The home page has no theme title, so the README's heading stays visible. */
 .content > h1:not(:first-child) { display: none; }
+
+/* Hextra makes every image a centred block; keep the README's badges (linked
+   images in a paragraph) on one line, as GitHub shows them. */
+.content p > a > img { display: inline-block; margin: 0 0.15rem; vertical-align: middle; }
