@@ -1,0 +1,9 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+- [x] 2 implementer — not verified:
+    - n/a → live run → no credentials
+    - wrote: specs/x/fix.md
+- [x] 2 Fix [soft] — applied; 1 deviation (detail); checks pass

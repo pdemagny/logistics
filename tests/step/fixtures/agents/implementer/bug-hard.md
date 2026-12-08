@@ -8,7 +8,7 @@ Files changed: 2
 Fix report (bug mode): @TOP@/specs/x/fix.md
 Status (bug mode): partial
 Deviations (bug mode):
-- touched a second file
+- scope: touched a second file
 Slug (bug mode): mismatch (other-slug)
 Skipped hooks: none
 Wrote:

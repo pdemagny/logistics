@@ -128,6 +128,13 @@ plan.md or tasks.md: steps 1 and 4 above don't apply, steps 2 and 3 do.
    stop and report.
 3. Run the project's checks (step 2). Never weaken a test. Never edit
    `assessment.md`, spec.md or plan.md. Never commit.
+4. Each item under `Deviations (bug mode)` starts with `scope:` or
+   `detail:` (fix.md's own section keeps the stage's format, unlabelled).
+   `scope:` only for a fix that changes behaviour or a component that
+   neither the assessment nor the user's answers covered: it raises the
+   size. A different technique, reshaped tests or goldens, an extra doc
+   or CI line, or anything done per the user's answers is `detail:`. In
+   reformat mode an unlabelled item becomes `scope:`.
 
 **Rebase mode** (any phase boundary, a ship conflict, `rebase`): you are
 given the worktree, the default branch, the state file, the context to
@@ -322,7 +329,7 @@ Fixes (fix mode): <id → applied | reverted (why)>; performance: <id: before �
 Fix report (bug mode): <absolute fix.md path>
 Status (bug mode): applied | partial | not-applied
 Deviations (bug mode):
-- <deviation from the assessment>
+- <scope | detail>: <deviation from the assessment>
 Slug (bug mode): ok | mismatch (<printed slug>)
 Move (rebase mode): <old7> → <new7> | undone (<old7> → <new7>) | nothing to do | repaired
 Resolved alone (rebase mode):

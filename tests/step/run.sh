@@ -911,6 +911,28 @@ put implementer/bug-hard 2-fix
 run fix "$sf" 2 "$R"
 check fix2-hard 0
 
+# only a scope: deviation raises the size; detail: ones are counted in the soft line
+fix_at "fix 2 soft: detail deviations only" '2 Fix'
+put implementer/bug-detail 2-fix
+run fix "$sf" 2 "$R"
+check fix2-detail 0
+
+fix_at "fix 2 soft: one detail deviation" '2 Fix'
+put implementer/bug-detail-one 2-fix
+run fix "$sf" 2 "$R"
+check fix2-detail-one 0
+
+fix_at "fix 2 hard: a scope deviation raises the size" '2 Fix'
+put implementer/bug-scope 2-fix
+run fix "$sf" 2 "$R"
+check fix2-scope 0
+
+fix_at "fix 2 hard: a scope deviation at large" '2 Fix'
+S set Size large
+put implementer/bug-scope 2-fix
+run fix "$sf" 2 "$R"
+check fix2-scope-large 0
+
 fix_at "fix 2: report missing: refused, then decided once written" '2 Fix'
 run fix "$sf" 2 "$rd/2-fix.md"
 check fix2-missing 0
@@ -1250,6 +1272,14 @@ sed -i '/^Risk area:/d' "$R"
 run fix "$sf" 1 "$R"
 check fmt-assess-no-risk 0
 reformat_on 'Risk area'
+
+new_case "format: a deviation with no scope: or detail: label" fix
+S set Size small
+S set 'Current phase' '2 Fix'
+put implementer/bad-deviation 2-fix
+run fix "$sf" 2 "$R"
+check fmt-impl-bad-deviation 0
+reformat_on 'Deviations \(bug mode\)'
 
 new_case "format: Tasks holding more than its path" feat
 S set 'Current phase' '5 Tasks'
