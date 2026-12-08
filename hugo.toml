@@ -84,8 +84,9 @@ disableKinds = ["taxonomy", "term", "RSS"]
 # Every page, the home one included, uses the docs layout: with docs/ at the
 # content root the sections' type would be use/develop, whose pages fall back
 # to Hextra's default layout (no sidebar, the title twice). Every sidebar item
-# open (Hextra 0.13's default, kept explicit).
+# starts collapsed, except the two sections (sidebar.open in docs/use/_index.md
+# and docs/develop/_index.md) and the groups holding the page you are on.
 [[cascade]]
   type = "docs"
   [cascade.params.sidebar]
-    open = true
+    open = false
