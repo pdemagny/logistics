@@ -1,0 +1,47 @@
+# The gist of a run, for the README's "How a run goes". Render with
+# `mise run diagrams`; the SVG is docs/img/flow.svg. Every step and gate is
+# in chain.d2. Orange: where you decide.
+grid-columns: 4
+horizontal-gap: 70
+
+classes: {
+  step: {style: {border-radius: 8; font-size: 18}}
+  you: {style: {border-radius: 8; font-size: 18; stroke: "#d17a00"; stroke-width: 3; font-color: "#d17a00"; bold: true}}
+  # several reviewers, in parallel
+  review: {style: {border-radius: 8; font-size: 18; multiple: true}}
+  stage: {grid-columns: 1; vertical-gap: 40; label.near: top-center; style: {stroke-dash: 3; fill: transparent; font-size: 16; italic: true}}
+}
+
+talk: you talk {
+  class: stage
+  idea: idea {class: step}
+  brief: brief {class: you}
+  idea -> brief
+}
+
+design: it designs {
+  class: stage
+  spec: spec {class: step}
+  plan: plan {class: step}
+  dr: design reviews {class: review}
+  spec -> plan -> dr
+}
+
+build: it builds {
+  class: stage
+  tasks: tasks {class: step}
+  impl: implementation {class: step}
+  cr: code reviews {class: review}
+  tasks -> impl -> cr
+}
+
+ship: it ships {
+  class: stage
+  ship: ship {class: step}
+  pr: pull request,\nyou merge {class: you}
+  ship -> pr
+}
+
+talk.brief -> design.spec
+design.dr -> build.tasks
+build.cr -> ship.ship

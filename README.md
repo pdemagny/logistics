@@ -52,7 +52,7 @@ logistics is a set of Claude Code skills and agents, built on [Spec Kit](https:/
 
 ## How a run goes
 
-idea → brief → spec → plan → reviews → tasks → code → review → PR.
+![A run in four stages: you talk (idea, then the brief you confirm), it designs (spec, plan, design reviews), it builds (tasks, implementation, code reviews), it ships (ship, then a pull request you merge).](/docs/img/flow.svg)
 
 You decide at a few gates: the brief, an open question in the spec, the review findings that need your call; everything else runs on its own.
 The run opens a pull request and stops there: nothing is ever merged for you. How the coordinator, its agents and the gates fit together: [Architecture](docs/develop/architecture.md).
