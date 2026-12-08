@@ -504,23 +504,8 @@ step_humanize() {
     scalar "${line#humanize:}" || return 0
     [ "$(lower "$V")" = on ] || return 0
     emit humanize on
-    humanizer_found && return 0
-    stop "humanize is on (origin/$DEF:.logistics.yml) and humanizer isn't installed (searched $MAIN_L/.claude/skills and ~/.claude/skills; a skill only a plugin provides isn't found): npx -y skills@1.7.6 add https://github.com/blader/humanizer/tree/v4.0.0 -s humanizer -a claude-code -g -y"
+    return 0
   done <<<"$CFG_TEXT"
-}
-
-# humanizer_found: 0 when humanizer/SKILL.md is in the main checkout's
-# .claude/skills (MAIN_L, the physical parent of the git common dir, never a
-# linked worktree's) or in ~/.claude/skills. Prints nothing.
-MAIN_L=""
-humanizer_found() {
-  local common
-  common="$(git -C "$top" rev-parse --git-common-dir 2>/dev/null)" || common=".git"
-  case "$common" in /*) ;; *) common="$top/$common" ;; esac
-  MAIN_L="$(cd -P "$common/.." 2>/dev/null && pwd -P)" || MAIN_L="$top"
-  if [ -f "$MAIN_L/.claude/skills/humanizer/SKILL.md" ]; then return 0; fi
-  if [ -n "${HOME:-}" ] && [ -f "$HOME/.claude/skills/humanizer/SKILL.md" ]; then return 0; fi
-  return 1
 }
 
 # --- hooks -----------------------------------------------------------------------

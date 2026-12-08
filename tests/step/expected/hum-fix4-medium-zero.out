@@ -8,7 +8,7 @@ spawn: feat-shipper
   effort: medium
   report: @TOP@/specs/x/reports/5-ship.md
   continue: fresh
-  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md
+  prose rules: @SKILL@/references/humanize.md
   security bug: no
   ship script: @SKILL@/scripts/ship.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md

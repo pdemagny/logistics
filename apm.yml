@@ -7,18 +7,10 @@ repository: https://github.com/pdemagny/logistics
 homepage: https://github.com/pdemagny/logistics
 type: hybrid
 includes: auto
-# The third-party skills the agents load, pinned to an upstream tag, from two
-# sources: addyosmani/agent-skills and blader/humanizer (only used with
-# `humanize: on`). Keep in sync with `deps` in install.sh.
-# humanizer takes the object form: its repo also holds a
-# .claude-plugin/plugin.json, and the `blader/humanizer#v4.0.0` shorthand
-# lands it as a native plugin under .agents/plugins/, which setup never finds;
-# a `skills:` selection installs it as .claude/skills/humanizer/SKILL.md.
+# The third-party skills the agents load, pinned to an upstream tag, from one
+# source: addyosmani/agent-skills. Keep in sync with `deps` in install.sh.
 dependencies:
   apm:
     - addyosmani/agent-skills/skills/interview-me#0.6.13
     - addyosmani/agent-skills/skills/security-and-hardening#0.6.13
     - addyosmani/agent-skills/skills/performance-optimization#0.6.13
-    - git: blader/humanizer
-      ref: v4.0.0
-      skills: ["*"]

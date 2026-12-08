@@ -1728,29 +1728,18 @@ lens_rows() {
   printf '%s\n' "$r"
 }
 
-# hum_skill: HSK = humanizer's SKILL.md, looked up in the main checkout's
-# .claude/skills (the physical parent of TOP's git common dir, never TOP: a
-# copy the run's branch adds is not read) then ~/.claude/skills, the roots
-# setup checked; none found is a step: error (FR-021). Only called when on
-HSK=
-hum_skill() {
-  local common main
-  if [[ -n $HSK ]]; then return 0; fi
-  common=$(git -C "$TOP" rev-parse --git-common-dir 2>/dev/null) || die "git rev-parse failed in $TOP"
-  case $common in /*) ;; *) common=$TOP/$common ;; esac
-  main=$(CDPATH='' cd -P -- "$common/.." 2>/dev/null && pwd -P) || die "cannot read $common/.."
-  if [[ -f $main/.claude/skills/humanizer/SKILL.md ]]; then
-    HSK=$main/.claude/skills/humanizer/SKILL.md
-  elif [[ -n ${HOME:-} && -f $HOME/.claude/skills/humanizer/SKILL.md ]]; then
-    HSK=$HOME/.claude/skills/humanizer/SKILL.md
-  else
-    die "humanize is on and humanizer isn't installed (searched $main/.claude/skills and ~/.claude/skills): npx -y skills@1.7.6 add https://github.com/blader/humanizer/tree/v4.0.0 -s humanizer -a claude-code -g -y"
-  fi
+# prose_rules: PRP = references/humanize.md beside this script (SDIR,
+# symlinks resolved), never under TOP: the run's branch can't change the
+# rules; missing is a step: error. Only called when Humanize is on
+PRP=
+prose_rules() {
+  PRP=${SDIR%/*}/references/humanize.md
+  [[ -f $PRP ]] || die "humanize is on and the prose rules are missing: $PRP"
 }
 
 # spawn_group <rows> <mode> <key>: a reviewer group's first keys, from its
-# group line (any variant), with humanizer's path when its lenses include 7f
-# and Humanize is on; RPATH = its report path
+# group line (any variant), with the prose rules' path when its lenses
+# include 7f and Humanize is on; RPATH = its report path
 spawn_group() {
   local line skill phase size variant rows lenses model effort hum=0
   tsv_load
@@ -1758,7 +1747,7 @@ spawn_group() {
   for line in ${TSV_G[@]+"${TSV_G[@]}"}; do
     IFS=$TAB read -r _ skill phase size variant rows lenses model effort <<<"$line"
     if [[ $skill == "$SKILL" && $size == "$SC" && $rows == "$1" ]]; then
-      if [[ $F_HUM == on && +$lenses+ == *+7f+* ]]; then hum=1; hum_skill; fi
+      if [[ $F_HUM == on && +$lenses+ == *+7f+* ]]; then hum=1; prose_rules; fi
       row_get "${1%%+*}"
       new_report "$3"
       IN_L=() IN_ANY=0
@@ -1770,7 +1759,7 @@ spawn_group() {
       skey effort "$effort"
       skey report "$RPATH"
       skey continue fresh
-      if (( hum )); then skey 'skill humanizer' "$HSK"; fi
+      if (( hum )); then skey 'prose rules' "$PRP"; fi
       return 0
     fi
   done
@@ -2040,14 +2029,14 @@ enter_ship() {
   ship_phase
   qset 'Current phase' 'done (shipping)'
   base_check || return 0
-  # humanize on: the row's humanize line (row_get) and humanizer's path
-  if [[ $F_HUM == on ]]; then hum_skill; fi
+  # humanize on: the row's humanize line (row_get) and the prose rules' path
+  if [[ $F_HUM == on ]]; then prose_rules; fi
   qlog "- [x] $SHIP Ship"
   # the shipper's ship.sh mode: /fix ships in fix mode, /feat in ship mode
   local smode=ship
   if [[ $SKILL == fix ]]; then smode=fix; fi
   spawn_row "$SHIP" "$smode" "$SHIP-ship"
-  if [[ $F_HUM == on ]]; then skey 'skill humanizer' "$HSK"; fi
+  if [[ $F_HUM == on ]]; then skey 'prose rules' "$PRP"; fi
   not_verified_lists
   slist 'not verified items' ${NVL[@]+"${NVL[@]}"}
   sinputs

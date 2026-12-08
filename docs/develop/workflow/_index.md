@@ -226,7 +226,7 @@ gets its own brief and size column.
 - **Ship on Haiku.** Commits, push and a PR body from the state file need
   little reasoning; it used to run at the coordinator's full context.
   Unless `humanize: on`, which moves shipping to Sonnet: rewriting its
-  own prose with humanizer needs more than Haiku.
+  own prose with the prose rules needs more than Haiku.
 - **Huge is a scoping problem.** One spec with a dozen capabilities gives a
   shallow review and a PR nobody can read.
 
@@ -309,8 +309,8 @@ The same file takes one more setting, a top-level `humanize: on` line.
 Read and fixed for the run the same way, it adds lens 7f (Prose) to
 `/feat` phase 7 and reviewer 4e to `/fix` phase 4, moves shipping to
 Sonnet, and has the shipper and `/tiny` pass their own prose through the
-`humanizer` skill; it changes no gate. What it changes, what it never
-touches, its cost and how to install humanizer:
+logistics' own prose rules; it changes no gate. What it changes, what it
+never touches and its cost:
 [Humanizing the prose](../../use/configure/humanize-the-prose.md).
 
 ## /fix size matrix
