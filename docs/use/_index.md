@@ -1,6 +1,8 @@
 ---
 title: Using logistics
 weight: 10
+sidebar:
+  open: true
 aliases: [/docs/usage/]
 ---
 

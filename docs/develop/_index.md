@@ -1,6 +1,8 @@
 ---
 title: Developing logistics
 weight: 20
+sidebar:
+  open: true
 ---
 
 # Developing logistics
