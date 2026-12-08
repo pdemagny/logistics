@@ -49,21 +49,24 @@ Agents                          before   since    diff
 Tool use                        before   since    diff
   feat-planner
     multi-tool                 no runs      0%
-    bash reads/spawn           no runs       0
+    bash file reads/spawn      no runs       0
+    bash searches/spawn        no runs       0
     refused/spawn              no runs       0
     classifier                 no runs       0
     guard                      no runs       0
     other                      no runs       0
   feat-design-reviewer
     multi-tool                 no runs       -
-    bash reads/spawn           no runs       0
+    bash file reads/spawn      no runs       0
+    bash searches/spawn        no runs       0
     refused/spawn              no runs       0
     classifier                 no runs       0
     guard                      no runs       0
     other                      no runs       0
   feat-shipper
     multi-tool                 no runs      0%
-    bash reads/spawn           no runs       0
+    bash file reads/spawn      no runs       0
+    bash searches/spawn        no runs       0
     refused/spawn              no runs       0
     classifier                 no runs       0
     guard                      no runs       0
@@ -149,15 +152,18 @@ Agents                          before   since    diff
 Tool use                        before   since    diff
   feat-implementer
     calls/task                 no runs       -
+    cost/task                  no runs       -
     multi-tool                 no runs      0%
-    bash reads/spawn           no runs       0
+    bash file reads/spawn      no runs       0
+    bash searches/spawn        no runs       0
     refused/spawn              no runs       0
     classifier                 no runs       0
     guard                      no runs       0
     other                      no runs       0
   feat-shipper
     multi-tool                 no runs      0%
-    bash reads/spawn           no runs       0
+    bash file reads/spawn      no runs       0
+    bash searches/spawn        no runs       0
     refused/spawn              no runs       0
     classifier                 no runs       0
     guard                      no runs       0

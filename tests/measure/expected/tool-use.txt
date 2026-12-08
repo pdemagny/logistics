@@ -1,7 +1,7 @@
 Tool use
-  type                      calls/task  multi-tool  bash reads/spawn  refused/spawn  classifier  guard  other
-  feat-implementer                   3          0%               0.5              0           0      0      0
-  feat-code-reviewer                           33%                 2              3           1      1      1
-  feat-planner                                 50%                 0              0           0      0      0
-  feat-shipper                                   -                 0              0           0      0      0
+  type                      calls/task  cost/task  multi-tool  bash file reads/spawn  bash searches/spawn  refused/spawn  classifier  guard  other
+  feat-implementer                   3        540          0%                    0.5                  0.5              0           0      0      0
+  feat-code-reviewer                            -         33%                      1                    1              3           1      1      1
+  feat-planner                                  -         50%                      0                    0              0           0      0      0
+  feat-shipper                                  -           -                      0                    0              0           0      0      0
 exit 0

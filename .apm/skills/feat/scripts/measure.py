@@ -57,8 +57,10 @@ WAIT_TOOLS = SPAWN_TOOLS + ("SendMessage",)  # calls whose result the coordinato
 SHIPPER = "feat-shipper"
 IMPLEMENTER = "feat-implementer"
 # A Bash command whose first word (after `cd <dir> &&` and `rtk `) is one of
-# these, or `sed -n`, reads rather than changes (research R4).
-READ_WORDS = ("grep", "rg", "cat", "head", "tail", "ls", "find", "wc")
+# FILE_READ_WORDS, or `sed -n`, reads a file; one of SEARCH_WORDS, it searches
+# (research R4). Any other command is in neither.
+FILE_READ_WORDS = ("cat", "head", "tail")
+SEARCH_WORDS = ("grep", "rg", "find", "ls", "wc")
 # Where an error result's text starts, per cause of refusal (research R1).
 CLASSIFIER_PREFIXES = (
     "The server-side auto mode classifier",
@@ -521,8 +523,9 @@ _ID_ONE = re.compile(r"T([0-9]+)")
 _EXIT = re.compile(r"Exit code [0-9]+")
 
 
-def bash_read(command):
-    """Whether a Bash command reads (research R4): the first word decides."""
+def bash_kind(command):
+    """A Bash command's kind (research R4), the first word deciding:
+    "file_read", "search" or None."""
     command = command.lstrip()
     while True:
         m = _BASH_PREFIX.match(command)
@@ -531,8 +534,12 @@ def bash_read(command):
         command = command[m.end() :].lstrip()
     words = command.split(None, 2)
     if not words:
-        return False
-    return words[0] in READ_WORDS or words[:2] == ["sed", "-n"]
+        return None
+    if words[0] in FILE_READ_WORDS or words[:2] == ["sed", "-n"]:
+        return "file_read"
+    if words[0] in SEARCH_WORDS:
+        return "search"
+    return None
 
 
 def refusal(block):
@@ -597,7 +604,7 @@ def parse_agent(path, meta_path, inv_time, spawned_type):
     calls = Calls()
     model_s = tool_s = 0.0
     prev = None
-    bash_reads, tasks = 0, None
+    bash_file_reads, bash_searches, tasks = 0, 0, None
     refused = dict.fromkeys(CAUSES, 0)
     for rec in recs:
         kind = rec.get("type")
@@ -617,7 +624,9 @@ def parse_agent(path, meta_path, inv_time, spawned_type):
             for b in uses:
                 name, given = as_str(b.get("name")), as_dict(b.get("input"))
                 if name == "Bash" and isinstance(given.get("command"), str):
-                    bash_reads += bash_read(given["command"])
+                    cmd_kind = bash_kind(given["command"])
+                    bash_file_reads += cmd_kind == "file_read"
+                    bash_searches += cmd_kind == "search"
                 elif name == "Write":
                     texts.append(given.get("content"))
                 elif name == "SubagentHandback":
@@ -638,7 +647,7 @@ def parse_agent(path, meta_path, inv_time, spawned_type):
     if reason:
         return agent, reason
     agent.update(first_time=first, calls=done, model_s=model_s, tool_s=tool_s, recs=recs,
-                 bash_reads=bash_reads, refused=refused, tasks=tasks)
+                 bash_file_reads=bash_file_reads, bash_searches=bash_searches, refused=refused, tasks=tasks)
     return agent, None
 
 
@@ -1012,6 +1021,14 @@ def calls_task(spawns):
     return share_or_none(sum(len(a["calls"]) for a in done), sum(a["tasks"] for a in done))
 
 
+def cost_task(spawns, weights, missing):
+    """Cost units per task done, over the spawns that list task IDs (the
+    same ones calls_task counts); None when none does."""
+    done = [a for a in spawns if a["tasks"]]
+    units = sum(call_units(c, weights, missing) for a in done for c in a["calls"])
+    return share_or_none(units, sum(a["tasks"] for a in done))
+
+
 def run_figures(run, weights, missing):
     coord = run["calls"]
     coord_units = sum(call_units(c, weights, missing) for c in coord)
@@ -1052,11 +1069,13 @@ def run_figures(run, weights, missing):
             "tool_s": mean([a["tool_s"] for a in lst]),
             "first_request": fr,
             "calls_task": calls_task(lst) if t == IMPLEMENTER else None,
+            "cost_task": cost_task(lst, weights, missing) if t == IMPLEMENTER else None,
             "multi": share_or_none(
                 sum(1 for a in lst for c in a["calls"] if len(c["tools"]) >= 2),
                 sum(1 for a in lst for c in a["calls"] if c["tools"]),
             ),
-            "bash_reads": mean([a["bash_reads"] for a in lst]),
+            "file_reads": mean([a["bash_file_reads"] for a in lst]),
+            "searches": mean([a["bash_searches"] for a in lst]),
             "refused": mean([sum(a["refused"].values()) for a in lst]),
             **{cause: mean([a["refused"][cause] for a in lst]) for cause in CAUSES},
         }
@@ -1093,7 +1112,7 @@ def median(values):
 
 
 TYPE_KEYS = ("spawns", "calls", "ctx_first", "share", "model_s", "tool_s",
-             "calls_task", "multi", "bash_reads", "refused", *CAUSES)
+             "calls_task", "cost_task", "multi", "file_reads", "searches", "refused", *CAUSES)
 
 
 def aggregate(figs):
@@ -1182,14 +1201,15 @@ def render_block(heading, agg, single=False):
     lines += [
         "",
         "Tool use",
-        f"  {'type':<24}{'calls/task':>12}{'multi-tool':>12}{'bash reads/spawn':>18}{'refused/spawn':>15}"
+        f"  {'type':<24}{'calls/task':>12}{'cost/task':>11}{'multi-tool':>12}{'bash file reads/spawn':>23}{'bash searches/spawn':>21}{'refused/spawn':>15}"
         f"{'classifier':>12}{'guard':>7}{'other':>7}",
     ]
     for t in order:
         x = agg["types"][t]
         per_task = fnum(x["calls_task"]) if t == IMPLEMENTER else ""
+        cost = funits(x["cost_task"]) if t == IMPLEMENTER else "-"
         lines.append(
-            f"  {safe(t):<24}{per_task:>12}{fpct(x['multi']):>12}{fnum(x['bash_reads']):>18}{fnum(x['refused']):>15}"
+            f"  {safe(t):<24}{per_task:>12}{cost:>11}{fpct(x['multi']):>12}{fnum(x['file_reads']):>23}{fnum(x['searches']):>21}{fnum(x['refused']):>15}"
             f"{fnum(x['classifier']):>12}{fnum(x['guard']):>7}{fnum(x['other']):>7}"
         )
 
@@ -1330,12 +1350,14 @@ def render_compare(heading, before, since):
         lines.append(f"  {safe(t)}")
         for key, label, fmt, dfmt in (
             ("calls_task", "calls/task", fnum, None),
+            ("cost_task", "cost/task", funits, funits),
             ("multi", "multi-tool", fpct, fpp),
-            ("bash_reads", "bash reads/spawn", fnum, None),
+            ("file_reads", "bash file reads/spawn", fnum, None),
+            ("searches", "bash searches/spawn", fnum, None),
             ("refused", "refused/spawn", fnum, None),
             *((cause, cause, fnum, None) for cause in CAUSES),
         ):
-            if key == "calls_task" and t != IMPLEMENTER:
+            if key in ("calls_task", "cost_task") and t != IMPLEMENTER:
                 continue
             lines.append(line(label, ("types", t, key), fmt, dfmt, indent=4, width=LABEL - 2))
 

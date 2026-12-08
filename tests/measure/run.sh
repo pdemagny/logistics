@@ -593,9 +593,10 @@ run_tool_use() {
 #   IDs). F: [Edit] whose new_string and [Bash printf ...] whose command
 #   hold a `Tasks done:` line (neither is read), text with no line. No spawn
 #   lists an ID: calls/task `-`. multi-tool 0 calls with 2+ tools / 4 = 0%;
-#   bash reads (1 + 0) / 2 spawns = 0.5 (printf is not a read); no refusals.
+#   bash searches (1 + 0) / 2 spawns = 0.5 (ls), file reads 0 (printf is
+#   neither); cost/task `-`; no refusals.
 #   reviewer: [Bash head] answered by a classifier denial, text: multi-tool
-#   0 / 1 = 0%, reads 1, refused 1 (classifier). shipper: text only,
+#   0 / 1 = 0%, file reads 1, refused 1 (classifier). shipper: text only,
 #   multi-tool `-`.
 run_tool_use tool-use-na --session sess-tool-2
 
@@ -606,13 +607,16 @@ run_tool_use tool-use-na --session sess-tool-2
 #   last `Tasks done: T001–T003`; the Write and Edit lines are earlier or
 #   not read), 2 (T004, T005; T005a counts 0), then `n/a` and `none` with no
 #   IDs: calls/task (10 + 5) / (3 + 2) = 3, spawns with no ID left out.
-#   No two tools share a message: multi-tool 0%. Bash reads: t11 has
-#   `cd SECRET-d && rtk grep` and `sed -n` (reads), `git status` (not):
-#   (2 + 0 + 0 + 0) / 4 = 0.5. No refusals.
+#   cost/task: those 15 calls x 180 units / 5 tasks = 540.
+#   No two tools share a message: multi-tool 0%. t11 has `sed -n` (file
+#   read), `cd SECRET-d && rtk grep` (search), `git status` (neither); t13
+#   has `cat` (file read), `find` (search), `awk`, `nl`, plain `sed`
+#   (neither): file reads (1 + 0 + 1 + 0) / 4 = 0.5, searches
+#   (1 + 0 + 1 + 0) / 4 = 0.5. No refusals.
 #   reviewer t16: classifier no-verdict, guard in <tool_use_error>, `Exit code
 #   1` (ran, not counted), Read input error (other): refused 3, one each.
-#   Tool-bearing calls 3 (two Bash share a message id): 1 / 3 = 33%; reads
-#   grep and cat 2.
+#   Tool-bearing calls 3 (two Bash share a message id): 1 / 3 = 33%; `cat`
+#   a file read 1, `grep` a search 1.
 #   planner t15: Read + Grep share a message, then a Read: 1 / 2 = 50%.
 #   shipper t17: text only, multi-tool `-`.
 run_tool_use tool-use --session sess-tool-1
@@ -664,9 +668,11 @@ grep -q '^weight: ' <<<"$front" || fail "docs/use/configure/measure-your-runs.md
 line="$(tail -n 1 "$dir/stdout")"
 [[ "$line" == weights:* ]] || fail "--help does not end with the weights line" "$dir/stdout"
 grep -qxF -- "$line" "$page" || fail "docs/use/configure/measure-your-runs.md does not quote: $line"
-for col in 'calls/task' 'multi-tool' 'bash reads/spawn' 'refused/spawn' 'classifier' 'guard' 'other'; do
+for col in 'calls/task' 'cost/task' 'multi-tool' 'bash file reads/spawn' 'bash searches/spawn' 'refused/spawn' 'classifier' 'guard' 'other'; do
   grep -qF -- "\`$col\`" "$page" || fail "docs/use/configure/measure-your-runs.md does not name the column $col"
 done
+# shellcheck disable=SC2016
+! grep -qF '`bash reads/spawn`' "$page" || fail "docs/use/configure/measure-your-runs.md still names bash reads/spawn"
 flat="$(tr '\n' ' ' <"$page" | tr -s ' ')"
 # shellcheck disable=SC2016
 grep -qF 'count as refusals under `other`' <<<"$flat" ||
