@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.2.0](https://github.com/pdemagny/logistics/compare/v1.1.0...v1.2.0) (2026-12-08)
+
+
+### Features
+
+* **brief:** open issue runs with a briefing and show option tradeoffs as a table ([655e29b](https://github.com/pdemagny/logistics/commit/655e29b5abe378f77f208e2d452ed1b33635b6d7))
+* **humanize:** polish the prose /feat, /fix and /tiny write, opt-in with humanize: on ([0b49df9](https://github.com/pdemagny/logistics/commit/0b49df9f9fa1f7049c34240b90844a329f53644d))
+* **humanize:** ship logistics' own prose rules, drop the humanizer install ([e6d9a92](https://github.com/pdemagny/logistics/commit/e6d9a92fea4378e7a5f071888b6b1f10d980a1f1))
+* **implementer:** read and edit with Read, Edit and Write, not Bash ([e71b87c](https://github.com/pdemagny/logistics/commit/e71b87c2ebf0a4d7bec8eace0a0de9aca04835f9))
+* **measure:** report calls per task, refused calls and tool use per agent ([32fa37a](https://github.com/pdemagny/logistics/commit/32fa37a6bff310393f3c39d5f30a20c5a9b28dc4))
+* **measure:** split Bash reads into file reads and searches, add cost per task ([a2fca59](https://github.com/pdemagny/logistics/commit/a2fca595b5e97764c486d5db659592c6afc72e19))
+
+
+### Bug Fixes
+
+* **agents:** keep a long check from leaving a Monitor that re-wakes the agent ([aabea47](https://github.com/pdemagny/logistics/commit/aabea472cb6bd90df1c2477aece4ba15de056566))
+* **agents:** load Write with ToolSearch when a report agent starts without it ([77ad40b](https://github.com/pdemagny/logistics/commit/77ad40bda57ba717b5df4698a1de10ece9d1dc04))
+* **skills:** stop publish from pushing onto a main that moved during the checks ([b34d8fc](https://github.com/pdemagny/logistics/commit/b34d8fc0b5d6e40021ab81a4d02c1ce011c83921))
+* **step:** an approved override of a story's soft retry ends the story ([f282682](https://github.com/pdemagny/logistics/commit/f282682e15529675ad3def59ca48e52aff423638))
+* **step:** ship /fix runs in fix mode ([6cb7766](https://github.com/pdemagny/logistics/commit/6cb7766b02ab90d5714cbfe085e106f362fbc781))
+
 ## [1.1.0](https://github.com/pdemagny/logistics/compare/v1.0.0...v1.1.0) (2026-11-26)
 
 
