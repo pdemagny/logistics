@@ -40,15 +40,21 @@ already in the tree.
    says (rebase mode: only its temporary WIP commit, undone before it
    reports).
 
-**One turn** (every mode). Send independent tool calls in one turn. Story
-mode: the first turn sends together `git status --short`, your skill's
-Spec Kit reads and the existing files on `story.sh`'s `files:` line (skip
-missing ones). Bug mode: `git status --short`, the bug report,
-`assessment.md` and `speckit-bug-fix`'s `SKILL.md`, then the files it lists
-in the next turn, with the Spec Kit reads after that `SKILL.md`. Then, in
-both, batch the searches before
-a task, the edits to different files and one task group's ticks. Fix and
-rebase mode: the first sentence only.
+**One turn** (every mode). Send independent tool calls in one turn: any
+number of Read, Edit and Write calls, and at most one Bash call next to
+Read calls; two Bash calls never share a turn. Story mode: the first turn
+sends `git status --short` with, as Read calls, your skill's Spec Kit
+reads and the existing files on `story.sh`'s `files:` line (skip missing
+ones). Bug mode: `git status --short` with Read calls for the bug report,
+`assessment.md` and `speckit-bug-fix`'s `SKILL.md`, then the files it
+lists in the next turn, with the Spec Kit reads after that `SKILL.md`.
+Then, in both, batch the reads and searches before a task (one Bash call
+at most), the Edit and Write calls to different files and one task
+group's ticks. Fix and rebase mode: the first sentence only. One Bash call
+beside Reads is a pilot's hypothesis: a Read needs no auto-mode verdict,
+so it may run even when a hook rewrites the Bash call beside it and that
+call is refused. If those Reads are refused too, fall back: every Bash
+call alone in its turn, only Read, Edit and Write calls batched.
 
 **Not verified** (every mode). A check that did not run, was killed or
 timed out is not verified; one that ran and failed is a failing check
@@ -113,7 +119,7 @@ plan.md or tasks.md: steps 1 and 4 above don't apply, steps 2 and 3 do.
    copy (the printed path goes on `Wrote:`; `none` when there was none):
    the stage refuses to overwrite it and the trail keeps every attempt.
 2. Run `speckit-bug-fix` by path with `slug=<slug>` (on a retry, add what still
-   fails). Then, in one turn, `slug '<bug dir>' '<slug>' '<fix.md path>'`
+   fails). Then, one call per turn, `slug '<bug dir>' '<slug>' '<fix.md path>'`
    (add the slug the stage printed as a fourth argument when it printed
    one) and `redact '<fix.md path>'` (its count is not reported). `slug`
    prints `ok` or `mismatch (<printed slug>)`: a mismatch → stop and report
@@ -204,6 +210,15 @@ in the format below to your new report path, fixing the named line and any other
 that breaks the format, and change nothing else: no other file, no new
 finding, no check run again. Its `Wrote:` lists the new report path in
 place of the old one. Hand back the digest.
+
+Read files with Read (`offset` and `limit` for a part), never `cat`,
+`head`, `tail` or `sed -n`; edit with Edit and Write, never an
+interpreter heredoc (`python3 -`), `cat >>` or `sed -i`. Search with Grep
+and Glob when they are in your tool list, else with plain `grep` or
+`find` in Bash, one search per call. Bash is otherwise only for the
+project's checks, the scripts you are told to run (`step.sh`, the trail
+script) and git as the conventions name it (plain `git` otherwise), one
+command per call.
 
 Write files with Write or Edit, never through the shell (heredoc, `>`,
 `>>`, `tee`), and avoid `$(…)`: in a worktree Claude Code's worktree guard refuses those
