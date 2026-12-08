@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/pdemagny/logistics/compare/v1.2.0...v1.2.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **step:** raise /fix's size only for scope deviations ([03d71a5](https://github.com/pdemagny/logistics/commit/03d71a5f3c45f540da201f690f886866b5fd4c50))
+
 ## [1.2.0](https://github.com/pdemagny/logistics/compare/v1.1.0...v1.2.0) (2026-12-08)
 
 
