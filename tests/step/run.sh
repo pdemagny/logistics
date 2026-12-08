@@ -2,7 +2,7 @@
 # Offline tests for .apm/skills/feat/scripts/step.sh (mise run test:step).
 #
 # Each run builds a scratch skill layout (copies of step.sh, state.sh and
-# story.sh, the fixture sizes.tsv, a stub references/move.md) so spawn goldens
+# story.sh, the fixture sizes.tsv, stub references/move.md and humanize.md) so spawn goldens
 # never change with sizes.json, and a template repo with a bare origin. Each
 # case copies that repo, writes a fixture state file and agent reports into it
 # (`@TOP@` replaced by the case's top level, `@REPORT@` by the report's path)
@@ -45,6 +45,7 @@ mkdir -p "$skill/scripts" "$skill/references"
 for s in step.sh state.sh story.sh; do cp "$src/$s" "$skill/scripts/$s"; done
 cp "$fx/sizes.tsv" "$skill/sizes.tsv"
 printf '# move.md stub\n' >"$skill/references/move.md"
+printf '# humanize.md stub\n' >"$skill/references/humanize.md"
 step="$skill/scripts/step.sh"
 
 tmpl="$work/tmpl"
@@ -92,7 +93,6 @@ new_case() {
   unset out
   sub_from=()
   sub_to=()
-  HHOME=''
   n=$((n + 1))
   mkdir -p "$work/c/$n"
   cp -R "$tmpl/repo" "$work/c/$n/repo"
@@ -119,17 +119,14 @@ put_analyze() {
 # S <state.sh args>: adjusts the case's state file
 S() { bash "$skill/scripts/state.sh" "$1" "$sf" "${@:2}" >/dev/null; }
 
-# run <args>: runs step.sh; out, rc, raw (stdout as printed). HHOME, when a
-# case sets it, is step.sh's HOME (where it looks for humanizer), written
-# @HOME@ in out
+# run <args>: runs step.sh; out, rc, raw (stdout as printed)
 run() {
   rc=0
   before="$(grep -c '' "$sf")"
-  raw="$(HOME="${HHOME:-$HOME}" bash "$step" "$@" 2>"$work/stderr")" || rc=$?
+  raw="$(bash "$step" "$@" 2>"$work/stderr")" || rc=$?
   [ ! -s "$work/stderr" ] || fail "stderr not empty: $(head -n 1 "$work/stderr")"
   out="${raw//"$top"/@TOP@}"
   out="${out//"$skill"/@SKILL@}"
-  if [ -n "${HHOME-}" ]; then out="${out//"$HHOME"/@HOME@}"; fi
   subst "$out"
   out="$(printf '%s\n' "$SUBST" | sed -E 's/(sum=[^:	]*:)[0-9a-f]{12}/\1@SUM@/g; s/snapshot=[0-9a-f]{12}/snapshot=@SNAP@/g; s/[0-9a-f]{40}/@SHA@/g')"
 }
@@ -3329,21 +3326,21 @@ for sk in feat fix; do
 done
 
 # --- humanize: lens 7f at /feat 7 (US3; contracts/spawns.md) -----------------------------
-# A HOME with humanizer and one without; the fixture's 7f rows are haiku, so
-# a humanize group shows in the goldens.
+# The prose rules are references/humanize.md beside step.sh (a stub in the
+# scratch layout); the fixture's 7f rows are haiku, so a humanize group shows
+# in the goldens.
 
-hum_home="$work/home-hum"
-mkdir -p "$hum_home/.claude/skills/humanizer" "$work/home-none"
-printf '# humanizer stub\n' >"$hum_home/.claude/skills/humanizer/SKILL.md"
-# hum_on: Humanize on, humanizer in HOME; hum_none: on, humanizer nowhere
-hum_on() { hum_field on; HHOME="$hum_home"; }
-hum_none() { hum_field on; HHOME="$work/home-none"; }
-NOT_INSTALLED='step: error: humanize is on and humanizer isn'\''t installed (searched @TOP@/.claude/skills and ~/.claude/skills): npx -y skills@1.7.6 add https://github.com/blader/humanizer/tree/v4.0.0 -s humanizer -a claude-code -g -y'
+# hum_on: Humanize on; hum_gone: on, the rules file removed (rules_back
+# writes the stub again after the case's check)
+hum_on() { hum_field on; }
+hum_gone() { hum_field on; command rm -f "$skill/references/humanize.md"; }
+rules_back() { printf '# humanize.md stub\n' >"$skill/references/humanize.md"; }
+RULES_MISSING='step: error: humanize is on and the prose rules are missing: @SKILL@/references/humanize.md'
 
-# small: 7f in 7e's group, the skill line in that block only
+# small: 7f in 7e's group, the prose rules line in that block only
 PRE=hum_on review_case "humanize: feat 7 small, 7f with 7e" feat small '7 Code review'
 check hum-feat7-small 0
-[ "$(grep -c '^  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md$' <<<"$out")" = 1 ] || fail "not one skill line"
+[ "$(grep -c '^  prose rules: @SKILL@/references/humanize.md$' <<<"$out")" = 1 ] || fail "not one prose rules line"
 
 # hum7 <name> <size> [<Log line>...]: medium or large, on, 7a-7d's reports
 # in and their call run; CALL = the second batch's words
@@ -3399,23 +3396,25 @@ PRE=hum_on review_case "humanize: a skipped W on the rejected list" feat medium 
   '    - W1 README.md:3 — "Simply put, run it": a filler opener — rec: skip (house style)'
 check hum-feat7-rejected 0
 
-# humanizer missing: the error at the first spawn that needs it
-PRE=hum_none review_case "humanize: humanizer missing, medium: 7a-7d run" feat medium '7 Code review'
+# humanize.md missing: the error at the first spawn that needs it
+PRE=hum_gone review_case "humanize: humanize.md missing, medium: 7a-7d run" feat medium '7 Code review'
 put code-reviewer/7a-plain 7-7a
 put code-reviewer/7b-sec 7-7b
 put code-reviewer/7c-zero 7-7c
 put code-reviewer/7d-zero 7-7d
 run feat "$sf" "${CALL[@]}"
-one_line 1 "$NOT_INSTALLED"
-new_case "humanize: humanizer missing, small" feat
-hum_none
+one_line 1 "$RULES_MISSING"
+rules_back
+new_case "humanize: humanize.md missing, small" feat
+hum_gone
 S set Size small
 S set 'Current phase' '7 Code review'
 run resume "$sf"
-one_line 1 "$NOT_INSTALLED"
+one_line 1 "$RULES_MISSING"
+rules_back
 
-# a linked worktree: humanizer is looked up in the main checkout, never in
-# the worktree (FR-021)
+# a linked worktree: the rules file is the one beside step.sh, never one in
+# the run's branch (FR-004)
 # hum_wt: the case's state file in a linked worktree of its repo, at /feat 7
 # small with a change to review
 hum_wt() {
@@ -3433,21 +3432,21 @@ hum_wt() {
   S set 'Current phase' '7 Code review'
   WT="$wt"
 }
-new_case "humanize: humanizer only in the worktree" feat
+new_case "humanize: a decoy humanize.md under TOP and in the worktree is never used" feat
 hum_wt
-mkdir -p "$WT/.claude/skills/humanizer"
-printf '# a copy the branch adds\n' >"$WT/.claude/skills/humanizer/SKILL.md"
-HHOME="$work/home-none"
-run resume "$sf"
-one_line 1 "$NOT_INSTALLED"
-new_case "humanize: humanizer in the main checkout" feat
-hum_wt
-mkdir -p "$top/.claude/skills/humanizer"
-printf '# humanizer stub\n' >"$top/.claude/skills/humanizer/SKILL.md"
-HHOME="$work/home-none"
+for d in "$top" "$WT"; do
+  mkdir -p "$d/.apm/skills/feat/references"
+  printf '# a decoy\n' >"$d/humanize.md"
+  printf '# a decoy\n' >"$d/.apm/skills/feat/references/humanize.md"
+done
 run resume "$sf"
 [ "$rc" = 0 ] || fail "exit $rc"
-grep -qxF '  skill humanizer: @TOP@/.claude/skills/humanizer/SKILL.md' <<<"$out" || fail "no skill line naming the main checkout"
+[ "$(grep -c '^  prose rules:' <<<"$out")" = 1 ] || fail "not one prose rules line"
+grep -qxF '  prose rules: @SKILL@/references/humanize.md' <<<"$out" || fail "the prose rules path is not the one beside step.sh"
+command rm -f "$skill/references/humanize.md"
+run resume "$sf"
+one_line 1 "$RULES_MISSING"
+rules_back
 
 # --- humanize: the shipper (US4; contracts/spawns.md) ------------------------------------
 # On: the ship row's humanize line (the fixture's is sonnet) and the skill
@@ -3456,7 +3455,7 @@ grep -qxF '  skill humanizer: @TOP@/.claude/skills/humanizer/SKILL.md' <<<"$out"
 
 PRE=hum_on gate_at hum-feat8-medium f7 medium -
 check hum-feat8-medium 0
-grep -qxF '  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md' <<<"$out" || fail "no skill line in the ship block"
+grep -qxF '  prose rules: @SKILL@/references/humanize.md' <<<"$out" || fail "no prose rules line in the ship block"
 
 # hum_fix5 <name>: /fix 3 verified after review fixes, medium: phase 5 next
 hum_fix5() {
@@ -3471,10 +3470,11 @@ hum_fix5 "humanize: fix 5 medium, the shipper on its humanize row"
 hum_on
 run fix "$sf" 3 "$R"
 check hum-fix5-medium 0
-hum_fix5 "humanize: fix 5, humanizer missing"
-hum_none
+hum_fix5 "humanize: fix 5, humanize.md missing"
+hum_gone
 run fix "$sf" 3 "$R"
-one_line 1 "$NOT_INSTALLED"
+one_line 1 "$RULES_MISSING"
+rules_back
 
 # --- humanize: row 4e at /fix 4 (US5; contracts/spawns.md) -------------------------------
 # On: 4e (lens 7f) joins the one group at small and is its own group at
@@ -3485,11 +3485,11 @@ A1_PERF="${A1_PASS% no} yes"
 for z in small medium large; do
   PRE=hum_on review_case "humanize: fix 4 $z" fix "$z" '4 Code review' "$A1_PASS"
   check "hum-fix4-$z" 0
-  [ "$(grep -c '^  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md$' <<<"$out")" = 1 ] || fail "not one skill line"
+  [ "$(grep -c '^  prose rules: @SKILL@/references/humanize.md$' <<<"$out")" = 1 ] || fail "not one prose rules line"
   [ "$(grep -c '^boundary:' <<<"$out")" = 1 ] || fail "not one boundary: line"
   PRE=hum_on review_case "humanize: fix 4 $z, a performance bug" fix "$z" '4 Code review' "$A1_PERF"
   check "hum-fix4-$z-perf" 0
-  [ "$(grep -c '^  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md$' <<<"$out")" = 1 ] || fail "not one skill line"
+  [ "$(grep -c '^  prose rules: @SKILL@/references/humanize.md$' <<<"$out")" = 1 ] || fail "not one prose rules line"
   [ "$(grep -c '^boundary:' <<<"$out")" = 1 ] || fail "not one boundary: line"
 done
 current="humanize: fix 4 medium, a performance bug: one boundary: line naming both reports"
@@ -3504,7 +3504,7 @@ for z in small medium large; do
     nofield="$out"
     PRE=hum_off review_case "humanize off: fix 4 $z" fix "$z" '4 Code review' "$a"
     [ "$out" = "$nofield" ] || fail "Humanize: off differs from no field"
-    ! grep -qE '^  (row: .*4e|lenses: .*7f|skill humanizer:)' <<<"$out" || fail "row 4e with humanize off"
+    ! grep -qE '^  (row: .*4e|lenses: .*7f|prose rules:)' <<<"$out" || fail "row 4e with humanize off"
   done
 done
 
@@ -3530,7 +3530,7 @@ run fix "$sf" "${CALL[@]}"
 check hum-fix4-reformat 0
 reformat_on 'Prose \(7f\)'
 grep -qxF '  row: 4e' <<<"$out" || fail "the reformat is not row 4e"
-grep -qxF '  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md' <<<"$out" || fail "no skill line in the reformat"
+grep -qxF '  prose rules: @SKILL@/references/humanize.md' <<<"$out" || fail "no prose rules line in the reformat"
 call_line boundary
 put code-reviewer/7f-zero 4-7f-2
 run fix "$sf" "${CALL[@]}"

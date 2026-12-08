@@ -83,7 +83,7 @@ test -f .claude/skills/feat/references/rebase.md
 test -f .claude/skills/feat/references/move.md
 test -f .claude/skills/fix/SKILL.md
 test -f .claude/skills/tiny/SKILL.md
-test -f .claude/skills/humanizer/SKILL.md
+test -f .claude/skills/feat/references/humanize.md
 '''
 
 [tasks."test:tracker"]

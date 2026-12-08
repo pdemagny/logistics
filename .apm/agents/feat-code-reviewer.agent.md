@@ -174,8 +174,10 @@ for line count all make code harder to read.
 
 ## 7f Prose (`W`)
 
-Read `humanizer` (Skills by path) and use its patterns to find the tells of
-AI-written text; you rewrite nothing, you report.
+Read the file on your `prose rules:` line (logistics' own rules, not a
+third-party skill: "Skills by path" does not apply) and use its tells to
+find AI-written text; you rewrite nothing, you report. No such line: hand
+back `Report not written: no prose rules line`.
 
 Scope: the prose the diff adds or changes in the project's documentation
 (Markdown and text docs, README, roadmap entries, doc pages): the changed
@@ -190,9 +192,9 @@ you are unsure about is skipped, not flagged. Skip lines the cuts delete
 (yours from 7d, or the `cuts:` list).
 
 The project's conventions (`CLAUDE.md`, `AGENTS.md`, the docs they point
-to) win over humanizer's rules, and the unchanged text around each change
-is humanizer's writing sample (its §Voice): dashes, heading case and bold
-follow the project. A new file has no sample: the conventions alone apply.
+to) win over the prose rules, and the unchanged text around each change
+is their writing sample: dashes, heading case and bold follow the
+project. A new file has no sample: the conventions alone apply.
 
 Each finding begins with a short quote of its original line's first words
 (line a's, as they stand in the diff, cut before any ` — `), points at

@@ -18,13 +18,11 @@ mode="link"
 cmd=install
 project=""
 
-# Third-party skills from two sources. Keep in sync with apm.yml.
-# Same repos and tags as apm.yml's dependencies; skills CLI pinned too.
+# Third-party skills from one source. Keep in sync with apm.yml.
+# Same repo and tag as apm.yml's dependencies; skills CLI pinned too.
 # addyosmani/agent-skills: the lens skills and /brief's interview-me.
 deps_src="https://github.com/addyosmani/agent-skills/tree/0.6.13/skills"
 deps=(interview-me security-and-hardening performance-optimization)
-# blader/humanizer: needed only by projects with `humanize: on`.
-humanizer_src="https://github.com/blader/humanizer/tree/v4.0.0"
 # Installed per project by `specify init --integration claude`.
 speckit_skills=(speckit-specify speckit-clarify speckit-plan speckit-tasks speckit-analyze speckit-implement)
 # Spec Kit's bug extension, per project by `specify extension add bug`; /fix only.
@@ -118,7 +116,6 @@ case "$cmd" in
   deps)
     command -v npx >/dev/null || { echo "npx not found: install Node.js first" >&2; exit 1; }
     npx -y skills@1.7.6 add "$deps_src" --skill "${deps[@]}" --agent claude-code --global --yes
-    npx -y skills@1.7.6 add "$humanizer_src" --skill humanizer --agent claude-code --global --yes
     ;;
 
   check)
@@ -157,12 +154,6 @@ case "$cmd" in
     for skill in "${deps[@]}"; do
       expect "skill $skill" "APM installs it; plugin or clone: docs/use/start/install.md section 2" has_skill "$skill"
     done
-    # Not counted as missing: only projects with `humanize: on` need it.
-    if has_skill humanizer; then
-      echo "ok       skill humanizer"
-    else
-      echo "note     skill humanizer (needed only with humanize: on: ./install.sh deps)"
-    fi
     if [ -n "$project" ]; then
       fix="specify init --here --integration claude"
       expect "spec kit in $project" "$fix" test -d "$project/.specify"

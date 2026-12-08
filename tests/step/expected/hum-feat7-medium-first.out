@@ -8,7 +8,7 @@ spawn: feat-code-reviewer
   effort: medium
   report: @TOP@/specs/x/reports/7-7e+7f.md
   continue: fresh
-  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md
+  prose rules: @SKILL@/references/humanize.md
   diff: git diff @SHA@
   diff file: @TOP@/specs/x/reports/review.diff
   cuts: @TOP@/specs/x/reports/7-7d.md

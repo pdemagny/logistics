@@ -90,13 +90,6 @@ so add them with the [skills CLI](https://github.com/vercel-labs/skills):
 npx -y skills@1.7.6 add https://github.com/addyosmani/agent-skills/tree/0.6.13/skills -s interview-me security-and-hardening performance-optimization -a claude-code -g -y
 ```
 
-and, only for projects with `humanize: on` ([Humanizing the
-prose](../configure/humanize-the-prose.md)):
-
-```sh
-npx -y skills@1.7.6 add https://github.com/blader/humanizer/tree/v4.0.0 -s humanizer -a claude-code -g -y
-```
-
 Update with `/plugin update logistics`.
 
 ### From a clone (to work on the workflow)
@@ -126,7 +119,6 @@ Restart Claude Code (or start a new session) after any of the three, then
 | `interview-me`             | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | `/brief`'s interview                                        |
 | `security-and-hardening`   | addyosmani/agent-skills                                               | the security review of the design and of the code           |
 | `performance-optimization` | addyosmani/agent-skills                                               | the performance review of the code                          |
-| `humanizer`                | [blader/humanizer](https://github.com/blader/humanizer) (v4.0.0)      | the prose review of the code, the ship step and `/tiny`, only with `humanize: on` ([Humanizing the prose](../configure/humanize-the-prose.md)) |
 
 They are declared in `apm.yml` (APM installs them) and in `install.sh`
 (`./install.sh deps`).
@@ -136,10 +128,8 @@ At setup `/feat` and `/fix` look for each in `<project>/.claude/skills/`,
 then in `~/.claude/skills/`; a skill only a plugin provides is not found.
 Setup stops when `security-and-hardening` or `performance-optimization` is
 missing (except on `rebase`), naming it with the install line above;
-when `humanizer` is missing in a project with `humanize: on` (`/tiny`
-too; off, nothing looks for it); and when an allowed Spec Kit hook's skill
-can't be found: install it, or set the hook to `enabled: false` in
-`.specify/extensions.yml`.
+and when an allowed Spec Kit hook's skill can't be found: install it, or
+set the hook to `enabled: false` in `.specify/extensions.yml`.
 
 Three more checklists are built into the code reviewer instead of being
 installed: the standards and spec review (from Matt Pocock's

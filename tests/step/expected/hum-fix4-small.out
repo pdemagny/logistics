@@ -13,7 +13,7 @@ spawn: feat-code-reviewer
   effort: low
   report: @TOP@/specs/x/reports/4-7a+7b+7d+7f.md
   continue: fresh
-  skill humanizer: @HOME@/.claude/skills/humanizer/SKILL.md
+  prose rules: @SKILL@/references/humanize.md
   diff: git diff @SHA@
   diff file: @TOP@/specs/x/reports/review.diff
 boundary:	4	@TOP@/specs/x/reports/4-7a+7b+7d+7f.md	snapshot=@SNAP@
