@@ -23,9 +23,9 @@ Agents
   feat-shipper                       1            2       2000         10%        2.3       0.5
 
 Tool use
-  type                      calls/task  multi-tool  bash reads/spawn  refused/spawn  classifier  guard  other
-  feat-planner                                  0%                 0              0           0      0      0
-  feat-shipper                                  0%                 0              0           0      0      0
+  type                      calls/task  cost/task  multi-tool  bash file reads/spawn  bash searches/spawn  refused/spawn  classifier  guard  other
+  feat-planner                                  -          0%                      0                    0              0           0      0      0
+  feat-shipper                                  -          0%                      0                    0              0           0      0      0
 
 Wall clock                         min  share
   agents working                   8.0    63%

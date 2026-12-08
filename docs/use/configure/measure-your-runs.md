@@ -150,14 +150,21 @@ over that run's spawns of the type.
   not a mean of ratios). The line is read from the spawn's own output only,
   never from tool inputs or results. A range such as `T001–T004` counts as
   four; `n/a`, `none` or no line leaves the spawn out.
+- `cost/task`: implementers only (`-` for other types). The cost units of
+  the same spawns `calls/task` counts, over the same task IDs, with the
+  same weights as `cost units`.
 - `multi-tool`: the share of the spawn's model calls that carry two or more
   tool calls, of the calls that carry at least one.
-- `bash reads/spawn`: Bash calls that only read, meaning a command that,
-  after a leading `cd <dir> &&` and `rtk ` are dropped, starts with `grep`,
-  `rg`, `sed -n`, `cat`, `head`, `tail`, `ls`, `find` or `wc`. A chained
-  command counts once, by its first word. False positives are accepted: a
-  `cat` that writes through a redirect still counts as a read. A type that
-  never calls Bash shows 0.
+- `bash file reads/spawn`: Bash calls that read a file, meaning a command
+  that starts with `cat`, `head`, `tail` or `sed -n`.
+- `bash searches/spawn`: Bash calls that search, meaning a command that
+  starts with `grep`, `rg`, `find`, `ls` or `wc`.
+
+  For both, the start is read after a leading `cd <dir> &&` and `rtk ` are
+  dropped. A chained command counts once, by its first word. False
+  positives are accepted: a `cat` that writes through a redirect still
+  counts as a file read. Any other command (`awk`, `nl`, a plain `sed`) is
+  in neither. A type that never calls Bash shows 0.
 - `refused/spawn`: tool calls that never ran, split by cause into
   `classifier` (auto mode's classifier gave no verdict or denied the call),
   `guard` (the worktree isolation guard) and `other` (a hook block, you

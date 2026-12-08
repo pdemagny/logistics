@@ -24,10 +24,10 @@ Agents
   feat-shipper                 4           1            2       2000         11%        2.3       0.5
 
 Tool use
-  type                      calls/task  multi-tool  bash reads/spawn  refused/spawn  classifier  guard  other
-  feat-planner                                  0%                 0              0           0      0      0
-  feat-design-reviewer                           -                 0              0           0      0      0
-  feat-shipper                                  0%                 0              0           0      0      0
+  type                      calls/task  cost/task  multi-tool  bash file reads/spawn  bash searches/spawn  refused/spawn  classifier  guard  other
+  feat-planner                                  -          0%                      0                    0              0           0      0      0
+  feat-design-reviewer                          -           -                      0                    0              0           0      0      0
+  feat-shipper                                  -          0%                      0                    0              0           0      0      0
 
 Wall clock                         min  share
   agents working                   7.0    72%
@@ -81,9 +81,9 @@ Agents
   feat-shipper                 1           1            2       1000         18%        0.7       0.2
 
 Tool use
-  type                      calls/task  multi-tool  bash reads/spawn  refused/spawn  classifier  guard  other
-  feat-implementer                   -          0%                 0              0           0      0      0
-  feat-shipper                                  0%                 0              0           0      0      0
+  type                      calls/task  cost/task  multi-tool  bash file reads/spawn  bash searches/spawn  refused/spawn  classifier  guard  other
+  feat-implementer                   -          -          0%                      0                    0              0           0      0      0
+  feat-shipper                                  -          0%                      0                    0              0           0      0      0
 
 Wall clock                         min  share
   agents working                   3.0    90%
