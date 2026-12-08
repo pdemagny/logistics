@@ -24,6 +24,25 @@ logistics is a set of Claude Code skills and agents, built on [Spec Kit](https:/
 - **[Handles a typo in one session](docs/use/run/tiny-change.md)**, with no pipeline for work too small to need one.
 - **[Moves your issue across your board](docs/use/configure/board-tracking.md)** as the run goes.
 
+## How it does it
+
+- **Agentic multi-agent orchestration**: a thin coordinator skill spawns a specialised subagent for each phase and never reads your code itself.
+- **Spec-driven development** on GitHub's Spec Kit: spec, plan and tasks are written and cross-checked before the first line of code.
+- **Context engineering**: each phase starts in a fresh context window holding only what it needs, and the interview stays out of the build.
+- **Dynamic model routing**: Opus, Sonnet or Haiku, and a reasoning effort, for every phase, picked from the feature's size.
+- **Parallel LLM-as-a-judge review**: security, cost and fit reviewers on the design; correctness, security, performance, over-engineering and readability on the code; their findings merged into one list.
+- **Fresh-eyes reviewers** after the Elephant-Goldfish model: agents that never saw your conversation read the brief and the design cold.
+- **Human-in-the-loop gates**: it stops only for the calls that are yours, and never merges.
+- **Deterministic control plane**: gates, merge rules and model choice live in an idempotent Bash script, not in a prompt.
+- **Structured outputs**: every agent ends with a fixed report format that the script parses and checks; a report that doesn't parse is written again.
+- **Git worktree isolation**: every run builds on its own branch and worktree, so your checkout stays untouched.
+- **Autonomous rebase**: when main moves, the run moves onto it, reruns the checks and stops only for a conflict that changes behaviour.
+- **Independent verification**: a second agent, in a fresh context, verifies every bug fix before the PR.
+- **Shift-left security**: a security review of the design before any code, another of the code, and a secret scan before every commit.
+- **Token observability**: reads your Claude Code transcripts and reports tokens, cost and time per run and per agent.
+- **Resumable runs**: a state file records each phase, so `/feat resume` picks up where a run stopped.
+- **Agent Skills, three ways**: skills and subagents installed with APM, as a Claude Code plugin, or from a clone.
+
 ## Commands
 
 - **`/brief "<idea>"`** interviews you about a feature and writes a short brief.
