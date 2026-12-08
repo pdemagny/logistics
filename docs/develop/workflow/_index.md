@@ -275,7 +275,7 @@ each cell below applies only to runs of that size.
 | `feat.7` Code review | soft* · soft* · **hard** `large` | large: soft* (applies `apply` recommendations). Small, medium: nothing | stops (after 7e on medium and large) | `rec: user`, `S` finding, criterion not met, empty diff |
 | `feat.8` Ship | not settable | — | — | ship blocked |
 | `fix.1` Assess (by proposed size) | soft* · **hard** `proposed size` · **hard** `proposed size` | medium, large: soft*. Small: nothing | stops | every other row: untrusted author, needs approval, security risk area, issue to create, needs reproduction, open questions, several bugs, confidence, reproduction, remediations, public behaviour change, sections, slug |
-| `fix.2` Fix | soft* · soft* · soft* | nothing | stops after the fix | deviations (size increase), check fails, status, Not verified line missing |
+| `fix.2` Fix | soft* · soft* · soft* | nothing | stops after the fix | `scope:` deviations (size increase), check fails, status, Not verified line missing |
 | `fix.3` Test | soft* · soft* · soft* | nothing | stops once per test report (verified, or before the one retry) | partial, failed after retry, unaccounted items |
 | `fix.4` Code review | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | security risk area, `rec: user`, `S` finding |
 | `fix.5` Ship | not settable | — | — | ship blocked |

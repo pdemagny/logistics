@@ -71,7 +71,7 @@ No agent is continued: every spawn is fresh.
 | - | ----------- | ----------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | 0 | Setup       | coordinator                                     | worktree on `fix-<slug>`, state file              | hard only if a hook would branch or commit                                                   |
 | 1 | Assess      | `feat-bug-assessor` (assess mode)               | `assessment.md`, the proposed size                | **stop** if not a bug; **hard** by default; soft only when nothing needs your call (below)   |
-| 2 | Fix         | `feat-implementer` (bug mode)                   | the code, `fix.md`                                | soft unless deviations from the assessment, a failing check or a status other than `applied` |
+| 2 | Fix         | `feat-implementer` (bug mode)                   | the code, `fix.md`                                | soft unless a scope deviation from the assessment, a failing check or a status other than `applied` |
 | 3 | Test        | `feat-bug-assessor` (test mode), always fresh   | `test.md` with `verified`, `partial` or `failed`  | soft on `verified`; **hard** on `partial` or an item left unaccounted; `failed` back to 2 once, then **hard**              |
 | 4 | Code review | `feat-code-reviewer` ×1 (small, medium) or ×2–3 | findings B, S, P, C with recommendations; fixes applied, then 3 again | **hard** on a security risk area, `Size: large` (by default), or a `user` or `S` finding; else soft |
 | 5 | Ship        | `feat-shipper` (fix mode)                       | one `fix(<scope>)` commit, push, PR               | none                                                                                         |
@@ -98,9 +98,13 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   itself, so the gate (or phase 2's spawn) arrives in its hand-back;
   issue creation and the building move follow it, before the
   implementer's spawn.
-- **Fix** turns hard on deviations from the assessment (handled like a size
-  increase: one size step up, or "back to 1"), a failing check, or a status
-  other than `applied`.
+- **Fix** turns hard on a scope deviation from the assessment (handled
+  like a size increase: one size step up, or "back to 1"), a failing
+  check, or a status other than `applied`. The implementer labels each
+  deviation `scope:` (a behaviour or component neither the assessment nor
+  your answers covered) or `detail:` (a different technique, reshaped
+  tests, an extra doc line); `detail:` ones are only counted in the soft
+  line.
 - **Test**: the tester gets the checks the fix could not run (the fix gate
   doesn't show them): it runs each one its rules allow or lists it under
   `Missing for verified` (`partial`); an item it leaves unaccounted makes

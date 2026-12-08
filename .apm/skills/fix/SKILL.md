@@ -332,13 +332,16 @@ fixes). Its `Not verified:` list is not shown at the gate: phase 3 settles
 it.
 
 **Soft**: one line, `Phase 2 Fix — soft: applied; no deviations; checks
-pass. Next: phase 3 Test`, with the tester's spawn. **Hard**, each
-reason `step.sh` printed:
+pass. Next: phase 3 Test` (`<n> deviations (detail)`, or `1 deviation
+(detail)`, in place of `no deviations` when the report lists only
+`detail:` deviations), with the
+tester's spawn. **Hard**, each reason `step.sh` printed:
 - `slug mismatch: …`: that reason as is; recommend "back to 2" (a fresh
   implementer) once the cause is fixed.
-- `size increase: … (deviations)` or `deviations`: a size increase
-  (harness, Size changes): name each deviation from the assessment, the
-  old size and one step up, and what changes in phases 3–5; options "back
+- `size increase: … (deviations)` or `deviations` (a `scope:` deviation):
+  a size increase (harness, Size changes): name each `scope:` deviation
+  and count the `detail:` ones, the old size and one step up, and what
+  changes in phases 3–5; options "back
   to 1" (re-assess with fix.md's findings as added evidence) or "go on with
   size <s>" (`size <s>`).
 - `check fails: <check>`: the failing check's first relevant line; options

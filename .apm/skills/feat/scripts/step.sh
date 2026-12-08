@@ -1306,6 +1306,7 @@ validate() {
       pitem_want Checks "$CHECK_RE"
       pitem_want 'Not verified' "$NV_RE"
       pwant 'Status (bug mode)' '^(applied|partial|not-applied)$'
+      pitem_want 'Deviations (bug mode)' '^(scope|detail): .+$'
       pwant 'Slug (bug mode)' '^(ok|mismatch \(.*\))$'
       pwant 'Move (rebase mode)' '^([0-9a-f]{7,40} → [0-9a-f]{7,40}|undone \([0-9a-f]{7,40} → [0-9a-f]{7,40}\)|nothing to do|repaired)$' ;;
     design-reviewer)
@@ -4079,15 +4080,20 @@ assess_reasons() {
   pget 'Public behaviour change'; if [[ $V != no ]]; then reason 'public behaviour change'; fi
 }
 
+# dec_fix_2: only a `scope:` deviation raises the size; `detail:` ones are
+# counted in the soft line
 dec_fix_2() {
-  local v pre=
+  local v pre='' ns=0 nd=0 dv='no deviations'
   st retry-used "$SF"
   if [[ $ST == yes ]]; then pre='retry: '; fi
   if reparse 0 implementer bug; then
     log_who '2 implementer' ''
     pget 'Slug (bug mode)'; if [[ $V == mismatch* ]]; then v=${V#mismatch (}; reason "slug mismatch: ${v%)}"; fi
     pitems 'Deviations (bug mode)'
-    if (( ${#IT[@]} )); then
+    for v in ${IT[@]+"${IT[@]}"}; do
+      if [[ $v == scope:* ]]; then ns=$((ns + 1)); else nd=$((nd + 1)); fi
+    done
+    if (( ns )); then
       size_rank "$F_SIZE"
       if (( SR >= 3 )); then reason deviations; else rank_size $((SR + 1)); reason "size increase: $F_SIZE → $RS (deviations)"; fi
     fi
@@ -4101,7 +4107,8 @@ dec_fix_2() {
   size_gate 2 0 -
   if (( ${#REASONS[@]} )); then hard_gate '2 Fix'; answer_call 2; return 0; fi
   VERDICT=soft
-  qlog "- [x] 2 Fix [soft] — ${pre}applied; no deviations; checks pass"
+  if (( nd == 1 )); then dv='1 deviation (detail)'; elif (( nd )); then dv="$nd deviations (detail)"; fi
+  qlog "- [x] 2 Fix [soft] — ${pre}applied; $dv; checks pass"
   enter 3
   answer_call 2
 }
