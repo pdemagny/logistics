@@ -148,6 +148,7 @@ python3 -I docs/diagrams/sizes.py
 flags=(--pad 24 --theme 0 --dark-theme 200 --omit-version)
 d2 "${flags[@]}" --sketch docs/diagrams/gates.d2 docs/img/gates.svg
 d2 "${flags[@]}" --sketch --layout elk docs/diagrams/chain.d2 docs/img/chain.svg
+d2 "${flags[@]}" --sketch docs/diagrams/flow.d2 docs/img/flow.svg
 python3 -I docs/diagrams/sizes.py --d2 | d2 "${flags[@]}" - docs/img/models.svg
 '''
 
