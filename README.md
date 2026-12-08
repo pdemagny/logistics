@@ -49,7 +49,6 @@ logistics is a set of Claude Code skills and agents, built on [Spec Kit](https:/
 - **`/feat <brief>`** takes the brief to a reviewed pull request on its own branch.
 - **`/fix #N`** (or `/fix "<symptom>"`) assesses a bug, fixes it, has another agent verify it and opens a PR.
 - **`/tiny "<change>"`** makes a trivial change in one session, and hands off when it isn't tiny.
-- **`/feat rebase`** (or `/fix rebase`) brings a shipped run's PR onto the current main and pushes it.
 
 ## How a run goes
 
