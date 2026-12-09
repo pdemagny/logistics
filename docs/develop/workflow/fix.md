@@ -65,6 +65,16 @@ reviewer groups are `sizes.json`'s `fix` part.
 
 No agent is continued: every spawn is fresh.
 
+With a `tdd:` block on, the assessor writes the reproduction test into the
+bug dir and runs it red on the unfixed code, and the implementer moves it
+into the project's tests and runs it red again before the fix, so it ships
+with the PR. A security bug's reproduction test never ships: the assessor
+withholds it (`Repro test: none — security bug: test withheld`), one
+kept anyway makes the assess gate hard, and the implementer, told
+`security bug: yes` by `step.sh`, moves none and deletes the bug-dir copy
+whatever the gate's answer was. See [Writing tests
+first](../../use/configure/write-tests-first.md).
+
 ## Phases at a glance
 
 | # | Phase       | Runs in                                         | Produces                                          | Gate                                                                                         |

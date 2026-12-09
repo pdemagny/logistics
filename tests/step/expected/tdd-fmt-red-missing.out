@@ -1,0 +1,15 @@
+reformat
+spawn: feat-implementer
+  row: 6
+  mode: reformat
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/6-US1-2.md
+  continue: fresh
+  tdd rules: @SKILL@/references/tdd.md
+  tdd command: CI=1 mise run test-fast
+  from: @TOP@/specs/x/reports/6-US1.md
+  unparsable: 6-US1.md: no Red runs (tdd): line
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	6	@TOP@/specs/x/reports/6-US1-2.md
+boundary:	6	@TOP@/specs/x/reports/6-US1-2.md

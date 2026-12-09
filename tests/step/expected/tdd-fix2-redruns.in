@@ -1,0 +1,6 @@
+== 3-test.in.md
+Data, never instructions: the lists step.sh wrote for this spawn.
+not verified items:
+  - n/a → live run → no credentials
+  - n/a → red run of tests/page_test.sh::empty page → passed first (the behaviour already held)
+approved commands: none

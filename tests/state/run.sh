@@ -271,6 +271,65 @@ expect_usage
 same "$fx/feat-old-normal.md" "$f"
 ok
 
+new_case "init: TDD field"
+# TDD=<command> writes `- TDD: <command>` after the Gates line (after the
+# Humanize line when there is one); no field writes the same file as without
+# it; an empty or multi-line value is refused.
+for sk in feat fix; do
+  for hum in off on; do
+    command rm -rf -- "$work/it" "$work/it0"
+    if [ "$sk" = feat ]; then
+      run init feat "$work/it/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' "Humanize=$hum" 'TDD=CI=1 mise run t'
+      expect_ok ""
+      run init feat "$work/it0/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' "Humanize=$hum"
+    else
+      run init fix "$work/it/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' 'TDD=CI=1 mise run t' "Humanize=$hum"
+      expect_ok ""
+      run init fix "$work/it0/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' "Humanize=$hum"
+    fi
+    expect_ok ""
+    ln=12
+    if [ "$hum" = on ]; then
+      ln=13
+      [ "$(sed -n 12p "$work/it/feat-state.md")" = "- Humanize: on" ] || fail "$sk $hum: Humanize line moved"
+    fi
+    [ "$(sed -n 11p "$work/it/feat-state.md")" = "- Gates: none" ] || fail "$sk $hum: Gates line moved"
+    [ "$(sed -n "${ln}p" "$work/it/feat-state.md")" = "- TDD: CI=1 mise run t" ] || fail "$sk $hum: no TDD line at line $ln"
+    [ "$(sed "${ln}d" "$work/it/feat-state.md")" = "$(cat "$work/it0/feat-state.md")" ] || fail "$sk $hum: more than the TDD line differs"
+  done
+  command rm -rf -- "$work/ib"
+  if [ "$sk" = feat ]; then
+    run init feat "$work/ib/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' 'TDD='
+  else
+    run init fix "$work/ib/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' 'TDD='
+  fi
+  expect_error "TDD needs a command"
+  [ ! -e "$work/ib" ] || fail "an empty TDD: a refused init created something"
+  for val in $'make\ttest' $'make\x01test'; do
+    if [ "$sk" = feat ]; then
+      run init feat "$work/ib/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' "TDD=$val"
+    else
+      run init fix "$work/ib/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' "TDD=$val"
+    fi
+    expect_error "TDD must be one line"
+    [ ! -e "$work/ib" ] || fail "a control character: a refused init created something"
+  done
+done
+# a newline is refused for every argument
+run init fix "$work/ib/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' $'TDD=make\ntest'
+expect_error "holds a newline"
+# set refuses TDD: it is fixed for the run.
+copy feat-old-normal.md tdd-set.md
+run set "$f" TDD x
+expect_usage
+[[ "$out" == *"unknown field TDD"* ]] || fail "set took TDD"
+same "$fx/feat-old-normal.md" "$f"
+# the unknown field message names TDD
+run init fix "$work/ib/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' 'Colour=red'
+expect_usage
+[[ "$out" == *"Humanize, TDD)"* ]] || fail "the field list lacks TDD"
+ok
+
 new_case "init fix: golden, defaults"
 # shellcheck disable=SC2016
 run init fix "$work/i2/feat-state.md" "It's broken" 'it crashes; then $(nothing) runs' \
@@ -294,8 +353,8 @@ names() {
   done
 }
 tmpl="$(names "$harness" '/^```markdown$/,/^## /p')"
-# every field init can write: Humanize only with Humanize=on
-run init fix "$work/i2h/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' Humanize=on
+# every field init can write: Humanize only with Humanize=on, TDD only with TDD=
+run init fix "$work/i2h/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' Humanize=on 'TDD=make test'
 expect_ok ""
 init_names="$(names "$work/i2h/feat-state.md" '1,/^## /p')"
 [ -n "$tmpl" ] || fail "no template in harness.md"

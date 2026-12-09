@@ -1,0 +1,6 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 5 Tasks
+# /feat state: Test feature
+--
+- [!] 5 Tasks — unparsable: 5-tasks.md: line 14 (Tests (tdd)) — an item outside its format; reformat 1 of 1

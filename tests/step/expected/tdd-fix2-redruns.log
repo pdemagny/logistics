@@ -1,0 +1,10 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+- [x] 2 implementer — not verified:
+    - n/a → live run → no credentials
+    - n/a → red run of tests/page_test.sh::empty page → passed first (the behaviour already held)
+    - wrote: specs/x/fix.md
+- [x] 2 Fix [soft] — applied; no deviations; checks pass

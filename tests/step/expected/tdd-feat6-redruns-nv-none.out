@@ -1,0 +1,18 @@
+soft
+tasks: 1 done, 1 not verified; checks pass
+stories: US1, US2; next US2
+spawn: feat-implementer
+  row: 6
+  mode: story
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/6-US2.md
+  continue: fresh
+  tdd rules: @SKILL@/references/tdd.md
+  tdd command: CI=1 mise run test-fast
+  who: US2
+  story: US2
+  inputs: @TOP@/specs/x/reports/6-US2.in.md
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	6	@TOP@/specs/x/reports/6-US2.md
+boundary:	6	@TOP@/specs/x/reports/6-US2.md

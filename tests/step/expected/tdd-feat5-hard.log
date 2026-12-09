@@ -1,0 +1,6 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 5 Tasks
+# /feat state: Test feature
+--
+- [x] 5 Tasks [hard] — 1 CRITICAL/HIGH findings; analyze: not said; story.sh: US1 — tasker: T003 — tasks.md: T003–T004; story.sh: US2 — tasker: T004–T005 — tasks.md: T005; story.sh: polish — tasker: none — tasks.md: T006; story.sh: total — tasker: 7 — tasks.md: 6; unanswered checklist items

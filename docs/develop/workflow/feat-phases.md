@@ -238,6 +238,11 @@ verified; the gate shows each list and how many tasks are not verified, and
 stays soft for it. A later implementer of the story retries those checks
 instead of redoing the tasks.
 
+With a `tdd:` block on, the tasker puts each story's test tasks before its
+implementation tasks, the implementer reports a red run for each new test
+(`passed first` and `not run` land in its Not verified list), and lens 7a
+checks them; see [Writing tests first](../../use/configure/write-tests-first.md).
+
 ## 7 Code review (`feat-code-reviewer`)
 The last story's `step.sh` call, run by its implementer, makes the
 uncommitted work reviewable (`git add -N` on new

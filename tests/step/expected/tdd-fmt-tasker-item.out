@@ -1,0 +1,16 @@
+reformat
+unparsable line: 5-tasks.md: - US2: docs only
+spawn: feat-tasker
+  row: 5
+  mode: reformat
+  model: sonnet
+  effort: low
+  report: @TOP@/specs/x/reports/5-tasks-2.md
+  continue: tasker
+  tdd rules: @SKILL@/references/tdd.md
+  tdd command: CI=1 mise run test-fast
+  from: @TOP@/specs/x/reports/5-tasks.md
+  unparsable: 5-tasks.md: line 14 (Tests (tdd)) — an item outside its format
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	5	@TOP@/specs/x/reports/5-tasks-2.md
+boundary:	5	@TOP@/specs/x/reports/5-tasks-2.md

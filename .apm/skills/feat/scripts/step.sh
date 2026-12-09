@@ -171,6 +171,9 @@ F_GATES=none
 # the Humanize: field (off when missing; data-model.md of
 # specs/023-humanize-prose, State file field)
 F_HUM=off
+# the TDD: field, the working test command (empty when missing: off; a run
+# started before it is off too; data-model.md of specs/028-tdd-opt-in)
+F_TDD=''
 # the fields as read, which a commit that fails part way puts back (undo_sets)
 O_TITLE='' O_SIZE='' O_AGENTS='' O_PHASE=''
 LG=()   # the Log's lines, gate lines without their tag
@@ -198,6 +201,7 @@ read_state() {
   F_TITLE='' F_BRANCH='' F_WT='' F_SIZE='' F_AGENTS='' F_PHASE='' F_ISSUE=''
   F_GATES=none
   F_HUM=off
+  F_TDD=''
   LG=() LT=() LOG0=()
   {
     IFS= read -r line || true
@@ -227,6 +231,7 @@ read_state() {
         '- Issue: '*) F_ISSUE=${line#'- Issue: '} ;;
         '- Gates:'*) F_GATES=${line#'- Gates:'}; F_GATES=${F_GATES# } ;;
         '- Humanize: '*) F_HUM=${line#'- Humanize: '} ;;
+        '- TDD: '*) F_TDD=${line#'- TDD: '} ;;
       esac
     done
   } <"$SF"
@@ -1050,7 +1055,11 @@ schema() {
     tasker)
       sk 1 1 Tasks; sk 1 1 'Total tasks'; sk L 1 'Per story'; sk 1 0 'MVP slice'
       sk 1 0 Analyze; sk 1 0 'Analyze metrics'; sk 1 0 Fixed; sk L 1 'Open findings'
-      sk 1 1 'Unchecked checklist items'; sk 1 0 'Skipped hooks'; sk W 1 Wrote ;;
+      sk 1 1 'Unchecked checklist items'
+      # TDD on: the stories with no test task (specs/028-tdd-opt-in)
+      l=0; if [[ -n $F_TDD ]]; then l=1; fi
+      sk L "$l" 'Tests (tdd)'
+      sk 1 0 'Skipped hooks'; sk W 1 Wrote ;;
     implementer)
       sk 1 0 'Tasks done'; sk A 0 'Tasks not done'; sk L 1 Checks
       # story, fix and bug mode: a missing Not verified line is a gate reason
@@ -1067,6 +1076,9 @@ schema() {
       l=0; if [[ $m == rebase ]]; then l=1; fi
       sk 1 "$l" 'Move (rebase mode)'; sk L "$l" 'Resolved alone (rebase mode)'
       sk L "$l" 'Decided (rebase mode)'; sk L "$l" 'Needs decision (rebase mode)'
+      # TDD on: each new test's first run (specs/028-tdd-opt-in)
+      l=0; if [[ -n $F_TDD ]] && [[ $m == story || $m == fix || $m == bug ]]; then l=1; fi
+      sk L "$l" 'Red runs (tdd)'
       sk 1 0 'Skipped hooks'; sk W 1 Wrote ;;
     code-reviewer)
       for l in ${m//+/ }; do
@@ -1092,7 +1104,11 @@ schema() {
       sk 1 0 Alternatives; sk 1 1 Reproduction; sk 1 0 'Reproduction detail'
       sk L 0 'Would run'; sk 1 1 'Public behaviour change'; sk 1 1 'Risk area'
       sk 1 1 'Performance bug'; sk L 1 'Open questions'; sk 1 1 'Proposed size'
-      sk 1 1 Sections; sk 1 0 'Skipped hooks'; sk W 1 Wrote ;;
+      sk 1 1 Sections
+      # TDD on: the reproduction test in the bug dir, or why none (specs/028-tdd-opt-in)
+      l=0; if [[ -n $F_TDD ]]; then l=1; fi
+      sk 1 "$l" 'Repro test'
+      sk 1 0 'Skipped hooks'; sk W 1 Wrote ;;
     test)
       sk 1 1 Mode; sk 1 1 'Test report'; sk 1 1 Slug; sk 1 1 Verdict
       sk 1 0 'Reproduction (post-fix)'; sk L 0 Checks; sk 1 1 'Missing for verified'
@@ -1283,6 +1299,60 @@ pitem_want() {
   done
 }
 
+# Red runs (tdd) items: `<test> → red: <result>`; RR_TEST and RR_RES = the
+# parts of the item red_run splits (data-model.md of specs/028-tdd-opt-in)
+RR_RE='^(.+) → red: (.+)$'
+RR_WHY_RE='^(passed first|not run) \(.+\)$'
+RR_TEST='' RR_RES=''
+
+# red_run <item>: 0 when the item is in its format, RR_TEST and RR_RES set;
+# a result starting `passed first` or `not run` is that word and its `(<why>)`
+red_run() {
+  RR_TEST='' RR_RES=''
+  [[ $1 =~ $RR_RE ]] || return 1
+  RR_TEST=${BASH_REMATCH[1]} RR_RES=${BASH_REMATCH[2]}
+  case $RR_RES in
+    'passed first'* | 'not run'*) [[ $RR_RES =~ $RR_WHY_RE ]] ;;
+  esac
+}
+
+# red_runs_want: each Red runs (tdd) item must be in its format
+red_runs_want() {
+  local it
+  pitems 'Red runs (tdd)'
+  for it in ${IT[@]+"${IT[@]}"}; do
+    if ! red_run "$it"; then pbad "$VL" 'Red runs (tdd)' "- $it" 'an item outside its format'; return 0; fi
+  done
+}
+
+# repro_want: the assessor's Repro test is `none — <why>` or `<path> → red:
+# <failure>`, the path strictly under the bug dir (SFDIR, compared
+# physically; a file not on disk by its resolved directory) and not one of
+# the trail's files (feat-state.md, assessment*.md, test*.md, fix*.md,
+# anything under reports/)
+repro_want() {
+  local p
+  pwant 'Repro test' '^(none — .+|/.+ → red: .+)$'
+  (( ! P_BAD )) || return 0
+  pget 'Repro test' || return 0
+  [[ $V != 'none — '* ]] || return 0
+  p=${V%%' → red: '*}
+  phys "$p"
+  if [[ -z $PP ]]; then
+    phys "${p%/*}"
+    if [[ -n $PP ]]; then PP=$PP/${p##*/}; fi
+  fi
+  # a path ending in . or .. names a directory, never a test file
+  case /${p##*/}/ in /./ | /../) PP= ;; esac
+  if [[ $PP != "$SFDIR"/?* ]]; then pbad "$VL" 'Repro test' "Repro test: $V" 'a path outside the bug dir'; return 0; fi
+  # the trail's own files are never a test: phase 2 deletes this path
+  case ${PP##*/} in
+    feat-state.md | assessment*.md | test*.md | fix*.md) PP= ;;
+  esac
+  case ${PP#"$SFDIR"/} in reports/*) PP= ;; esac
+  if [[ -z $PP ]]; then pbad "$VL" 'Repro test' "Repro test: $V" 'a trail file of the bug dir'; fi
+}
+
 # validate <agent> <mode>: the fixed-value sets (R8)
 validate() {
   (( ! P_BAD )) || return 0
@@ -1301,10 +1371,12 @@ validate() {
       pwant 'Analyze metrics' '^(none|[0-9]+ requirements, [0-9]+ tasks, [0-9]+(\.[0-9]+)?% coverage, [0-9]+ ambiguities, [0-9]+ duplications, [0-9]+ critical)$'
       pitem_want 'Per story' '^(setup/foundational|US[0-9]+|polish): .+$'
       pitem_want 'Open findings' '^(CRITICAL|HIGH|MEDIUM|LOW) — .+$'
-      pwant 'Unchecked checklist items' '^(none|open: .+)$' ;;
+      pwant 'Unchecked checklist items' '^(none|open: .+)$'
+      if [[ -n $F_TDD ]]; then pitem_want 'Tests (tdd)' '^US[0-9]+: tests: none — .+$'; fi ;;
     implementer)
       pitem_want Checks "$CHECK_RE"
       pitem_want 'Not verified' "$NV_RE"
+      if [[ -n $F_TDD ]]; then red_runs_want; fi
       pwant 'Status (bug mode)' '^(applied|partial|not-applied)$'
       pitem_want 'Deviations (bug mode)' '^(scope|detail): .+$'
       pwant 'Slug (bug mode)' '^(ok|mismatch \(.*\))$'
@@ -1326,7 +1398,8 @@ validate() {
       pwant 'Risk area' '^(none|(security|data|concurrency)(, (security|data|concurrency))*)$'
       pwant 'Performance bug' '^(yes|no)$'
       pwant 'Proposed size' '^(small|medium|large)( — .*)?$'
-      pwant Sections '^(ok|error: .+)$' ;;
+      pwant Sections '^(ok|error: .+)$'
+      if [[ -n $F_TDD ]]; then repro_want; fi ;;
     test)
       pwant Mode '^test$'
       pwant Slug '^(ok|mismatch \(.*\))$'
@@ -1509,14 +1582,24 @@ wrote_subs() {
 # <prefix>not verified: none` or the list as sub-lines (`- [x] <head> — Not
 # verified line missing` when the report has no such line), then its wrote:
 # sub-lines either way; NV_SEEN = 1 when the report has a Not verified line,
-# IT then holding its items
+# IT then holding its items. TDD on: each Red runs (tdd) item that passed
+# first or was not run joins the list as `n/a → red run of <test> → <result>`
 log_who() {
-  local it
+  local it who_nv=()
   NV_SEEN=0
   wrote_subs "${RP_PATH[0]}"
   if pget 'Not verified'; then
     NV_SEEN=1
     pitems 'Not verified'
+    who_nv=(${IT[@]+"${IT[@]}"})
+    if [[ -n $F_TDD ]]; then
+      pitems 'Red runs (tdd)'
+      for it in ${IT[@]+"${IT[@]}"}; do
+        red_run "$it" || continue
+        case $RR_RES in 'passed first ('* | 'not run ('*) who_nv+=("n/a → red run of $RR_TEST → $RR_RES") ;; esac
+      done
+    fi
+    IT=(${who_nv[@]+"${who_nv[@]}"})
     if (( ${#IT[@]} )); then
       qlog "- [x] $1 — ${2}not verified:"
       for it in "${IT[@]}"; do qlog "    - $it"; done
@@ -1631,8 +1714,10 @@ set_agent() {
   qset Agents "$out_l (for SendMessage)"
 }
 
-# spawn_row <row> <mode> <key> [<continue id>]: the block's first keys;
-# RPATH = its report path
+# spawn_row <row> <mode> <key> [<continue id>]: the block's first keys, with
+# the TDD rules' keys when TDD is on for a row that gets them (the review
+# fixes run on rows feat:6 and fix:2 too; never rebase mode or a move
+# report's reformat); RPATH = its report path
 spawn_row() {
   row_get "$1"
   new_report "$3"
@@ -1645,6 +1730,13 @@ spawn_row() {
   skey effort "$R_EFFORT"
   skey report "$RPATH"
   skey continue "${4:-fresh}"
+  if [[ -n $F_TDD && $2 != rebase && $3 != move ]]; then
+    case $SKILL:$1 in feat:5 | feat:6 | fix:1 | fix:2) tdd_keys ;; esac
+    # the bug implementer moves no reproduction test of a security bug (FR-023)
+    if [[ $SKILL:$1:$2 == fix:2:bug ]]; then
+      if security_bug; then skey 'security bug' yes; else skey 'security bug' no; fi
+    fi
+  fi
 }
 
 # role_of <token>: ROLE (the Agents role), ROW, AGENT, MODE of the token's spawn
@@ -1738,9 +1830,26 @@ prose_rules() {
   [[ -f $PRP ]] || die "humanize is on and the prose rules are missing: $PRP"
 }
 
+# tdd_rules: TRP = references/tdd.md beside this script (SDIR, symlinks
+# resolved), never under TOP: the run's branch can't change the rules;
+# missing is a step: error. Only called when TDD is on
+TRP=
+tdd_rules() {
+  TRP=${SDIR%/*}/references/tdd.md
+  [[ -f $TRP ]] || die "tdd is on and the TDD rules are missing: $TRP"
+}
+
+# tdd_keys: the two keys of a spawn that gets the TDD rules
+tdd_keys() {
+  tdd_rules
+  skey 'tdd rules' "$TRP"
+  skey 'tdd command' "$F_TDD"
+}
+
 # spawn_group <rows> <mode> <key>: a reviewer group's first keys, from its
 # group line (any variant), with the prose rules' path when its lenses
-# include 7f and Humanize is on; RPATH = its report path
+# include 7f and Humanize is on, and the TDD rules' keys when they include 7a
+# and TDD is on; RPATH = its report path
 spawn_group() {
   local line skill phase size variant rows lenses model effort hum=0
   tsv_load
@@ -1761,6 +1870,7 @@ spawn_group() {
       skey report "$RPATH"
       skey continue fresh
       if (( hum )); then skey 'prose rules' "$PRP"; fi
+      if [[ -n $F_TDD && +$lenses+ == *+7a+* ]]; then tdd_keys; fi
       return 0
     fi
   done
@@ -4063,6 +4173,12 @@ assess_reasons() {
   pget Reproduction; if [[ $V == 'needs approval' ]]; then reason 'needs approval'; fi
   pget 'Risk area'; v=$V
   if [[ ,${v// /}, == *,security,* ]]; then reason 'security risk area'; fi
+  # TDD on: a security bug's reproduction test must never ship (a reason,
+  # not a reformat: the file stays in the bug dir until a re-assess, or the
+  # phase 2 implementer, deletes it)
+  if [[ -n $F_TDD && ,${v// /}, == *,security,* ]] && pget 'Repro test' && [[ $V != 'none — '* ]]; then
+    reason 'repro test on a security bug'
+  fi
   if [[ $F_ISSUE == none && ,${v// /}, != *,security,* ]] && has_tracker_key "$TOP/.logistics.yml"; then reason 'issue to create'; fi
   pget Verdict; if [[ $V == 'likely valid, needs reproduction' ]]; then reason 'needs reproduction'; fi
   pitems 'Open questions'; if (( ${#IT[@]} )); then reason "open questions: ${#IT[@]}"; fi

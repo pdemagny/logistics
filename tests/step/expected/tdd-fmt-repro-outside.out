@@ -1,0 +1,16 @@
+reformat
+unparsable line: 1-assess.md: Repro test: /elsewhere/page_test.sh → red: expected 3 items, got 2
+spawn: feat-bug-assessor
+  row: 1
+  mode: reformat
+  model: sonnet
+  effort: low
+  report: @TOP@/specs/x/reports/1-assess-2.md
+  continue: fresh
+  tdd rules: @SKILL@/references/tdd.md
+  tdd command: CI=1 mise run test-fast
+  from: @TOP@/specs/x/reports/1-assess.md
+  unparsable: 1-assess.md: line 28 (Repro test) — a path outside the bug dir
+  step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
+  boundary:	1	@TOP@/specs/x/reports/1-assess-2.md
+boundary:	1	@TOP@/specs/x/reports/1-assess-2.md

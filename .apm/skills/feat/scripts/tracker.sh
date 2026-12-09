@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Board tracking for /brief, /feat, /fix and /tiny: moves the feature's issue across the
 # GitHub Projects board named in <repo root>/.logistics.yml. That file holds the
-# `tracker` and `gates` sections, and a top-level `humanize:` that tracker.sh
-# ignores (read by preflight.sh).
+# `tracker`, `gates` and `tdd` sections, and a top-level `humanize:` that
+# tracker.sh ignores (read by preflight.sh).
 #
 #   tracker.sh check
 #   tracker.sh read-issue <ref>
 #   tracker.sh create-issue <brief-file | assessment-file> <owner/repo confirmed by the user>
 #   tracker.sh set-status <brief|building|review> <ref>
 #   tracker.sh gates <feat|fix>        (the config text on stdin; no gh, no repo)
+#   tracker.sh tdd                     (the config text on stdin; no gh, no repo)
 #
 # One line on stdout ("tracker: ..." or read-issue's JSON), nothing on
 # stderr. Exit 0 ok/off/no change, 1 failure, 2 usage error. Only gh is
@@ -119,7 +120,7 @@ J_SET='.data.updateProjectV2ItemFieldValue.projectV2Item.id'
 say() { printf 'tracker: %s\n' "$1"; }
 die() { say "error: $1"; exit "${2:-1}"; }
 usage() {
-  die "usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix>" 2
+  die "usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd" 2
 }
 
 # Invisible format characters, as UTF-8 bytes (so any locale matches them):
@@ -150,6 +151,9 @@ kind="" login="" number="" board_ref=""
 gcells=" "
 # 1 once parse_config has read a tracker section (board tracking on).
 has_tracker=0
+# The tdd section's values, as written (cmd_tdd gives them their meaning);
+# has_tdd is 1 once parse_config has read a tdd: key.
+tdd_enabled="" tdd_command="" has_tdd=0
 
 # status_name <brief|building|review>: sets $sname.
 sname=""
@@ -163,7 +167,8 @@ status_name() {
 
 cfg_err() { die ".logistics.yml line $1: $2"; }
 
-# parse_value <text after "key:"> <line no> <key path>: sets $val.
+# parse_value <text after "key:"> <line no> <key path> [empty]: sets $val;
+# an empty value is refused unless the fourth argument is `empty`.
 parse_value() {
   local r="$1" q inner after
   val=""
@@ -183,7 +188,7 @@ parse_value() {
       val="${val%"${val##*[! ]}"}"
       ;;
   esac
-  [ -n "$val" ] || cfg_err "$2" "empty $3"
+  [ -n "$val" ] || [ "${4:-}" = empty ] || cfg_err "$2" "empty $3"
 }
 
 # no_value <text after "key:"> <line no> <key path>: a section key takes none.
@@ -267,10 +272,10 @@ gate_value() {
   [ "$v" = auto ] || gcells="$gcells$t=$v "
 }
 
-# parse_config: reads $config (tracker and gates, each optional, any order,
-# and a top-level humanize: that tracker.sh ignores: preflight.sh reads it).
-# Sets the tracker values (their checks only when tracker is present) and
-# $gcells.
+# parse_config: reads $config (tracker, gates and tdd, each optional, any
+# order, and a top-level humanize: that tracker.sh ignores: preflight.sh
+# reads it). Sets the tracker values (their checks only when tracker is
+# present), $gcells and the tdd values (their meaning only in cmd_tdd).
 parse_config() {
   local line n=0 indent key rest path top="" skill="" section="" seen=" " k
   while IFS= read -r line || [ -n "$line" ]; do
@@ -287,6 +292,11 @@ parse_config() {
     [ "$indent:$key" != 0:humanize ] || { top="" skill="" section=""; continue; }
     case "$indent:$key" in
       0:tracker | 0:gates) path="$key" top="$key" skill="" section="" ;;
+      0:tdd) path=tdd top=tdd skill="" section="" has_tdd=1 ;;
+      2:enabled | 2:command)
+        path="tdd.$key"
+        [ "$top" = tdd ] || cfg_err "$n" "$key outside tdd"
+        ;;
       2:provider | 2:project | 2:statuses)
         path="tracker.$key"
         [ "$top" = tracker ] || cfg_err "$n" "$key outside tracker"
@@ -326,7 +336,9 @@ parse_config() {
     [[ "$seen" != *" $path "* ]] || cfg_err "$n" "duplicate $path"
     seen="$seen$path "
     case "$path" in
-      tracker | gates | gates.feat | gates.fix) no_value "$rest" "$n" "$path" ;;
+      tracker | gates | gates.feat | gates.fix | tdd) no_value "$rest" "$n" "$path" ;;
+      tdd.enabled) parse_value "$rest" "$n" "$path" empty; tdd_enabled="$val" ;;
+      tdd.command) parse_value "$rest" "$n" "$path" empty; tdd_command="$val" ;;
       tracker.statuses) no_value "$rest" "$n" "$path"; section=statuses ;;
       tracker.provider)
         parse_value "$rest" "$n" "$path"
@@ -367,6 +379,25 @@ cmd_gates() {
   done
   [ -n "$out" ] || out=" none"
   say "gates ${out# }"
+}
+
+# cmd_tdd: the tdd section's meaning. No section, or enabled off in any
+# case: off (the command ignored); on: the command, which must be there.
+cmd_tdd() {
+  local e
+  if [ "$has_tdd" = 0 ]; then
+    say "tdd off"
+    return 0
+  fi
+  e="$(printf '%s' "$tdd_enabled" | tr '[:upper:]' '[:lower:]')"
+  case "$e" in
+    off) say "tdd off" ;;
+    on)
+      [ -n "$tdd_command" ] || die ".logistics.yml: tdd.enabled is on and tdd.command is missing"
+      say "tdd on $tdd_command"
+      ;;
+    *) die ".logistics.yml: tdd needs enabled: on or off" ;;
+  esac
 }
 
 # --- gh plumbing --------------------------------------------------------------
@@ -744,6 +775,14 @@ case "$sub" in
     config=/dev/stdin
     parse_config
     cmd_gates "$1"
+    exit 0
+    ;;
+  tdd)
+    [ "$#" -eq 0 ] || usage
+    # The config text on stdin: no repo read, no gh.
+    config=/dev/stdin
+    parse_config
+    cmd_tdd
     exit 0
     ;;
   *) usage ;;

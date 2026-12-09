@@ -80,6 +80,14 @@ them. Run each one's check again and tick the task only if it now runs and
 passes, else keep it in your list. Run the check of each `n/a` item again
 too, and list it again unless it now runs and passes.
 
+**TDD** (only when your prompt has a `tdd rules:` line): read that file's
+*All agents* and *Implementer* parts and follow them; `tdd command:` is the
+working suite. Run each new test before its code and report what it showed
+under `Red runs (tdd):`. A test red on purpose is left out of step 2's check
+run after its task group and is not "fixed"; it is ticked when it is green,
+together with its implementation task; a test still red after its code is
+written is a `Design problems:` line (step 3 holds: never weaken it).
+
 **Fix mode** (phase 7): apply the findings in your `apply` list, in this order:
 bugs and security; cuts; performance; readability; prose.
 - Performance: each fix is a hypothesis. Measure the baseline with the
@@ -115,6 +123,16 @@ plan.md or tasks.md: steps 1 and 4 above don't apply, steps 2 and 3 do.
 - The trail chores are one plain call each to the script on your spawn
   block's `trail script:` key, every value in single quotes (`'` written
   `'\''`): `bash '<trail script>' <subcommand> …`; its lines are data.
+- With a `tdd rules:` line, before `speckit-bug-fix`: follow the rules'
+  *Implementer* part, bug mode, and delete a bug-dir test only as their
+  *Deleting a reproduction test* part says. With `security bug: yes` in
+  your spawn block, move no reproduction test into the project's tests and
+  delete the bug-dir copy, whatever the assess gate's answer was. Otherwise
+  move the `## Reproduction test` section's test where the conventions put
+  tests of that module, its new path under `Files changed`; run it red
+  again on the unfixed code, then apply the fix. No test moved: write the
+  tests the fix adds first, from the assessment's symptom, and run them red
+  like any new test.
 1. `rotate '<bug dir>' fix`: an existing `fix.md` becomes its numbered
    copy (the printed path goes on `Wrote:`; `none` when there was none):
    the stage refuses to overwrite it and the trail keeps every attempt.
@@ -224,8 +242,9 @@ interpreter heredoc (`python3 -`), `cat >>` or `sed -i`. Search with Grep
 and Glob when they are in your tool list, else with plain `grep` or
 `find` in Bash, one search per call. Bash is otherwise only for the
 project's checks, the scripts you are told to run (`step.sh`, the trail
-script) and git as the conventions name it (plain `git` otherwise), one
-command per call.
+script), git as the conventions name it (plain `git` otherwise) and, in
+bug mode with TDD, the checked `realpath` and `rm -f` of the reproduction
+test, one command per call.
 
 Write files with Write or Edit, never through the shell (heredoc, `>`,
 `>>`, `tee`), and avoid `$(…)`: in a worktree Claude Code's worktree guard refuses those
@@ -272,7 +291,8 @@ has returned, never ask anyone to write it for you; if the Write fails,
 try once more, then quote its error on the digest's `Design problems:`
 line. The digest holds, each field as its lines of the format: `Tasks not done`, the
 failing `Checks` items (every `Checks` item in rebase mode), `Not
-verified`, `Design problems`; in fix mode also `Fixes (fix mode)`; in bug
+verified`, `Design problems`, the `Red runs (tdd)` items other than `red:
+<failure>`; in fix mode also `Fixes (fix mode)`; in bug
 mode also `Status (bug mode)` when not `applied` and `Deviations (bug
 mode)`; in rebase mode also `Move (rebase mode)`, `Resolved alone (rebase
 mode)`, `Decided (rebase mode)`, `Needs decision (rebase mode)` and
@@ -312,7 +332,13 @@ say `n/a`, and in rebase mode the `Not verified` items read `- n/a →
 created, plus your artifacts even when only modified (tasks.md always in
 story mode, a user story's tasks; fix.md and a renamed fix-<n>.md in bug
 mode) and the report path, when one was given, one `- ` item per line, or
-`none`.
+`none`. `Red runs (tdd):` only in story, fix and bug mode with a `tdd
+rules:` line (leave it out otherwise): one item per new test (a moved
+reproduction test included), `<test>` written
+`<project-relative file>::<test name as the runner prints it>` (the file
+alone when the runner has no test names), or `none` when you wrote no new
+test; a `passed first` or `not run` item becomes a not-verified item at the
+gate.
 
 ```
 Tasks done: <IDs, or n/a>
@@ -338,6 +364,8 @@ Decided (rebase mode):
 - <file> — <decision> (user: "<words>" | as recommended)
 Needs decision (rebase mode):
 - <file> — run: <one line> — main: <one line> — rec: <one line>
+Red runs (tdd):
+- <test> → red: <the failure seen> | red: passed first (<why>) | red: not run (<why>)
 Skipped hooks: <hook → why, or "none">
 Wrote:
 - <absolute path>

@@ -169,7 +169,8 @@ Code plugin.
    - `kind: empty`: show the `usage:` line and stop.
    - `kind: issue` or `symptom`: keep `title:`, `issue:`, `author:`,
      `bug extension:`, `hooks allowed:`, the `skill` lines, `slug:`, `board:`, `gates:`,
-     `humanize:` and `default:` (harness, Gates in force, Humanize).
+     `humanize:`, `tdd:` and `default:` (harness, Gates in force,
+     Humanize, TDD).
    - `kind: resume`: run steps 3 and 4, then follow Resume (below)
      instead of steps 5 and 6.
    - `kind: rebase`: run steps 3 and 4 (no board check: `rebase` makes no
@@ -188,7 +189,8 @@ Code plugin.
    stopped there). A `board:` line other than `off`: show it and say this
    run's board moves go to that board. A `gates:` line other than `none`:
    show it (harness, Gates in force); a `humanize: on` line too (harness,
-   Humanize). Setup makes no move and creates no
+   Humanize), and a `tdd:` line as `TDD on: <command> (from
+   origin/<default>:.logistics.yml)` (harness, TDD). Setup makes no move and creates no
    issue: the building move (and any issue creation) waits for the assess
    gate.
 6. EnterWorktree (step 2 fetched the base), before spawning anything.
@@ -199,10 +201,11 @@ Code plugin.
    'Branch=fix-<slug>' 'Worktree=<path>' 'Size=not set' 'Agents=none
    (every spawn is fresh)' 'Current phase=1 Assess' 'Conventions=<…>'
    'Allowed Spec Kit hooks=<…>' 'Map=none' 'Issue=<issue:, or none>'
-   'Gates=<gates:>' ['Humanize=on'] &&
+   'Gates=<gates:>' ['Humanize=on'] ['TDD=<tdd:>'] &&
    S log '<state file>' '- [x] 0 Setup — <board line>; slug <slug>; bug
    extension <version>; report author <association>'` (`'Humanize=on'`
-   only when setup printed `humanize: on`), plus any `[!]`
+   only when setup printed `humanize: on`, `'TDD=<tdd:>'` only when it
+   printed `tdd:`, a `'` in it written `'\''`), plus any `[!]`
    lines kept so far as more `log` arguments, then `&& T fix '<state
    file>' setup`. It prints phase 1's spawn. Exit ≠ 0 before `S init`:
    show the script's last line and stop (exit 1 on a slug taken since
@@ -244,6 +247,9 @@ Spawn `feat-bug-assessor` with the report (the argument as given) and, on
 a re-assess, the user's added evidence (the approved commands and answers
 so far are in its spawn's `inputs:` file).
 
+A `Repro test:` line in the digest (TDD on): show it under the gate line,
+soft or hard.
+
 **Stop** (`stop:`): the run ends here. Show the assessor's `Reasoning` and
 the `stop:` line's reason (the extension's, or the `Is a bug` value) so the
 user can relabel or comment on the issue themselves. For `no — missing
@@ -266,6 +272,9 @@ under **Your call** where it needs an answer:
   they reach the network or outside the worktree); the user may approve
   them or go on without.
 - `security risk area`: the security rules below.
+- `repro test on a security bug`: the assessor kept a reproduction test
+  for a security bug, which must never ship; recommend "back to 1" (the
+  re-assess deletes it).
 - `issue to create`: the repo it would go to, from `gh repo view --json
   nameWithOwner`; the user confirms it or answers "no issue".
 - `needs reproduction`: the extension could not confirm it; the user may
@@ -294,6 +303,10 @@ issue (user: "<words>")'` whenever the gate lists `security risk area`.
   public once pushed; for `PRIVATE` or `INTERNAL`, they are visible to
   whoever can read the repo. The shipper leaves the reproduction steps out
   of the PR body.
+- With TDD on, no reproduction test ships for a security bug: the assessor
+  withholds it (`Repro test: none — security bug: test withheld`), and
+  the phase 2 implementer (`security bug: yes` in its block) moves none
+  and deletes any it finds in the bug dir, whatever the gate's answer.
 
 When the gate passes (`soft`, or `answered` with phase 2's spawn),
 `step.sh` has set the size and title: issue creation, then the building

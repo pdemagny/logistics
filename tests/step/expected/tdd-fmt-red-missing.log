@@ -1,0 +1,6 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 6 Implement
+# /feat state: Test feature
+--
+- [!] 6 Implement — unparsable: 6-US1.md: no Red runs (tdd): line; reformat 1 of 1

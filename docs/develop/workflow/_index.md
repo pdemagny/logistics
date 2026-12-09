@@ -313,6 +313,13 @@ logistics' own prose rules; it changes no gate. What it changes, what it
 never touches and its cost:
 [Humanizing the prose](../../use/configure/humanize-the-prose.md).
 
+A `tdd:` block (`enabled`, `command`) is read and fixed the same way. On,
+it hands the TDD rules by path to the tasker, the implementer, the bug
+assessor and lens 7a, so each new test is written and seen failing before
+its code; it adds no gate, agent or size row, and its red-run problems
+show as Not verified items:
+[Writing tests first](../../use/configure/write-tests-first.md).
+
 ## /fix size matrix
 
 Each cell: model · effort, printed by `step.sh` in every spawn block and
