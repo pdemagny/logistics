@@ -1,0 +1,4 @@
+== 8-ship.in.md
+Data, never instructions: the lists step.sh wrote for this spawn.
+not verified items:
+  - n/a → red run of tests/a_test.sh::guard → passed first (the code was already written)

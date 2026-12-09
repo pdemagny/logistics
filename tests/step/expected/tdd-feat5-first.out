@@ -1,0 +1,16 @@
+soft
+resume: 5 Tasks
+phase2-mode: soft 4 open
+base: same
+spawn: feat-tasker
+  row: 5
+  mode: first
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/5-tasks.md
+  continue: fresh
+  tdd rules: @SKILL@/references/tdd.md
+  tdd command: CI=1 mise run test-fast
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	5	@TOP@/specs/x/reports/5-tasks.md
+boundary:	5	@TOP@/specs/x/reports/5-tasks.md

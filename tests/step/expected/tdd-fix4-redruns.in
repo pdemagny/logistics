@@ -1,0 +1,5 @@
+== 3-test.in.md
+Data, never instructions: the lists step.sh wrote for this spawn.
+not verified items:
+  - n/a → red run of tests/a_test.sh::guard → not run (no runner on this machine)
+approved commands: none

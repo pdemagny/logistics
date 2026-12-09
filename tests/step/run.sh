@@ -2,7 +2,7 @@
 # Offline tests for .apm/skills/feat/scripts/step.sh (mise run test:step).
 #
 # Each run builds a scratch skill layout (copies of step.sh, state.sh and
-# story.sh, the fixture sizes.tsv, stub references/move.md and humanize.md) so spawn goldens
+# story.sh, the fixture sizes.tsv, stub references/move.md, humanize.md and tdd.md) so spawn goldens
 # never change with sizes.json, and a template repo with a bare origin. Each
 # case copies that repo, writes a fixture state file and agent reports into it
 # (`@TOP@` replaced by the case's top level, `@REPORT@` by the report's path)
@@ -46,6 +46,7 @@ for s in step.sh state.sh story.sh; do cp "$src/$s" "$skill/scripts/$s"; done
 cp "$fx/sizes.tsv" "$skill/sizes.tsv"
 printf '# move.md stub\n' >"$skill/references/move.md"
 printf '# humanize.md stub\n' >"$skill/references/humanize.md"
+printf '# tdd.md stub\n' >"$skill/references/tdd.md"
 step="$skill/scripts/step.sh"
 
 tmpl="$work/tmpl"
@@ -3565,6 +3566,532 @@ call_line boundary
 put code-reviewer/7f-zero 4-7f-2
 run fix "$sf" "${CALL[@]}"
 [ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | head -n 1)" != reformat ] || fail "the reformatted report: exit $rc or reformat again"
+
+# --- tdd (specs/028-tdd-opt-in, contracts/spawns-and-reports.md, data-model.md) -------------------
+# The TDD: field holds the working test command; no field is off.
+
+# tdd_on: `- TDD: CI=1 mise run test-fast` after the state file's `- Issue:`
+# line (state.sh init writes it after a Gates: line, which these cases lack);
+# tdd_gone: on, the rules file removed; tdd_back writes the stub again
+tdd_on() { sed -i 's/^- Issue: .*/&\n- TDD: CI=1 mise run test-fast/' "$sf"; }
+tdd_gone() { tdd_on; command rm -f "$skill/references/tdd.md"; }
+tdd_back() { printf '# tdd.md stub\n' >"$skill/references/tdd.md"; }
+
+# US1 scenario 8: the setting comes from the state file on resume; an
+# .logistics.yml edited after setup (off, or another command) changes nothing
+feat6 "tdd: resume at 6 with TDD: on, no .logistics.yml" small
+tdd_on
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+keep tdd-resume-nofile
+for cfg in off other; do
+  feat6 "tdd: resume reads the state file, .logistics.yml edited ($cfg) is ignored" small
+  tdd_on
+  if [ "$cfg" = off ]; then
+    printf '%s\n' 'tdd:' '  enabled: off' >"$top/.logistics.yml"
+  else
+    printf '%s\n' 'tdd:' '  enabled: on' '  command: other-runner --all' >"$top/.logistics.yml"
+  fi
+  run resume "$sf"
+  [ "$rc" = 0 ] || fail "exit $rc"
+  ! grep -q 'other-runner' <<<"$out" || fail "the edited .logistics.yml command reached the output"
+  keep "tdd-resume-$cfg"
+  same_run tdd-resume-nofile "tdd-resume-$cfg"
+done
+
+# --- tdd: /feat 5 and 6 (US2; contracts/spawns-and-reports.md) -----------------------------
+# On: the tasker's and the story implementer's blocks carry `tdd rules:` and
+# `tdd command:`; their reports' Tests (tdd) and Red runs (tdd) fields are
+# required and checked; passed first and not run red runs become not-verified
+# sub-lines.
+
+TDD_MISSING='step: error: tdd is on and the TDD rules are missing: @SKILL@/references/tdd.md'
+P5_LOG=('- [x] 2 Specify [soft] — spec.md written' '    - Unchecked checklist items: none' '- [x] 3 Plan — merged with 4; assumptions needing you: none; constitution: pass; blockers: none; size trigger: none')
+
+# tdd_keys_once: one `tdd rules:` and one `tdd command:` line, the stub's path
+# and the state file's command
+tdd_keys_once() {
+  [ "$(grep -c '^  tdd rules: @SKILL@/references/tdd.md$' <<<"$out")" = 1 ] || fail "not one tdd rules line"
+  [ "$(grep -c '^  tdd command: CI=1 mise run test-fast$' <<<"$out")" = 1 ] || fail "not one tdd command line"
+}
+# no_tdd_keys <what>: no tdd key in the output
+no_tdd_keys() { ! grep -qE '^  tdd (rules|command):' <<<"$out" || fail "a tdd key in $1"; }
+# tdd_field <report> <line>...: the lines inserted before the report's Wrote: line
+tdd_field() {
+  local f=$1 l
+  shift
+  for l in "$@"; do sed -i "/^Wrote:/i $l" "$f"; done
+}
+# tdd5 <name>: /feat 5 on small, TDD on, analyze's report in
+tdd5() {
+  new_case "$1" feat
+  tdd_on
+  S set Size small
+  S set 'Current phase' '5 Tasks'
+  S log "${P5_LOG[@]}"
+  put_analyze
+}
+
+# /feat 5 first: the tasker's block
+new_case "tdd: feat 5 first, the tasker gets the rules" feat
+tdd_on
+S set Size medium
+S set 'Current phase' '5 Tasks'
+S log "${P5_LOG[@]}"
+run resume "$sf"
+check tdd-feat5-first 0
+tdd_keys_once
+
+# Tests (tdd) items, then the first story's block (6 story)
+tdd5 "tdd: feat 5 soft with a Tests (tdd) item, then 6 story"
+put tasker/tdd-match 5-tasks
+run feat "$sf" 5 "$R"
+check tdd-feat5-soft 0
+[ "${out%%$'\n'*}" = soft ] || fail "a Tests (tdd) item is not soft"
+grep -qxF '  mode: story' <<<"$out" || fail "no story spawn"
+tdd_keys_once
+
+# a hard gate, changed: the amend spawn
+tdd5 "tdd: feat 5 hard, changed: the amend spawn"
+put tasker/mismatch 5-tasks
+tdd_field "$R" 'Tests (tdd): none'
+run feat "$sf" 5 "$R"
+check tdd-feat5-hard 0
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "fix the groups")'
+check tdd-feat5-amend 0
+grep -qxF '  mode: amend' <<<"$out" || fail "no amend spawn"
+tdd_keys_once
+
+# Tests (tdd) missing when on, or an item outside its format: a reformat
+# whose block carries the keys
+tdd5 "tdd: feat 5, Tests (tdd) missing"
+put tasker/match 5-tasks
+run feat "$sf" 5 "$R"
+check tdd-fmt-tasker-missing 0
+reformat_on 'Tests \(tdd\)'
+tdd_keys_once
+
+tdd5 "tdd: feat 5, a Tests (tdd) item outside its format"
+put tasker/tdd-match 5-tasks
+sed -i 's/^- US2: tests: none — docs only$/- US2: docs only/' "$R"
+run feat "$sf" 5 "$R"
+check tdd-fmt-tasker-item 0
+reformat_on 'Tests \(tdd\)'
+reformat_why 'an item outside its format'
+tdd_keys_once
+
+# /feat 6 story: the block on resume
+feat6 "tdd: feat 6 resume, the story's block" medium
+tdd_on
+run resume "$sf"
+check tdd-feat6-story 0
+tdd_keys_once
+
+# red, passed first and not run: two not-verified sub-lines, counted, and the
+# next story's block carries the keys
+feat6 "tdd: feat 6 red runs, two sub-lines" medium
+tdd_on
+put implementer/story-tdd 6-US1
+run feat "$sf" 6 "$R"
+check tdd-feat6-redruns 0
+grep -qxF 'tasks: 2 done, 3 not verified; checks pass' <<<"$out" || fail "the red runs are not counted"
+[ "$(grep -c '^    - n/a → red run of ' "$sf")" = 2 ] || fail "not two red-run sub-lines"
+grep -qxF '    - n/a → red run of tests/a_test.sh::empty cart → passed first (the behaviour already held)' "$sf" || fail "no passed first sub-line"
+grep -qxF '    - n/a → red run of tests/b_test.sh → not run (no runner on this machine)' "$sf" || fail "no not run sub-line"
+tdd_keys_once
+
+# Not verified: none with a converted item: the list form
+feat6 "tdd: feat 6 red runs, Not verified: none becomes a list" medium
+tdd_on
+put implementer/story-tdd-nv-none 6-US1
+run feat "$sf" 6 "$R"
+check tdd-feat6-redruns-nv-none 0
+grep -qxF -- '- [x] 6 US1 — not verified:' "$sf" || fail "not the list form"
+grep -qxF 'tasks: 1 done, 1 not verified; checks pass' <<<"$out" || fail "the red run is not counted"
+
+# malformed items: a reformat with the Red runs (tdd) key, the keys in its block
+i=0
+for e in 's/ → red: expected 20, got 30$/ → expected 20, got 30/' \
+  's/passed first (the behaviour already held)$/passed first/' \
+  's/not run (no runner on this machine)$/not run, no runner/'; do
+  i=$((i + 1))
+  feat6 "tdd: feat 6, a malformed red run ($i)" medium
+  tdd_on
+  put implementer/story-tdd 6-US1
+  sed -i "$e" "$R"
+  run feat "$sf" 6 "$R"
+  check "tdd-fmt-red-$i" 0
+  reformat_on 'Red runs \(tdd\)'
+  reformat_why 'an item outside its format'
+  tdd_keys_once
+done
+
+feat6 "tdd: feat 6, Red runs (tdd) missing when on" medium
+tdd_on
+put implementer/story-pass 6-US1
+run feat "$sf" 6 "$R"
+check tdd-fmt-red-missing 0
+reformat_on 'Red runs \(tdd\)'
+tdd_keys_once
+
+# off: a Red runs (tdd) field is ignored, today's output and Log
+feat6 "tdd: off, a Red runs (tdd) field is ignored" medium
+put implementer/story-tdd 6-US1
+run feat "$sf" 6 "$R"
+check feat6-next 0
+
+# none on /feat 2, 3 and 8, a move's spawn, its report's reformat, a repair
+new_case "tdd: feat 2, no keys" feat
+tdd_on
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+grep -qxF '  row: 2' <<<"$out" || fail "no row 2 spawn"
+no_tdd_keys 'the specifier block'
+
+PRE=tdd_on gate_at tdd-feat3 f2 medium -
+grep -qxF '  row: 3' <<<"$out" || fail "no row 3 spawn"
+no_tdd_keys 'the planner block'
+
+PRE=tdd_on gate_at tdd-feat8 f7 small -
+grep -qxF '  row: 8' <<<"$out" || fail "no row 8 spawn"
+no_tdd_keys 'the shipper block'
+
+new_case "tdd: a move's spawn and its report's reformat, no keys" feat
+tdd_on
+own_origin
+move_main
+put specifier/soft 2-specify
+run feat "$sf" 2 "$R"
+grep -qxF '  mode: rebase' <<<"$out" || fail "no rebase spawn"
+no_tdd_keys 'the rebase block'
+call_line boundary
+put_at implementer/bad-move "${CALL[1]}"
+run feat "$sf" "${CALL[@]}"
+[ "${out%%$'\n'*}" = reformat ] || fail "not a reformat of the move report"
+no_tdd_keys "the move report's reformat"
+
+new_case "tdd: a repair spawn, no keys" feat
+tdd_on
+S set 'Current phase' '3 Plan'
+S log '- [x] 2 Specify [soft] — spec.md written' '    - Unchecked checklist items: none'
+git -C "$top" update-ref refs/logistics/pre-move/feat-x HEAD
+run resume "$sf"
+grep -qxF '  mode: rebase' <<<"$out" || fail "no repair spawn"
+no_tdd_keys 'the repair block'
+
+# tdd.md missing: the error at the first spawn that needs it
+new_case "tdd: tdd.md missing at 5" feat
+tdd_gone
+S set 'Current phase' '5 Tasks'
+run resume "$sf"
+one_line 1 "$TDD_MISSING"
+tdd_back
+
+# --- tdd: /fix 1 and 2 (US3; contracts/spawns-and-reports.md) ------------------------------
+# On: the assessor's and the bug implementer's blocks carry the keys; the
+# assessor's Repro test line is required and checked (a path under the bug
+# dir, or none — <why>); a security bug's kept test is an assess gate reason.
+
+# tdd_assess <name> [<risk area>]: /fix 1, TDD on, the assessor's report with
+# a reproduction test in the bug dir (risk area none unless given)
+tdd_assess() {
+  new_case "$1" fix
+  tdd_on
+  put bug-assessor/assess-tdd 1-assess
+  printf 'exit 1\n' >"$top/specs/x/page_test.sh"
+  if [ -n "${2-}" ]; then sed -i "s/^Risk area: none$/Risk area: $2/" "$R"; fi
+}
+# tdd_assess_none <name> <Repro test value> [<risk area>]: the same with no
+# test in the bug dir; @TOP@ in the value is the new case's repo
+tdd_assess_none() {
+  new_case "$1" fix
+  tdd_on
+  put bug-assessor/assess-soft 1-assess
+  tdd_field "$R" "Repro test: ${2//@TOP@/$top}"
+  if [ -n "${3-}" ]; then sed -i "s/^Risk area: none$/Risk area: $3/" "$R"; fi
+}
+
+# /fix 1: the assessor's block
+new_case "tdd: fix 1, the assessor gets the rules" fix
+tdd_on
+run resume "$sf"
+check tdd-fix1-spawn 0
+grep -qxF '  mode: assess' <<<"$out" || fail "no assess spawn"
+tdd_keys_once
+
+# a reproduction test in the bug dir: soft, as without one
+tdd_assess "tdd: fix 1, a repro test in the bug dir"
+run fix "$sf" 1 "$R"
+check tdd-fix1-repro 0
+[ "${out%%$'\n'*}" = soft ] || fail "a repro test in the bug dir is not soft"
+
+tdd_assess_none "tdd: fix 1, Repro test: none" 'none — no test can reach the bug'
+run fix "$sf" 1 "$R"
+check tdd-fix1-none 0
+[ "${out%%$'\n'*}" = soft ] || fail "Repro test: none is not soft"
+
+# a path outside the bug dir, a malformed line, the line missing: a reformat
+# whose block carries the keys
+tdd_assess_none "tdd: fix 1, a repro test outside the bug dir" '/elsewhere/page_test.sh → red: expected 3 items, got 2'
+run fix "$sf" 1 "$R"
+check tdd-fmt-repro-outside 0
+reformat_on 'Repro test'
+reformat_why 'a path outside the bug dir'
+tdd_keys_once
+
+tdd_assess_none "tdd: fix 1, a repro test in the repo, outside the bug dir" '@TOP@/src/a.sh → red: expected 3 items, got 2'
+run fix "$sf" 1 "$R"
+reformat_on 'Repro test'
+reformat_why 'a path outside the bug dir'
+
+tdd_assess_none "tdd: fix 1, a repro test path with .. out of the bug dir" '@TOP@/specs/x/../a_test.sh → red: expected 3 items, got 2'
+run fix "$sf" 1 "$R"
+reformat_on 'Repro test'
+reformat_why 'a path outside the bug dir'
+
+# the trail's own files: phase 2 would delete them (S1)
+for t in feat-state.md assessment.md assessment-1.md test.md test-2.md fix.md fix-1.md reports/1-assess.md reports/x_test.sh; do
+  tdd_assess_none "tdd: fix 1, a repro test that is the trail file $t" "@TOP@/specs/x/$t → red: expected 3 items, got 2"
+  run fix "$sf" 1 "$R"
+  reformat_on 'Repro test'
+  reformat_why 'a trail file of the bug dir'
+done
+tdd_assess_none "tdd: fix 1, a repro test named like a trail file but not one" '@TOP@/specs/x/test_page.sh → red: expected 3 items, got 2'
+run fix "$sf" 1 "$R"
+[ "${out%%$'\n'*}" = soft ] || fail "a test_page.sh repro test is not soft"
+
+tdd_assess_none "tdd: fix 1, a malformed Repro test line" 'specs/x/page_test.sh red'
+run fix "$sf" 1 "$R"
+check tdd-fmt-repro-malformed 0
+reformat_on 'Repro test'
+reformat_why 'a value outside its format'
+tdd_keys_once
+
+new_case "tdd: fix 1, Repro test missing when on" fix
+tdd_on
+put bug-assessor/assess-soft 1-assess
+run fix "$sf" 1 "$R"
+check tdd-fmt-repro-missing 0
+reformat_on 'Repro test'
+tdd_keys_once
+
+# off: a Repro test line is ignored, today's output and Log
+new_case "tdd: off, a Repro test line is ignored" fix
+put bug-assessor/assess-soft 1-assess
+tdd_field "$R" "Repro test: $top/src/a.sh → red: x"
+run fix "$sf" 1 "$R" 'approved: bash tests/page.sh' 'question: which page? → the last'
+check fix1-soft 0
+
+# SC-008: a security bug with a kept test lists the reason; withheld, or a
+# data bug with a test, doesn't
+tdd_assess "tdd: fix 1, a security bug with a repro test" security
+run fix "$sf" 1 "$R"
+check tdd-fix1-sec-repro 0
+grep -qxF -- '- security risk area' <<<"$out" || fail "no security risk area reason"
+grep -qxF -- '- repro test on a security bug' <<<"$out" || fail "no repro test on a security bug reason"
+
+tdd_assess_none "tdd: fix 1, a security bug, its test withheld" 'none — security bug: test withheld' security
+run fix "$sf" 1 "$R"
+check tdd-fix1-sec-withheld 0
+grep -qxF -- '- security risk area' <<<"$out" || fail "no security risk area reason"
+! grep -qF 'repro test on a security bug' <<<"$out" || fail "a withheld test gave the repro test reason"
+
+tdd_assess "tdd: fix 1, a data bug with a repro test" data
+run fix "$sf" 1 "$R"
+[ "$rc" = 0 ] || fail "exit $rc"
+! grep -qF 'repro test on a security bug' <<<"$out" || fail "a data bug gave the repro test reason"
+
+# /fix 2: the bug implementer's block, its red runs, the field missing
+fix_at "tdd: fix 2, the bug implementer gets the rules" '2 Fix'
+tdd_on
+run resume "$sf"
+check tdd-fix2-spawn 0
+grep -qxF '  mode: bug' <<<"$out" || fail "no bug spawn"
+tdd_keys_once
+grep -qxF '  security bug: no' <<<"$out" || fail "no security bug: no key"
+
+# a security bug: the bug implementer is told, so it moves no reproduction
+# test whatever the assess gate's answer was (FR-023)
+new_case "tdd: fix 2, a security bug's implementer is told" fix
+S set Size small
+S set 'Current phase' '2 Fix'
+S log '- [x] 1 Assess [soft] — gate: valid, high confidence, reproduced, 1 remediation(s); size small; risk area security, data; performance bug no'
+tdd_on
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+grep -qxF '  mode: bug' <<<"$out" || fail "no bug spawn"
+grep -qxF '  security bug: yes' <<<"$out" || fail "no security bug: yes key"
+[ "$(grep -c '^  security bug: ' <<<"$out")" = 1 ] || fail "not one security bug key"
+
+# off: no security bug key in the bug implementer's block
+fix_at "tdd: off, fix 2 has no security bug key" '2 Fix'
+run resume "$sf"
+! grep -qF 'security bug:' <<<"$out" || fail "a security bug key with TDD off"
+
+fix_at "tdd: fix 2 red runs, sub-lines" '2 Fix'
+tdd_on
+put implementer/bug-pass 2-fix
+tdd_field "$R" 'Red runs (tdd):' '- tests/page_test.sh::last page → red: expected 3 items, got 2' \
+  '- tests/page_test.sh::empty page → red: passed first (the behaviour already held)'
+run fix "$sf" 2 "$R"
+check tdd-fix2-redruns 0
+grep -qxF '    - n/a → live run → no credentials' "$sf" || fail "the report's own item is gone"
+grep -qxF '    - n/a → red run of tests/page_test.sh::empty page → passed first (the behaviour already held)' "$sf" || fail "no passed first sub-line"
+[ "$(grep -c '^    - n/a → red run of ' "$sf")" = 1 ] || fail "not one red-run sub-line"
+
+fix_at "tdd: fix 2, Red runs (tdd) missing when on" '2 Fix'
+tdd_on
+put implementer/bug-pass 2-fix
+run fix "$sf" 2 "$R"
+check tdd-fmt-red-bug-missing 0
+reformat_on 'Red runs \(tdd\)'
+tdd_keys_once
+
+fix_at "tdd: fix 2, a malformed red run" '2 Fix'
+tdd_on
+put implementer/bug-pass 2-fix
+tdd_field "$R" 'Red runs (tdd):' '- tests/page_test.sh::last page → red: not run'
+run fix "$sf" 2 "$R"
+reformat_on 'Red runs \(tdd\)'
+reformat_why 'an item outside its format'
+
+# none on /fix 3 and 5
+fix_at "tdd: fix 3, no keys" '3 Test'
+tdd_on
+S log '- [x] 2 implementer — not verified: none' '- [x] 2 Fix [soft] — applied; no deviations; checks pass'
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+grep -qxF '  row: 3' <<<"$out" || fail "no row 3 spawn"
+no_tdd_keys 'the test block'
+
+fix_at "tdd: fix 5, no keys" '5 Ship'
+tdd_on
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+grep -qxF '  row: 5' <<<"$out" || fail "no row 5 spawn"
+no_tdd_keys 'the shipper block'
+
+# fix mode: /fix 4's and /feat 7's review fixes report red runs the same way
+PRE=tdd_on review_case "tdd: fix 4 review fixes, red runs" fix medium '4 Code review' "$A1_PASS" \
+  '- [x] 2 implementer — not verified: none' '- [x] 2 Fix [soft] — applied; no deviations; checks pass' '- [x] 3 Test [soft] — verified'
+put code-reviewer/7a+7b-plain 4-7a+7b
+run fix "$sf" "${CALL[@]}"
+put implementer/fix-pass 4-fixes
+tdd_field "$R" 'Red runs (tdd):' '- tests/a_test.sh::guard → red: not run (no runner on this machine)'
+run fix "$sf" 4-fixes "$R"
+check tdd-fix4-redruns 0
+grep -qxF '    - n/a → red run of tests/a_test.sh::guard → not run (no runner on this machine)' "$sf" || fail "no not run sub-line"
+
+PRE=tdd_on review_case "tdd: feat 7 review fixes, red runs" feat small '7 Code review'
+put code-reviewer/7a+7b-rule2 7-7a+7b
+put code-reviewer/7c+7d+7e-zero 7-7c+7d+7e
+run feat "$sf" "${CALL[@]}"
+put implementer/fix-pass 7-fixes
+tdd_field "$R" 'Red runs (tdd):' '- tests/a_test.sh::guard → red: passed first (the code was already written)'
+run feat "$sf" 7-fixes "$R"
+check tdd-feat7-fixes-redruns 0
+grep -qxF '    - n/a → red run of tests/a_test.sh::guard → passed first (the code was already written)' "$sf" || fail "no passed first sub-line"
+
+PRE=tdd_on review_case "tdd: feat 7 review fixes, Red runs (tdd) missing when on" feat small '7 Code review'
+put code-reviewer/7a+7b-rule2 7-7a+7b
+put code-reviewer/7c+7d+7e-zero 7-7c+7d+7e
+run feat "$sf" "${CALL[@]}"
+put implementer/fix-pass 7-fixes
+run feat "$sf" 7-fixes "$R"
+reformat_on 'Red runs \(tdd\)'
+
+# --- tdd: lens 7a and the review fixes (US4; contracts/spawns-and-reports.md) -------------
+# On: only the reviewer group whose lenses hold 7a gets the keys, after any
+# prose rules key; the review-fix spawns (/feat 7, /fix 4) get them; a
+# rebase spawn at /fix 2 doesn't.
+
+# tdd_in_7a: every tdd key of the output sits in a block whose lenses hold 7a
+tdd_in_7a() {
+  local line blk=''
+  while IFS= read -r line; do
+    case $line in
+      'spawn: '*) blk='' ;;
+      '  lenses: '*) blk=${line#'  lenses: '} ;;
+      '  tdd rules: '* | '  tdd command: '*)
+        [[ +$blk+ == *+7a+* ]] || fail "a tdd key in a block with lenses '$blk'" ;;
+    esac
+  done <<<"$out"
+}
+
+for z in small medium large; do
+  PRE=tdd_on review_case "tdd: feat 7 $z, the 7a group gets the rules" feat "$z" '7 Code review'
+  check "tdd-feat7-$z" 0
+  tdd_keys_once
+  tdd_in_7a
+done
+
+# humanize on too: the tdd keys come after the prose rules key (small: 7a
+# and 7f are in different groups, so the 7a block has no prose rules line)
+tdd_hum() { tdd_on; hum_field on; }
+PRE=tdd_hum review_case "tdd: feat 7 small, humanize on too" feat small '7 Code review'
+tdd_keys_once
+tdd_in_7a
+[ "$(grep -c '^  prose rules: ' <<<"$out")" = 1 ] || fail "not one prose rules line"
+
+for z in small medium large; do
+  PRE=tdd_on review_case "tdd: fix 4 $z, the 7a group gets the rules" fix "$z" '4 Code review' "$A1_PASS"
+  check "tdd-fix4-$z" 0
+  tdd_keys_once
+  tdd_in_7a
+done
+
+# fix 4 small with humanize: 7a and 7f share the one group, prose rules first
+PRE=tdd_hum review_case "tdd: fix 4 small, humanize on too, one group" fix small '4 Code review' "$A1_PASS"
+check tdd-fix4-small-hum 0
+tdd_keys_once
+grep -q '^  tdd rules: ' < <(grep -A1 '^  prose rules: ' <<<"$out") || fail "the tdd keys are not right after prose rules"
+
+# a reviewer report's reformat: the 7a group's block carries the keys again
+PRE=tdd_on review_case "tdd: feat 7, a 7a+7b reformat" feat small '7 Code review'
+put code-reviewer/bad-star 7-7a+7b
+put code-reviewer/7c+7d+7e-zero 7-7c+7d+7e
+run feat "$sf" "${CALL[@]}"
+reformat_on 'Security \(7b\)'
+tdd_keys_once
+tdd_in_7a
+
+# the review-fix spawns
+PRE=tdd_on review_case "tdd: feat 7 review fixes, the implementer gets the rules" feat small '7 Code review'
+put code-reviewer/7a+7b-rule2 7-7a+7b
+put code-reviewer/7c+7d+7e-zero 7-7c+7d+7e
+run feat "$sf" "${CALL[@]}"
+check tdd-feat7-fixes-spawn 0
+grep -qxF '  mode: fix' <<<"$out" || fail "no review-fix spawn"
+tdd_keys_once
+
+PRE=tdd_on review_case "tdd: fix 4 review fixes, the implementer gets the rules" fix medium '4 Code review' "$A1_PASS"
+put code-reviewer/7a+7b-plain 4-7a+7b
+run fix "$sf" "${CALL[@]}"
+check tdd-fix4-fixes-spawn 0
+grep -qxF '  mode: fix' <<<"$out" || fail "no review-fix spawn"
+tdd_keys_once
+
+# rebase mode at /fix 2 (row 2, which gets the keys in bug mode): none
+new_case "tdd: fix 2, a move's spawn, no keys" fix
+tdd_on
+S set Size small
+S set 'Current phase' '2 Fix'
+S log "$A1_PASS"
+own_origin
+move_main
+put implementer/bug-pass 2-fix
+tdd_field "$R" 'Red runs (tdd): none'
+run fix "$sf" 2 "$R"
+grep -qxF '  mode: rebase' <<<"$out" || fail "no rebase spawn"
+no_tdd_keys 'the /fix rebase block'
+
+# off (SC-001): no spawn golden of a run without a TDD: field holds a tdd key
+current="tdd: off, no tdd rules line in any other golden"
+for g in "$ex"/*.out; do
+  case ${g##*/} in tdd-*) continue ;; esac
+  ! grep -q '^  tdd rules:' "$g" || fail "a tdd rules line in ${g##*/}"
+done
 
 if [ "$update" = 1 ] && [ "$updated" = 1 ]; then
   echo "step: expected/ rewritten; review it with git diff tests/step/expected"

@@ -1,0 +1,10 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 6 Implement
+# /feat state: Test feature
+--
+- [x] 6 US1 — not verified:
+    - T004 → manual run → no terminal
+    - n/a → red run of tests/a_test.sh::empty cart → passed first (the behaviour already held)
+    - n/a → red run of tests/b_test.sh → not run (no runner on this machine)
+    - wrote: src/new.sh

@@ -1,0 +1,18 @@
+soft
+resume: 2 Fix
+assess gate: passed
+base: same
+spawn: feat-implementer
+  row: 2
+  mode: bug
+  model: sonnet
+  effort: low
+  report: @TOP@/specs/x/reports/2-fix.md
+  continue: fresh
+  tdd rules: @SKILL@/references/tdd.md
+  tdd command: CI=1 mise run test-fast
+  security bug: no
+  trail script: @SKILL@/scripts/trail.sh
+  step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
+  boundary:	2	@TOP@/specs/x/reports/2-fix.md
+boundary:	2	@TOP@/specs/x/reports/2-fix.md

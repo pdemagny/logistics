@@ -249,6 +249,12 @@ line: `Humanize on (from origin/<default>:.logistics.yml)`, and goes to
 run like the gates: `step.sh` reads it from the state file and prints
 every spawn it changes.
 
+**TDD.** Setup's `tdd:` line, when printed, is shown in one line: `TDD on:
+<command> (from origin/<default>:.logistics.yml)`, and goes to `S init` as
+`'TDD=<command>'` (a `'` written `'\''`); no line, no argument. It is fixed
+for the run like the gates: `step.sh` reads it from the state file and
+prints every spawn it changes.
+
 **Size changes.** A size increase is always a hard gate, whichever step
 finds it (`step.sh` makes it hard): name the old and new size, why, and what
 changes in the later steps, and wait for a yes (`size <s>`); any other
@@ -339,6 +345,7 @@ the state file with Edit or Write.
 - Issue: <the *issue ref*, if any>
 - Gates: <setup's gates: value>
 - Humanize: on <this line only when setup printed humanize: on>
+- TDD: <command> <this line only when setup printed tdd:>
 
 ## <the *input section*>
 

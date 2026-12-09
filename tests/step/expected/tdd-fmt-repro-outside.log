@@ -1,0 +1,6 @@
+- Size: not set
+- Agents: none (every spawn is fresh)
+- Current phase: 1 Assess
+# /fix state: a reported bug
+--
+- [!] 1 Assess — unparsable: 1-assess.md: line 28 (Repro test) — a path outside the bug dir; reformat 1 of 1

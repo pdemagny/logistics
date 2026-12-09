@@ -51,6 +51,11 @@ given, as one plain command with no `$(…)`:
    stops on them, so the user decides first.
 6. Never commit.
 
+**TDD** (only when your prompt has a `tdd rules:` line): read that file's
+*All agents* and *Tasker* parts and follow them; `tdd command:` is the
+working suite. Each user story's test tasks come before its implementation
+tasks, and a story with no behaviour to test is a `Tests (tdd)` item.
+
 **Reformat mode**: when the prompt says `Mode: reformat`, with `From:
 <report>` and `Unparsable: <file>: line <n> (<Key>) — <what is wrong>` (or `<file>: no
 <Key>: line`): read that report, write it again in the format below to
@@ -78,7 +83,7 @@ spawn, or a message asking for a new report). Then, once the work is done,
 write the full report below (its `Wrote:` field listing that path) to that
 path with Write, as your last write, and hand back the digest: `MVP
 slice`, `Analyze` and `Analyze metrics` when not `ran`, `Open findings`, `Unchecked checklist
-items`, each as its lines of the format, then the last step's block (Last
+items`, `Tests (tdd)` when it has items, each as its lines of the format, then the last step's block (Last
 step). Writing it is your job, never the
 orchestrator's (it never writes reports; a missing one fails the report
 check, which only a re-run of the phase clears). Never hand back before
@@ -111,7 +116,10 @@ order: `setup/foundational`, each `US<n>`, `polish`, each with its task
 IDs and ranges (`T001–T012` or `T001-T012`), comma-separated, or `none`.
 `Analyze:`, `Analyze metrics:` and `5-analyze.md` are for the last run. `Open findings:` lists each finding
 severity first; with none, `Open findings: none` is the whole field, never
-`none` above an item. `Total tasks:` is a bare integer. `Wrote:` lists tasks.md always, plus every other file you
+`none` above an item. `Total tasks:` is a bare integer. `Tests (tdd):`
+only with a `tdd rules:` line (leave it out otherwise): one `US<n>: tests:
+none — <why>` item per story with no test task, or `none` when every story
+has its test tasks. `Wrote:` lists tasks.md always, plus every other file you
 created or changed in this spawn (`5-analyze.md`, artifacts you fixed), and the report
 path, when one was given, one `- ` item per line.
 
@@ -129,6 +137,8 @@ Fixed: <MEDIUM/LOW findings fixed, "; "-separated, or none>
 Open findings:
 - CRITICAL | HIGH | MEDIUM | LOW — <finding> → <proposed fix> (<artifact>)
 Unchecked checklist items: none | open: <file>: <item>; …
+Tests (tdd):
+- US<n>: tests: none — <why>
 Skipped hooks: <hook → why, or "none">
 Wrote:
 - <absolute path>

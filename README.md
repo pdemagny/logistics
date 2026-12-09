@@ -102,7 +102,7 @@ Version 1.2.1. Tested with Claude Code 2.1.308 and Spec Kit (specify-cli) <!-- x
 
 ## License
 
-MIT, see [LICENSE](https://github.com/pdemagny/logistics/blob/main/LICENSE). Some review checklists and prompts are adapted from addyosmani/agent-skills,
+MIT, see [LICENSE](https://github.com/pdemagny/logistics/blob/main/LICENSE). Some review checklists, prompts and the TDD rules are adapted from addyosmani/agent-skills,
 mattpocock/skills, dietrichgebert/ponytail (MIT) and google/elephant-goldfish-model (Apache-2.0), and the `.specify/` files come from Spec Kit (MIT).
 Credits and license texts are in [THIRD_PARTY_NOTICES.md](https://github.com/pdemagny/logistics/blob/main/THIRD_PARTY_NOTICES.md).
 The third-party skills that get installed keep their own licenses.

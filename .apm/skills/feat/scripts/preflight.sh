@@ -15,14 +15,14 @@
 # Mode 1 classifies the argument (kind: brief, issue, symptom, resume,
 # rebase, empty, or a refused one), then runs the steps that kind needs:
 # brief lookup and fields, install, board check, default branch and fetch,
-# gates, humanize, hooks, issue title and author, slug. Worktree mode checks its arguments,
+# gates, humanize, tdd, hooks, issue title and author, slug. Worktree mode checks its arguments,
 # the bug dir (/fix), renames the branch and checks .logistics.yml; it makes
 # no network call.
 #
 # Output: `key: value` lines on stdout in a fixed order, whatever order the
 # steps run in: kind, usage, rebase target, brief, candidate, brief in
 # checkout, title, size, size note, short name, map, issue, behaviour,
-# acceptance, github, author, install, bug extension, board, gates, humanize, default, fetch,
+# acceptance, github, author, install, bug extension, board, gates, humanize, tdd, default, fetch,
 # hook won't run, hook would branch or commit, hooks allowed, skill <name>
 # (one per skill: its SKILL.md path), slug, pointer, searched, spawn note,
 # stop; worktree mode: worktree, branch, flag. Text read from the
@@ -63,9 +63,10 @@ slot() {
     'brief in checkout') S=6 ;; title) S=7 ;; size) S=8 ;; 'size note') S=9 ;;
     'short name') S=10 ;; map) S=11 ;; issue) S=12 ;; behaviour) S=13 ;; acceptance) S=14 ;;
     github) S=15 ;; author) S=16 ;; install) S=17 ;; 'bug extension') S=18 ;; board) S=19 ;;
-    gates) S=20 ;; humanize) S=21 ;; default) S=22 ;; fetch) S=23 ;; "hook won't run") S=24 ;; 'hook would branch or commit') S=25 ;;
-    'hooks allowed') S=26 ;; 'skill '*) S=27 ;; slug) S=28 ;; pointer) S=29 ;; searched) S=30 ;; 'spawn note') S=31 ;; stop) S=99 ;;
-    worktree) S=32 ;; branch) S=33 ;; flag) S=34 ;;
+    gates) S=20 ;; humanize) S=21 ;; tdd) S=22 ;; default) S=23 ;; fetch) S=24 ;; "hook won't run") S=25 ;;
+    'hook would branch or commit') S=26 ;; 'hooks allowed') S=27 ;; 'skill '*) S=28 ;; slug) S=29 ;; pointer) S=30 ;;
+    searched) S=31 ;; 'spawn note') S=32 ;; stop) S=99 ;;
+    worktree) S=33 ;; branch) S=34 ;; flag) S=35 ;;
     *) S=98 ;;
   esac
 }
@@ -506,6 +507,36 @@ step_humanize() {
     emit humanize on
     return 0
   done <<<"$CFG_TEXT"
+}
+
+# step_tdd: the tdd: section of CFG_TEXT through tracker.sh's parser. Off,
+# no block or no file: nothing printed. On: the command's first word (leading
+# VAR=value words skipped) must resolve, in a child bash run from the top
+# level that sees no function of this script and reads no startup file; the
+# command is never run or evaluated.
+step_tdd() {
+  local o rc=0 cmd w first=""
+  [ -n "$CFG_TEXT" ] || return 0
+  o="$(printf '%s\n' "$CFG_TEXT" | bash "$SDIR_L/tracker.sh" tdd 2>&1)" || rc=$?
+  first_line "$o"
+  [ "$rc" = 0 ] || stop "origin/$DEF:${L#tracker: error: }"
+  case "$L" in
+    'tracker: tdd off') return 0 ;;
+    'tracker: tdd on '?*) cmd="${L#tracker: tdd on }" ;;
+    *) stop "origin/$DEF:.logistics.yml: tracker.sh tdd printed no tdd line" ;;
+  esac
+  # split on spaces only, never globbed
+  set -f
+  for w in $cmd; do
+    [[ $w =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && continue
+    first="$w"
+    break
+  done
+  set +f
+  if [ -z "$first" ] || ! (cd "$top" && BASH_ENV='' bash -c 'command -v -- "$1"' _ "$first") >/dev/null 2>&1; then
+    stop "tdd is on and $cmd isn't found"
+  fi
+  emit tdd "$cmd"
 }
 
 # --- hooks -----------------------------------------------------------------------
@@ -1039,6 +1070,7 @@ case "$kind" in
     step_base
     step_gates
     step_humanize
+    step_tdd
     step_hooks
     ;;
   issue | symptom)
@@ -1047,6 +1079,7 @@ case "$kind" in
     step_base
     step_gates
     step_humanize
+    step_tdd
     step_hooks
     step_issue
     step_slug

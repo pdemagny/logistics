@@ -644,7 +644,7 @@ for args in "" "bad" "feat fix" "Feat"; do
   # shellcheck disable=SC2086 # word splitting is the point: each case's arguments
   gates $args <<<'gates:'
   expect_rc 2
-  expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix>"
+  expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd"
 done
 expect_no_calls
 ok
@@ -717,6 +717,137 @@ bad_gates $'gates:\n  feat:\n    humanize: on' "$err_line 3: unknown key"
 bad_gates $'gates:\n  feat:\nhumanize: on\n    3: hard' "$err_line 4: 3 outside gates.feat or gates.fix"
 bad_gates $'gates:\nhumanize: on\n  feat:' "$err_line 3: feat outside gates"
 bad_gates $'tracker:\n  provider: github\nhumanize: on\n  project: https://github.com/users/alice/projects/2' "$err_line 4: project outside tracker"
+ok
+
+# tdd <args> < <text>: runs `tracker.sh tdd` on stdin (no endpoint, the stub
+# gh first on PATH so a call would show); sets $out, $rc.
+tdd() {
+  rc=0
+  out="$(cd "$repo" && PATH="$here/bin:$PATH" TRACKER_CASE="$case_dir" \
+    bash "$script" tdd "$@" 2>"$case_dir/stderr")" || rc=$?
+  [ ! -s "$case_dir/stderr" ] || fail "stderr not empty: $(head -n 3 "$case_dir/stderr")"
+}
+
+# 18g. The tdd: section (specs/028-tdd-opt-in, contracts/setup.md): its shape in
+# parse_config, its meaning in `tracker.sh tdd`; no gh call, no repo file read.
+new_case "tdd off"
+write_config $'tdd:\n  enabled: on\n  command: make test\n'
+for text in '' "$CONFIG" "$(cat "$fixtures/gates.yml")" $'humanize: on'; do
+  tdd <<<"$text"
+  expect_rc 0
+  expect_out "tracker: tdd off"
+done
+for v in off OFF Off '"off"' "'Off'" 'off # comment'; do
+  tdd <<<$'tdd:\n  enabled: '"$v"$'\n  command: make test'
+  expect_rc 0
+  expect_out "tracker: tdd off"
+  tdd <<<$'tdd:\n  enabled: '"$v"
+  expect_rc 0
+  expect_out "tracker: tdd off"
+done
+expect_no_calls
+ok
+
+new_case "tdd on"
+tdd <<<$'tdd:\n  enabled: on\n  command: mise run test-fast'
+expect_rc 0
+expect_out "tracker: tdd on mise run test-fast"
+tdd <<<$'tdd:\n  command: "pytest -x -q"   # quoted\n  enabled: ON'
+expect_rc 0
+expect_out "tracker: tdd on pytest -x -q"
+tdd <<<$'tdd:\n  enabled: "On"\n  command: npm test # the fast suite'
+expect_rc 0
+expect_out "tracker: tdd on npm test"
+tdd <<<$'tdd:\n  enabled: on\n  command: CI=1 mise run test-fast'
+expect_rc 0
+expect_out "tracker: tdd on CI=1 mise run test-fast"
+# beside the other sections, in any order
+tdd <<<"${CONFIG}tdd:
+  enabled: on
+  command: make check
+$(cat "$fixtures/gates.yml")
+humanize: on"
+expect_rc 0
+expect_out "tracker: tdd on make check"
+# gates still reads its own section beside a tdd: block
+gates feat <<<"tdd:
+  enabled: on
+  command: make check
+$(cat "$fixtures/gates.yml")"
+expect_rc 0
+expect_out "tracker: gates feat.3=hard feat.4.small=hard feat.4.large=soft feat.6.large=soft"
+expect_no_calls
+ok
+
+new_case "tdd errors"
+missing='tracker: error: .logistics.yml: tdd.enabled is on and tdd.command is missing'
+needs='tracker: error: .logistics.yml: tdd needs enabled: on or off'
+for text in $'tdd:\n  enabled: on' $'tdd:\n  enabled: on\n  command:' $'tdd:\n  enabled: on\n  command: ""' \
+  $'tdd:\n  enabled: on\n  command: # nothing'; do
+  tdd <<<"$text"
+  expect_rc 1
+  expect_out "$missing"
+done
+for text in $'tdd:' $'tdd:\n  command: make test' $'tdd:\n  enabled:\n  command: make test' \
+  $'tdd:\n  enabled: yes\n  command: make test' $'tdd:\n  enabled: true' $'tdd:\n  enabled: onn'; do
+  tdd <<<"$text"
+  expect_rc 1
+  expect_out "$needs"
+done
+# the shape: parse_config's line errors
+tdd <<<'tdd: on'
+expect_rc 1
+expect_out "$err_line 1: tdd takes no value"
+tdd <<<$'tdd:\n  runner: x'
+expect_rc 1
+expect_out "$err_line 2: unknown key"
+tdd <<<$'enabled: on'
+expect_rc 1
+expect_out "$err_line 1: unknown key"
+tdd <<<$'gates:\n  enabled: on'
+expect_rc 1
+expect_out "$err_line 2: enabled outside tdd"
+tdd <<<$'gates:\n  command: x'
+expect_rc 1
+expect_out "$err_line 2: command outside tdd"
+tdd <<<"${CONFIG}  command: x"
+expect_rc 1
+expect_out "$err_line 8: command outside tdd"
+tdd <<<$'tdd:\n  enabled: on\n  command: a\n  command: b'
+expect_rc 1
+expect_out "$err_line 4: duplicate tdd.command"
+tdd <<<$'tdd:\n  enabled: on\ntdd:'
+expect_rc 1
+expect_out "$err_line 3: duplicate tdd"
+tdd <<<$'tdd:\n    enabled: on'
+expect_rc 1
+expect_out "$err_line 2: unknown key"
+expect_no_calls
+ok
+
+new_case "tdd usage"
+tdd extra <<<''
+expect_rc 2
+expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd"
+expect_no_calls
+ok
+
+# 18h. A well-formed tdd: block, even a half-written one, no longer fails
+# check: its meaning is read only by `tracker.sh tdd`.
+new_case "tracker plus tdd"
+printf 'alice/app\n' >"$case_dir/repo"
+printf 'repo, project\n' >"$case_dir/scopes"
+fixture board.json TrackerBoard
+for block in $'tdd:\n  enabled: on\n  command: make test\n' $'tdd:\n  command: make test\n'; do
+  write_config "$CONFIG$block"
+  tracker check
+  expect_rc 0
+  expect_out "tracker: ok users/alice/projects/2 (Brief, In progress, In review)"
+done
+write_config $'tdd:\n  enabled: on\n'
+tracker check
+expect_rc 0
+expect_out "tracker: off (no tracker: in .logistics.yml)"
 ok
 
 # 19. Bash 3.2: tracker.sh uses none of the constructs bash 3.2 lacks (the

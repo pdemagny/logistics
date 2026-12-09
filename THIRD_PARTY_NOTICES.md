@@ -39,7 +39,7 @@ SOFTWARE.
 
 [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills), MIT.
 
-The capability-map rules in `.apm/skills/brief/SKILL.md` (from the scope check of `spec-driven-development`) and the readability checklist of `.apm/agents/feat-code-reviewer.agent.md` (from `code-simplification`), adapted and condensed.
+The capability-map rules in `.apm/skills/brief/SKILL.md` (from the scope check of `spec-driven-development`), the readability checklist of `.apm/agents/feat-code-reviewer.agent.md` (from `code-simplification`), and the TDD rules in `.apm/skills/feat/references/tdd.md` (from `test-driven-development`), adapted and condensed.
 
 ```text
 MIT License

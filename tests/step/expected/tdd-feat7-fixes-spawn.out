@@ -1,0 +1,20 @@
+soft
+counts: 3 findings, 2 to apply, 1 skipped
+finding: B1 Bugs — off-by-one on the last page — at: src/a.sh:3-5 — fix: use <= — confidence: medium — rec: apply
+finding: B2 Bugs — off-by-one in the count — at: src/a.sh:9 — fix: use <= — confidence: medium — rec: apply
+finding: [std]1 Standards — judgement: Mysterious name — standard: smell baseline — at: src/a.sh:1 — fix: rename n to count — rec: skip (one-letter loop names are the house style)
+spawn: feat-implementer
+  row: 6
+  mode: fix
+  model: sonnet
+  effort: low
+  report: @TOP@/specs/x/reports/7-fixes.md
+  continue: fresh
+  tdd rules: @SKILL@/references/tdd.md
+  tdd command: CI=1 mise run test-fast
+  who: review fixes
+  inputs: @TOP@/specs/x/reports/7-fixes.in.md
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	7-fixes	@TOP@/specs/x/reports/7-fixes.md
+boundary:	7-fixes	@TOP@/specs/x/reports/7-fixes.md
+answer call:	7	@TOP@/specs/x/reports/7-7a+7b.md	@TOP@/specs/x/reports/7-7c+7d+7e.md	sum=7-7a+7b.md:@SUM@	sum=7-7c+7d+7e.md:@SUM@

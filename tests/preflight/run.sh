@@ -15,7 +15,11 @@
 #                                             gates-line, gates-exit, and it
 #                                             records its arguments in
 #                                             gates-args, its stdin in
-#                                             gates-stdin)
+#                                             gates-stdin; `tdd` the same
+#                                             with tdd-line, tdd-exit,
+#                                             tdd-args and tdd-stdin, the
+#                                             line `tracker: tdd off` by
+#                                             default)
 #   <case>/base/.claude/agents/               every feat-*.md agent
 #   <case>/home/                              HOME
 # `second_worktree` adds a worktree of the base commit (no brief) for the
@@ -138,6 +142,12 @@ new_case() {
     '  cat >"$c/gates-stdin"' \
     '  if [ -e "$c/gates-line" ]; then cat "$c/gates-line"; else echo "tracker: gates none"; fi' \
     '  exit "$(cat "$c/gates-exit" 2>/dev/null || echo 0)"' \
+    'fi' \
+    'if [ "${1:-}" = tdd ]; then' \
+    '  printf "%s\n" "$*" >>"$c/tdd-args"' \
+    '  cat >"$c/tdd-stdin"' \
+    '  if [ -e "$c/tdd-line" ]; then cat "$c/tdd-line"; else echo "tracker: tdd off"; fi' \
+    '  exit "$(cat "$c/tdd-exit" 2>/dev/null || echo 0)"' \
     'fi' \
     'if [ -e "$c/board-line" ]; then cat "$c/board-line"; else echo "tracker: off"; fi' \
     'exit "$(cat "$c/board-exit" 2>/dev/null || echo 0)"' >"$c/base/.claude/skills/feat/scripts/tracker.sh"
@@ -1126,6 +1136,201 @@ for args in 'feat resume' 'feat rebase' 'fix resume' 'fix rebase'; do
   expect_exit 0
   expect_no_key humanize
 done
+ok
+
+# --- tdd (specs/028-tdd-opt-in, contracts/setup.md) --------------------------------------------
+
+TDD_ARGS=('feat x' 'fix #7' 'fix button-crashes slug=button')
+
+# tdd_cmd <name>: an executable <name> in the case's tddbin (first on
+# preflight's PATH from now on) that writes $PF_CASE/ran-<name> when run
+tdd_cmd() {
+  mkdir -p "$c/tddbin"
+  # shellcheck disable=SC2016 # the stub's own text, expanded when it runs
+  printf '%s\n' '#!/usr/bin/env bash' ': >"${PF_CASE:?}/ran-'"$1"'"' >"$c/tddbin/$1"
+  chmod +x "$c/tddbin/$1"
+  case ":$pf_path:" in *":$c/tddbin:"*) ;; *) pf_path="$c/tddbin:$pf_path" ;; esac
+}
+
+new_case "tdd: no file, no block, off print no tdd: line"
+issue7
+for args in "${TDD_ARGS[@]}"; do
+  current="tdd: no file, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key tdd
+done
+[ ! -e "$PF_CASE/tdd-args" ] || fail "tracker.sh tdd called with no file on origin"
+on_origin .logistics.yml '# repo settings'
+for args in "${TDD_ARGS[@]}"; do
+  current="tdd: no block, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key tdd
+  [ "$(tail -n 1 "$PF_CASE/tdd-args")" = tdd ] || fail "tracker arguments: $(cat "$PF_CASE/tdd-args")"
+  [ "$(cat "$PF_CASE/tdd-stdin")" = '# repo settings' ] || fail "tracker stdin is not origin's blob"
+done
+current="tdd: no file, no block, off print no tdd: line"
+ok
+
+new_case "tdd: on with a command that resolves prints tdd: after humanize, never runs it"
+issue7
+tdd_cmd fasttest
+on_origin .logistics.yml 'humanize: on' 'tdd:' '  enabled: on' '  command: fasttest -x'
+printf 'tracker: tdd on fasttest -x\n' >"$PF_CASE/tdd-line"
+for args in "${TDD_ARGS[@]}"; do
+  current="tdd: on, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_line 'tdd: fasttest -x'
+  [[ "$out" == *$'\ngates: none\nhumanize: on\ntdd: fasttest -x\ndefault: main\n'* ]] || fail "tdd: not between humanize: and default:"
+  expect_no_key stop
+done
+[ ! -e "$PF_CASE/ran-fasttest" ] || fail "the tdd command was run"
+current="tdd: on with a command that resolves prints tdd: after humanize, never runs it"
+# without humanize: right after gates
+on_origin .logistics.yml 'tdd:' '  enabled: on' '  command: fasttest -x'
+pre feat x
+expect_exit 0
+[[ "$out" == *$'\ngates: none\ntdd: fasttest -x\ndefault: main\n'* ]] || fail "tdd: not between gates: and default:"
+# a builtin, and a relative path resolved from the checkout's top level
+printf 'tracker: tdd on test -n x\n' >"$PF_CASE/tdd-line"
+pre feat x
+expect_exit 0
+expect_line 'tdd: test -n x'
+# shellcheck disable=SC2016 # the script's own text, expanded when it runs
+printf '#!/bin/sh\n: >"$PF_CASE/ran-local"\n' >"$top/run-tests"
+chmod +x "$top/run-tests"
+printf 'tracker: tdd on ./run-tests --fast\n' >"$PF_CASE/tdd-line"
+pre_in "$top/specs" feat x
+expect_exit 0
+expect_line 'tdd: ./run-tests --fast'
+[ ! -e "$PF_CASE/ran-local" ] || fail "the tdd command was run"
+ok
+
+new_case "tdd: leading VAR=value words are skipped"
+issue7
+tdd_cmd fasttest
+on_origin .logistics.yml 'tdd:' '  enabled: on' '  command: x'
+printf 'tracker: tdd on CI=1 FOO=bar fasttest x\n' >"$PF_CASE/tdd-line"
+for args in "${TDD_ARGS[@]}"; do
+  current="tdd: VAR=value words, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_line 'tdd: CI=1 FOO=bar fasttest x'
+done
+[ ! -e "$PF_CASE/ran-fasttest" ] || fail "the tdd command was run"
+current="tdd: leading VAR=value words are skipped"
+# only VAR=value words: no first word, not found
+printf 'tracker: tdd on CI=1 FOO=bar\n' >"$PF_CASE/tdd-line"
+pre feat x
+expect_exit 1
+expect_last 'stop: tdd is on and CI=1 FOO=bar isn'\''t found'
+# a later word looking like VAR=value is the command's own
+printf 'tracker: tdd on nosuch-runner CI=1\n' >"$PF_CASE/tdd-line"
+pre feat x
+expect_exit 1
+expect_last 'stop: tdd is on and nosuch-runner CI=1 isn'\''t found'
+ok
+
+new_case "tdd: a first word that doesn't resolve stops before the hooks"
+issue7
+on_origin .logistics.yml 'tdd:' '  enabled: on' '  command: x'
+printf 'tracker: tdd on nosuch-runner --all\n' >"$PF_CASE/tdd-line"
+for args in "${TDD_ARGS[@]}"; do
+  current="tdd: not found, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 1
+  expect_last 'stop: tdd is on and nosuch-runner --all isn'\''t found'
+  expect_no_key tdd
+  expect_no_key 'hooks allowed'
+  expect_no_key slug
+done
+current="tdd: a first word that doesn't resolve stops before the hooks"
+# preflight.sh's own functions are not commands
+printf 'tracker: tdd on first_line x\n' >"$PF_CASE/tdd-line"
+pre feat x
+expect_exit 1
+expect_last 'stop: tdd is on and first_line x isn'\''t found'
+# a glob is a word, never expanded
+printf 'tracker: tdd on * x\n' >"$PF_CASE/tdd-line"
+pre feat x
+expect_exit 1
+expect_last 'stop: tdd is on and * x isn'\''t found'
+ok
+
+new_case "tdd: the parser's error stops with origin's name"
+issue7
+on_origin .logistics.yml 'tdd:' '  enabled: on'
+printf 'tracker: error: .logistics.yml: tdd.enabled is on and tdd.command is missing\n' >"$PF_CASE/tdd-line"
+printf '1\n' >"$PF_CASE/tdd-exit"
+pre feat x
+expect_exit 1
+expect_last 'stop: origin/main:.logistics.yml: tdd.enabled is on and tdd.command is missing'
+# a tracker.sh that prints no tdd line
+command rm -f -- "$PF_CASE/tdd-exit"
+printf 'tracker: something else\n' >"$PF_CASE/tdd-line"
+pre fix '#7'
+expect_exit 1
+expect_last 'stop: origin/main:.logistics.yml: tracker.sh tdd printed no tdd line'
+ok
+
+new_case "tdd: the real tracker.sh reads origin's block"
+issue7
+cp "$src/tracker.sh" "$src/secret-scan.sh" "$c/base/.claude/skills/feat/scripts/"
+tdd_cmd fasttest
+on_origin .logistics.yml 'tdd:' '  enabled: on'
+for args in "${TDD_ARGS[@]}"; do
+  current="tdd: real tracker, no command, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 1
+  expect_last 'stop: origin/main:.logistics.yml: tdd.enabled is on and tdd.command is missing'
+done
+on_origin .logistics.yml 'tdd:' '  command: fasttest'
+for args in "${TDD_ARGS[@]}"; do
+  current="tdd: real tracker, no enabled, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 1
+  expect_last 'stop: origin/main:.logistics.yml: tdd needs enabled: on or off'
+done
+on_origin .logistics.yml 'tdd:' '  enabled: OFF' '  command: nosuch-runner'
+for args in "${TDD_ARGS[@]}"; do
+  current="tdd: real tracker, off, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key tdd
+done
+on_origin .logistics.yml "${GATES_YML[@]}" 'tdd:' '  enabled: on' '  command: CI=1 fasttest -q  # fast'
+for args in "${TDD_ARGS[@]}"; do
+  current="tdd: real tracker, on, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_line 'tdd: CI=1 fasttest -q'
+done
+[ ! -e "$PF_CASE/ran-fasttest" ] || fail "the tdd command was run"
+current="tdd: the real tracker.sh reads origin's block"
+ok
+
+new_case "tdd: resume and rebase never call tracker.sh tdd"
+on_origin .logistics.yml 'tdd:' '  enabled: on' '  command: nosuch-runner'
+printf '%s\n' 'tdd:' '  enabled: on' '  command: nosuch-runner' >"$top/.logistics.yml"
+printf 'tracker: tdd on nosuch-runner\n' >"$PF_CASE/tdd-line"
+for args in 'feat resume' 'feat rebase' 'fix resume' 'fix rebase'; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key tdd
+done
+[ ! -e "$PF_CASE/tdd-args" ] || fail "tracker.sh tdd called on resume or rebase"
 ok
 
 # --- hooks ---------------------------------------------------------------------------

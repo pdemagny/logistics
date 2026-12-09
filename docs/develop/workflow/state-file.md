@@ -31,6 +31,16 @@ the run keeps the gates it started with; like `Size:`, it is trusted as
 written: nothing guards it against an edit of the state file. A run
 started before the field existed has none, and every gate is the size's.
 
+The `TDD:` header field holds the `tdd.command` of a repository that turned
+TDD on ([Writing tests first](../../use/configure/write-tests-first.md)),
+after `Gates:` and `Humanize:`. It is written only when TDD is on: no
+line means off, so an older state file reads as off. Like `Gates:`,
+`state.sh init` writes it once and `set` refuses it; `step.sh` reads it at
+each boundary and adds the rules' path (`tdd rules:`) and the command
+(`tdd command:`) to the tasker's, implementer's, bug assessor's and lens
+7a reviewer's spawns. The `/fix` bug implementer's spawn also gets
+`security bug: yes | no` from the latest assess facts.
+
 Each gate line carries its tag, `[soft]` or `[hard]`, after the phase
 name, and its sub-lines say what happened at it:
 

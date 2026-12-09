@@ -1,0 +1,6 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 2 Fix
+# /fix state: a reported bug
+--
+- [!] 2 Fix — unparsable: 2-fix.md: no Red runs (tdd): line; reformat 1 of 1

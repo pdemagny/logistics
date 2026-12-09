@@ -78,7 +78,9 @@ generality belongs to lens 7d.
 **Spec.** Against `<feature dir>/spec.md`, quoting the spec line for each:
 requirements missing or partial; behaviour nobody asked for (scope creep);
 requirements that look built but wrongly. Then each acceptance criterion:
-met, not met, or untested.
+met, not met, or untested. With a `tdd rules:` line, read that file's *All
+agents* and *Code reviewer* parts and follow them (a new behaviour with no
+test, a new test with no red run, a `passed first` test is a weak test).
 
 **Bugs.** Standards and spec are conformance; now hunt what neither
 catches: logic errors, missed edge cases, error handling, races, resource

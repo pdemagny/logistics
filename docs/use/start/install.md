@@ -135,7 +135,10 @@ Three more checklists are built into the code reviewer instead of being
 installed: the standards and spec review (from Matt Pocock's
 `code-review`), the over-engineering review (from the pre-v5
 `ponytail-review`) and the readability review (from Addy Osmani's
-`code-simplification`). All MIT, credited in the agent and the README.
+`code-simplification`). The TDD rules the agents follow with `tdd:` on
+([Writing tests first](../configure/write-tests-first.md)) are built in
+the same way, from Addy Osmani's `test-driven-development`. All MIT,
+credited in the agent or the rules file, and the README.
 
 ## 3. Set up Spec Kit in each project
 

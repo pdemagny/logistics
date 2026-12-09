@@ -127,9 +127,9 @@ what you add to each prompt, and what each gate message shows.
      pick one. Run this step again with the chosen path.
    - `kind: brief`: say the brief's path (`brief:`). Keep for phase 2
      `brief:`, `brief in checkout:`, `title:`, `size:`, `short name:`,
-     `map:`, `issue:`, `hooks allowed:`, the `skill` lines, `gates:` and
-     `humanize:`; `board:`, `gates:`, `humanize:` and `default:` for step 4
-     (harness, Gates in force, Humanize).
+     `map:`, `issue:`, `hooks allowed:`, the `skill` lines, `gates:`,
+     `humanize:` and `tdd:`; `board:`, `gates:`, `humanize:`, `tdd:` and
+     `default:` for step 4 (harness, Gates in force, Humanize, TDD).
    - `kind: resume`: run steps 2 and 3, then the harness's Resume.
    - `kind: rebase`: run steps 2 and 3 (no step 4: `rebase` makes no board
      moves), then read `<this skill's base dir>/references/rebase.md` and
@@ -156,7 +156,8 @@ what you add to each prompt, and what each gate message shows.
    stopped there). A `board:` line other than `off`: show it and say this
    run's board moves go to that board. A `gates:` line other than `none`:
    show it (harness, Gates in force); a `humanize: on` line too (harness,
-   Humanize). Then the building move (phases 2–6;
+   Humanize), and a `tdd:` line as `TDD on: <command> (from
+   origin/<default>:.logistics.yml)` (harness, TDD). Then the building move (phases 2–6;
    review from phase 7), its own `set-status` call. On resume, run `check`
    here: exit ≠ 0 → stop and show its line; a line starting `tracker:
    off` → no board moves this run (harness, Board moves).
@@ -175,8 +176,9 @@ what you add to each prompt, and what each gate message shows.
    feat '<state file>' '<brief path>' 'Branch=<short-name>'
    'Worktree=<path>' 'Size=<size>' 'Current phase=2 Specify'
    'Conventions=<…>' 'Allowed Spec Kit hooks=<…>' 'Map=<…>' 'Issue=<…>'
-   'Gates=<gates:>' ['Humanize=on']` (`'Humanize=on'` only when setup
-   printed `humanize: on`; the brief's title and lines go into it), then `S log` of the setup
+   'Gates=<gates:>' ['Humanize=on'] ['TDD=<tdd:>']` (`'Humanize=on'` only
+   when setup printed `humanize: on`, `'TDD=<tdd:>'` only when it printed
+   `tdd:`, a `'` in it written `'\''`; the brief's title and lines go into it), then `S log` of the setup
    line `- [x] 0 Setup — …` and any `[!]` lines kept so far, then `T feat
    '<state file>' setup`, joined with `&&`. It prints the specifier's
    spawn. Exit ≠ 0 before `S init`: show the script's last line and stop.
@@ -280,7 +282,9 @@ sending it to the tasker as an accepted fix), a size increase, unanswered
 checklist items (`speckit-implement` would stop on them), and `large`.
 **Soft**: one line `Phase 5 Tasks — soft: MVP <the digest's MVP slice>;
 analyze ran. Next: phase 6 Implement`, with the first story's spawn. Last cheap
-moment to change direction: raise any hesitation you noticed.
+moment to change direction: raise any hesitation you noticed. With a
+`Tests (tdd)` list in the digest, its items under the line (soft or hard):
+each story with no test task, never a stop on its own.
 
 ## 6. Implement
 
