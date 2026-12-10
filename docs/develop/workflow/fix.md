@@ -54,8 +54,8 @@ reviewer groups are `sizes.json`'s `fix` part.
 - **`feat-shipper`** in fix mode commits `fix(<scope>)` with the
   `.specify/bugs/<slug>/` trail and opens the PR through the same two
   `ship.sh` calls, with no numbering and `Fixes #N`; its `Not verified`
-  section lists the implementer's logged items, then its own unrun
-  checks. Never merges. Before
+  section lists the implementer's logged items its own checks did not
+  cover, then its own unrun checks. Never merges. Before
   committing it runs `.apm/skills/feat/scripts/secret-scan.sh` on the
   staged diff (as `/feat`'s ship now does too): only added lines count, and a match (a vendor token prefix,
   a key named password, token, secret or api key holding a literal

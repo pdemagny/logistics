@@ -51,6 +51,8 @@ the shipper still runs the full checks the project's conventions name.
     existed (say why: the behaviour already held, the assertion is weak…);
   - `<test> → red: not run (<why>)`: neither the narrowed run nor the
     command could run it (a service not up, no runner on this machine).
+  Each `not run` item becomes a Not verified item at the gate; the `passed
+  first` ones become one counted item, their weakness a lens 7a question.
 - `<test>` is `<project-relative file>::<test name as the runner prints
   it>`, the file alone when the runner has no test names. Example:
   `tests/test_cart.py::test_total_skips_removed_items → red: AssertionError: 30 != 20`.

@@ -65,7 +65,13 @@ file's dir.
    When the `not verified items` list in the inputs file is not `none`,
    also write `<artifact dir>/reports/ship-not-verified.md` with Write: one
    `- <item>` line per item, copied as the file gives it. The script lists them first in the
-   PR body.
+   PR body. After step 4, before `publish`, write it again without each
+   item whose check you ran and passed there (an item left to the full
+   suite, once the full suite passed); an item no check of yours covers
+   stays. Every item dropped: the file stays, empty. Write it again in the
+   `reports/` dir next to the `Notes:` path `prepare` printed (it may have
+   numbered and moved the artifact dir), and pass that path to `publish`'s
+   `--not-verified-file`.
 3. **prepare.** Run `bash '<ship script>' prepare <mode>` (the spawn
    block's `mode:`) with these flags,
    each value in single quotes (a `'` inside written `'\''`): `--worktree`,
@@ -203,7 +209,12 @@ script writes the full report to that path (`--report`; the same
 it: hand back the digest of the printed report, each field as its lines
 of the format: `PR`, `Command for the user` when blocked, `Conflicts`
 when `conflict`, `Left uncommitted` when not `none`, `Not verified`; in
-rebase mode also `Wrote`; then the last step's block (Last step). You
+rebase mode also `Wrote`. In ship and fix mode, after the digest, two
+lists of your own, in no report file: `PR not verified:` (the PR body's
+`Not verified` section: the items left in `ship-not-verified.md`, then
+your own, or `none`) and `Dropped:` (each `- <item> → <the check that
+passed>` you took out of `ship-not-verified.md`, or `none`). Then the last
+step's block (Last step). You
 write the report yourself, with Write, only
 when no call printed one (step 3's second exit 2, step 7) and in
 reformat mode.

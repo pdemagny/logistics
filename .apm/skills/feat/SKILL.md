@@ -358,8 +358,9 @@ runs `ship.sh prepare` (numbering, commits, rebase), the checks, then
 - `PR: conflict`: `read:` (harness, Moving onto a new main).
 
 Final message: the PR link, the branch/worktree, the two or three things
-you'd look at first in review, the shipper's `Not verified:` list when it
-is not `none`, any report logged with `Not verified line missing`, a move
+you'd look at first in review, the shipper's `PR not verified:` list (what
+the PR body carries) when it is not `none` and its `Dropped:` list when
+not `none`, any report logged with `Not verified line missing`, a move
 onto a new main kept since the last gate or at ship (`references/move.md`),
 a brief left in place (the Log's `brief left in place` line), for large
 `/code-review ultra`, and for a capability from a map, the next capability

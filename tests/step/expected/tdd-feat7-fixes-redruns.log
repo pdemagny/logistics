@@ -4,6 +4,6 @@
 # /feat state: Test feature
 --
 - [x] 7 review fixes — B1 → applied; C1 → applied; R1 → applied; performance: P1: 120 ms → 40 ms (bash bench.sh); checks: bash tests/a.sh → pass; not verified:
-    - n/a → red run of tests/a_test.sh::guard → passed first (the code was already written)
+    - n/a → red runs → 1 test passed first (see the code review's weak-test findings)
     - wrote: src/new.sh
 - [x] 8 Ship
