@@ -5,6 +5,6 @@
 --
 - [x] 6 US1 — not verified:
     - T004 → manual run → no terminal
-    - n/a → red run of tests/a_test.sh::empty cart → passed first (the behaviour already held)
     - n/a → red run of tests/b_test.sh → not run (no runner on this machine)
+    - n/a → red runs → 1 test passed first (see the code review's weak-test findings)
     - wrote: src/new.sh

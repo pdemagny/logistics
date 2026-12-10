@@ -1582,10 +1582,12 @@ wrote_subs() {
 # <prefix>not verified: none` or the list as sub-lines (`- [x] <head> — Not
 # verified line missing` when the report has no such line), then its wrote:
 # sub-lines either way; NV_SEEN = 1 when the report has a Not verified line,
-# IT then holding its items. TDD on: each Red runs (tdd) item that passed
-# first or was not run joins the list as `n/a → red run of <test> → <result>`
+# IT then holding its items. TDD on: each Red runs (tdd) item that was not
+# run joins the list as `n/a → red run of <test> → <result>`; the ones that
+# passed first (a weak-test question lens 7a already asks) as one counted
+# line, `n/a → red runs → <n> test(s) passed first (see …)`
 log_who() {
-  local it who_nv=()
+  local it who_nv=() pf=0
   NV_SEEN=0
   wrote_subs "${RP_PATH[0]}"
   if pget 'Not verified'; then
@@ -1596,8 +1598,16 @@ log_who() {
       pitems 'Red runs (tdd)'
       for it in ${IT[@]+"${IT[@]}"}; do
         red_run "$it" || continue
-        case $RR_RES in 'passed first ('* | 'not run ('*) who_nv+=("n/a → red run of $RR_TEST → $RR_RES") ;; esac
+        case $RR_RES in
+          'passed first ('*) pf=$((pf + 1)) ;;
+          'not run ('*) who_nv+=("n/a → red run of $RR_TEST → $RR_RES") ;;
+        esac
       done
+      if (( pf == 1 )); then
+        who_nv+=("n/a → red runs → 1 test passed first (see the code review's weak-test findings)")
+      elif (( pf > 1 )); then
+        who_nv+=("n/a → red runs → $pf tests passed first (see the code review's weak-test findings)")
+      fi
     fi
     IT=(${who_nv[@]+"${who_nv[@]}"})
     if (( ${#IT[@]} )); then
@@ -2472,15 +2482,27 @@ next_step() {
   esac
 }
 
-# latest_who: NV = the latest /fix implementer list since the latest back to
+# latest_who: NV = the latest /fix implementer list since the latest back to,
+# for the phase 3 tester: without the counted `red runs → <n> test(s) passed
+# first` line, which names no test to run (the code review judges it; the
+# shipper's list, not_verified_lists, keeps it)
 latest_who() {
-  local i
+  local i it kept=()
   NV=()
   back_cut
   for (( i = ${#LG[@]} - 1; i >= R0; i-- )); do
     [[ -z ${LT[i]} ]] || continue
     case ${LG[i]} in
-      '- [x] 2 implementer — '* | '- [x] 4 implementer — '*) who_items "$i"; return 0 ;;
+      '- [x] 2 implementer — '* | '- [x] 4 implementer — '*)
+        who_items "$i"
+        for it in ${NV[@]+"${NV[@]}"}; do
+          case $it in
+            'n/a → red runs → '*' passed first ('*) ;;
+            *) kept+=("$it") ;;
+          esac
+        done
+        NV=(${kept[@]+"${kept[@]}"})
+        return 0 ;;
     esac
   done
 }

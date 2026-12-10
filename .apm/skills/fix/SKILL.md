@@ -444,6 +444,7 @@ or reports `blocked` or `conflict`. Never merge.
 - `PR: conflict`: `read:` (harness, Moving onto a new main).
 
 Final message: the PR link, the branch and worktree, the two or three
-things you'd look at first in review, the shipper's `Not verified:` list
-when it is not `none`, or that it is missing, and a move onto a new main
+things you'd look at first in review, the shipper's `PR not verified:`
+list (what the PR body carries) when it is not `none`, or that it is
+missing, its `Dropped:` list when not `none`, and a move onto a new main
 made at ship (`references/move.md`).

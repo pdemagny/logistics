@@ -337,8 +337,8 @@ rules:` line (leave it out otherwise): one item per new test (a moved
 reproduction test included), `<test>` written
 `<project-relative file>::<test name as the runner prints it>` (the file
 alone when the runner has no test names), or `none` when you wrote no new
-test; a `passed first` or `not run` item becomes a not-verified item at the
-gate.
+test; a `not run` item becomes a not-verified item at the gate, and the
+`passed first` ones one counted not-verified item (lens 7a judges each).
 
 ```
 Tasks done: <IDs, or n/a>

@@ -3602,8 +3602,8 @@ done
 # --- tdd: /feat 5 and 6 (US2; contracts/spawns-and-reports.md) -----------------------------
 # On: the tasker's and the story implementer's blocks carry `tdd rules:` and
 # `tdd command:`; their reports' Tests (tdd) and Red runs (tdd) fields are
-# required and checked; passed first and not run red runs become not-verified
-# sub-lines.
+# required and checked; not run red runs become not-verified sub-lines,
+# passed first ones one counted sub-line.
 
 TDD_MISSING='step: error: tdd is on and the TDD rules are missing: @SKILL@/references/tdd.md'
 P5_LOG=('- [x] 2 Specify [soft] — spec.md written' '    - Unchecked checklist items: none' '- [x] 3 Plan — merged with 4; assumptions needing you: none; constitution: pass; blockers: none; size trigger: none')
@@ -3688,18 +3688,32 @@ run resume "$sf"
 check tdd-feat6-story 0
 tdd_keys_once
 
-# red, passed first and not run: two not-verified sub-lines, counted, and the
-# next story's block carries the keys
-feat6 "tdd: feat 6 red runs, two sub-lines" medium
+# red, passed first and not run: the not run one a sub-line of its own, the
+# passed first one folded into a counted line (a weak-test question lens 7a
+# asks), both counted, and the next story's block carries the keys
+PF1='    - n/a → red runs → 1 test passed first (see the code review'\''s weak-test findings)'
+feat6 "tdd: feat 6 red runs, a not run sub-line and a passed first count" medium
 tdd_on
 put implementer/story-tdd 6-US1
 run feat "$sf" 6 "$R"
 check tdd-feat6-redruns 0
 grep -qxF 'tasks: 2 done, 3 not verified; checks pass' <<<"$out" || fail "the red runs are not counted"
-[ "$(grep -c '^    - n/a → red run of ' "$sf")" = 2 ] || fail "not two red-run sub-lines"
-grep -qxF '    - n/a → red run of tests/a_test.sh::empty cart → passed first (the behaviour already held)' "$sf" || fail "no passed first sub-line"
+[ "$(grep -c '^    - n/a → red run of ' "$sf")" = 1 ] || fail "not one red-run sub-line"
+! grep -qF 'red run of tests/a_test.sh::empty cart' "$sf" || fail "a passed first test has its own sub-line"
+grep -qxF "$PF1" "$sf" || fail "no passed first count line"
 grep -qxF '    - n/a → red run of tests/b_test.sh → not run (no runner on this machine)' "$sf" || fail "no not run sub-line"
 tdd_keys_once
+
+# two passed first: one counted line, never one per test
+feat6 "tdd: feat 6 red runs, two passed first make one count line" medium
+tdd_on
+put implementer/story-tdd 6-US1
+sed -i '/^- tests\/a_test.sh::empty cart → /a - tests/a_test.sh::full cart → red: passed first (the guard never fires)' "$R"
+run feat "$sf" 6 "$R"
+[ "$rc" = 0 ] || fail "exit $rc"
+grep -qxF 'tasks: 2 done, 3 not verified; checks pass' <<<"$out" || fail "the passed first count is not one item"
+grep -qxF '    - n/a → red runs → 2 tests passed first (see the code review'\''s weak-test findings)' "$sf" || fail "no count line for two"
+[ "$(grep -c 'passed first' "$sf")" = 1 ] || fail "not one passed first line"
 
 # Not verified: none with a converted item: the list form
 feat6 "tdd: feat 6 red runs, Not verified: none becomes a list" medium
@@ -3937,8 +3951,27 @@ tdd_field "$R" 'Red runs (tdd):' '- tests/page_test.sh::last page → red: expec
 run fix "$sf" 2 "$R"
 check tdd-fix2-redruns 0
 grep -qxF '    - n/a → live run → no credentials' "$sf" || fail "the report's own item is gone"
-grep -qxF '    - n/a → red run of tests/page_test.sh::empty page → passed first (the behaviour already held)' "$sf" || fail "no passed first sub-line"
-[ "$(grep -c '^    - n/a → red run of ' "$sf")" = 1 ] || fail "not one red-run sub-line"
+grep -qxF "$PF1" "$sf" || fail "no passed first count line"
+[ "$(grep -c '^    - n/a → red run of ' "$sf")" = 0 ] || fail "a red-run sub-line for a passed first test"
+# the phase 3 tester's list leaves the count line out: it names no test to
+# run, so the tester could only call it missing (issue #146, B1)
+grep -qF '  - n/a → live run → no credentials' <<<"$INS" || fail "the tester's list lacks the report's own item"
+! grep -qF 'passed first' <<<"$INS" || fail "the tester's list holds the passed first count line"
+# and a tester report without it is verified, not unaccounted
+put bug-assessor/test-verified 3-test
+run fix "$sf" 3 "$R"
+check tdd-fix3-passed-first-verified 0
+grep -qxF -e '- [x] 3 Test [soft] — verified' "$sf" || fail "the tester's verdict is not verified"
+! grep -qF 'unaccounted' "$sf" || fail "the count line came back unaccounted"
+
+# the /fix shipper's list keeps the count line
+fix_at "tdd: fix 5, the shipper keeps the passed first count" '5 Ship'
+S log '- [x] 2 implementer — not verified:' '    - n/a → live run → no credentials' "$PF1" \
+  '- [x] 2 Fix [soft] — applied; no deviations; checks pass' '- [x] 3 Test [soft] — verified'
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+inputs_check "tdd-fix5-passed-first"
+grep -qxF "  - ${PF1#    - }" <<<"$INS" || fail "the ship spawn lacks the count line"
 
 fix_at "tdd: fix 2, Red runs (tdd) missing when on" '2 Fix'
 tdd_on
@@ -3991,7 +4024,10 @@ put implementer/fix-pass 7-fixes
 tdd_field "$R" 'Red runs (tdd):' '- tests/a_test.sh::guard → red: passed first (the code was already written)'
 run feat "$sf" 7-fixes "$R"
 check tdd-feat7-fixes-redruns 0
-grep -qxF '    - n/a → red run of tests/a_test.sh::guard → passed first (the code was already written)' "$sf" || fail "no passed first sub-line"
+grep -qxF "$PF1" "$sf" || fail "no passed first count line"
+# the ship spawn's not verified items: the count line, never the test's own
+grep -qxF "  - ${PF1#    - }" "$ex/tdd-feat7-fixes-redruns.in" || fail "the ship spawn lacks the count line"
+! grep -qF 'red run of tests/a_test.sh::guard' "$ex/tdd-feat7-fixes-redruns.in" || fail "the ship spawn lists a passed first test"
 
 PRE=tdd_on review_case "tdd: feat 7 review fixes, Red runs (tdd) missing when on" feat small '7 Code review'
 put code-reviewer/7a+7b-rule2 7-7a+7b
