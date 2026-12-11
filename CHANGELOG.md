@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/pdemagny/logistics/compare/v1.2.1...v1.3.0) (2026-12-11)
+
+
+### Features
+
+* **tdd:** add opt-in test-first runs with red-run checks ([1e70b47](https://github.com/pdemagny/logistics/commit/1e70b47dc6c6bf099831d8f40b63e92c69274e83))
+
+
+### Bug Fixes
+
+* **step:** count passed-first red runs once in the PR's Not verified list ([a943e02](https://github.com/pdemagny/logistics/commit/a943e0257397835c6d41f15a89c0cf60d94c3166))
+* **step:** keep red-run items out of the PR's Not verified list ([db57dae](https://github.com/pdemagny/logistics/commit/db57dae341b63048077dcba52022e06335dd152b))
+
 ## [1.2.1](https://github.com/pdemagny/logistics/compare/v1.2.0...v1.2.1) (2026-12-08)
 
 

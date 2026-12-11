@@ -97,7 +97,7 @@ Claude Code only: the workflow needs its subagents with a model and effort per c
 
 ## Status
 
-Version 1.2.1. Tested with Claude Code 2.1.308 and Spec Kit (specify-cli) <!-- x-release-please-version -->
+Version 1.3.0. Tested with Claude Code 2.1.308 and Spec Kit (specify-cli) <!-- x-release-please-version -->
 1.2.x. See [CHANGELOG.md](https://github.com/pdemagny/logistics/blob/main/CHANGELOG.md).
 
 ## License
