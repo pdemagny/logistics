@@ -69,9 +69,12 @@ When on:
 - `/feat` phase 6: for each new test the implementer reports one of `red:
   <the failure it saw>`, `red: passed first (<why>)` or `red: not run
   (<why>)`. Each `not run` becomes a Not verified item at the gate after
-  the story, and in the PR body; the `passed first` ones are one counted
-  item there, since lens 7a judges each as a weak test. Neither stops the
-  run on its own. A test is named `<file>::<test name>`.
+  the story; the `passed first` ones are one counted item there, since
+  lens 7a judges each as a weak test. Neither stops the run on its own. A
+  red run can't be repeated once the code exists, so these items stay at
+  the gates: the PR's Not verified section leaves them out, and its
+  summary gets one `Test first:` line with the counts (none when both are
+  0). A test is named `<file>::<test name>`.
 - `/feat` phase 7: the correctness and spec reviewer (lens 7a) checks that
   each new behaviour has a test and each new test has a red run, and
   judges a `passed first` test a weak one. Review fixes report the red run

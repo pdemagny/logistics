@@ -2121,10 +2121,15 @@ enter() {
 }
 
 # not_verified_lists: NVL = the latest not-verified list of each implementer
-# who (stories, review fixes; /fix: since the latest back to)
+# who (stories, review fixes; /fix: since the latest back to), without the
+# red-run items log_who adds: no ship-time check can repeat a red run, so
+# they stay at the gate. TF_NR, TF_PF = the red runs not run and the tests
+# passed first those items count
 not_verified_lists() {
-  local i h whos=() w seen
+  local i h whos=() w seen it n
   NVL=()
+  TF_NR=0
+  TF_PF=0
   back_cut
   for (( i = ${#LG[@]} - 1; i >= R0; i-- )); do
     # a gate line of the same head is no who-line
@@ -2142,8 +2147,27 @@ not_verified_lists() {
     (( ! seen )) || continue
     whos+=("$h")
     who_items "$i"
-    NVL+=(${NV[@]+"${NV[@]}"})
+    for it in ${NV[@]+"${NV[@]}"}; do
+      case $it in
+        'n/a → red run of '*' → not run ('*) TF_NR=$((TF_NR + 1)) ;;
+        'n/a → red runs → '*' passed first ('*)
+          n=${it#'n/a → red runs → '}
+          n=${n%% *}
+          if [[ $n =~ ^[0-9]+$ ]]; then TF_PF=$((TF_PF + n)); else NVL+=("$it"); fi ;;
+        *) NVL+=("$it") ;;
+      esac
+    done
   done
+}
+
+# test_first_key: the shipper's `test-first:` key, one summary of the red-run
+# items not_verified_lists left out; none when both counts are 0
+test_first_key() {
+  local nr='red runs' pf=tests
+  (( TF_NR + TF_PF )) || return 0
+  if (( TF_NR == 1 )); then nr='red run'; fi
+  if (( TF_PF == 1 )); then pf='test'; fi
+  skey 'test-first' "$TF_NR $nr not run, $TF_PF $pf passed first"
 }
 
 enter_ship() {
@@ -2161,6 +2185,7 @@ enter_ship() {
   not_verified_lists
   slist 'not verified items' ${NVL[@]+"${NVL[@]}"}
   sinputs
+  test_first_key
   if [[ $SKILL == fix ]]; then
     assess_facts
     if (( ! AF_HAS_RISK )) || [[ ,$AF_RISK, == *', security,'* || $AF_RISK == security* ]]; then
@@ -2483,9 +2508,10 @@ next_step() {
 }
 
 # latest_who: NV = the latest /fix implementer list since the latest back to,
-# for the phase 3 tester: without the counted `red runs → <n> test(s) passed
-# first` line, which names no test to run (the code review judges it; the
-# shipper's list, not_verified_lists, keeps it)
+# for the phase 3 tester: without the red-run items, the counted `red runs →
+# <n> test(s) passed first` line and each `red run of <test> → not run (…)`:
+# a red run can't be repeated once the fix exists (the code review judges
+# them; the shipper gets their counts, not_verified_lists)
 latest_who() {
   local i it kept=()
   NV=()
@@ -2498,6 +2524,7 @@ latest_who() {
         for it in ${NV[@]+"${NV[@]}"}; do
           case $it in
             'n/a → red runs → '*' passed first ('*) ;;
+            'n/a → red run of '*' → not run ('*) ;;
             *) kept+=("$it") ;;
           esac
         done

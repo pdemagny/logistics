@@ -7,7 +7,7 @@ spawn: feat-shipper
   effort: low
   report: @TOP@/specs/x/reports/8-ship.md
   continue: fresh
-  inputs: @TOP@/specs/x/reports/8-ship.in.md
+  test-first: 0 red runs not run, 1 test passed first
   ship script: @SKILL@/scripts/ship.sh
   step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
   boundary:	8	@TOP@/specs/x/reports/8-ship.md

@@ -8,7 +8,6 @@ spawn: feat-bug-assessor
   report: @TOP@/specs/x/reports/3-test.md
   continue: fresh
   cycle: after review fixes
-  inputs: @TOP@/specs/x/reports/3-test.in.md
   trail script: @SKILL@/scripts/trail.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
   boundary:	3	@TOP@/specs/x/reports/3-test.md

@@ -61,10 +61,24 @@ Off: the line never runs.
 ## log_who
 
 After its `Not verified` items, `pitems 'Red runs (tdd)'`; each item whose
-result is `passed first (…)` or `not run (…)` adds `n/a → red run of <test>
-→ <result>` to the list. The who-line, its sub-lines and `IT` (which the
-callers count) hold the merged list; `NV_SEEN` still follows the report's
-own `Not verified:` line. A `red: <failure>` item adds nothing.
+result is `not run (…)` adds `n/a → red run of <test> → <result>` to the
+list, and the `passed first (…)` ones add one counted line, `n/a → red runs
+→ <n> test(s) passed first (see the code review's weak-test findings)`
+(#146). The who-line, its sub-lines and `IT` (which the callers count) hold
+the merged list; `NV_SEEN` still follows the report's own `Not verified:`
+line. A `red: <failure>` item adds nothing.
+
+## not_verified_lists and latest_who (#148)
+
+The red-run items stay at the gate: no ship-time check and no `/fix`
+phase 3 re-test can repeat a red run once the code exists.
+`not_verified_lists` (the shipper's `not verified items`) leaves out every
+`n/a → red run of … → not run (…)` and `n/a → red runs → <n> … passed first
+(…)` item, counting them (`TF_NR` not run, `TF_PF` the summed `<n>`); when
+either count is above 0 the shipper's block carries one key, `test-first:
+<TF_NR> red run(s) not run, <TF_PF> test(s) passed first`, which the
+shipper writes as one `Test first:` line in the PR summary. Both 0: no key.
+`latest_who` (the `/fix` phase 3 tester's list) leaves out both forms.
 
 ## tests/step/run.sh
 

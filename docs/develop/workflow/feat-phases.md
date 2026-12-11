@@ -242,7 +242,10 @@ With a `tdd:` block on, the tasker puts each story's test tasks before its
 implementation tasks, the implementer reports a red run for each new test
 (each `not run` lands in its Not verified list, the `passed first` ones
 as one counted item), and lens 7a
-checks them; see [Writing tests first](../../use/configure/write-tests-first.md).
+checks them. These items stay at the gates: no ship check can repeat a red
+run, so `step.sh` keeps them out of the shipper's list and hands it their
+counts as one `test-first:` key, which the PR shows as a single `Test
+first:` line; see [Writing tests first](../../use/configure/write-tests-first.md).
 
 ## 7 Code review (`feat-code-reviewer`)
 The last story's `step.sh` call, run by its implementer, makes the
@@ -338,7 +341,7 @@ change into the unpushed commits, scans the lines it is about to push for
 secrets, pushes, and opens a non-draft PR titled with the main commit,
 with the brief, accepted design changes, review results and numbers, a
 `Not verified` section (the logged items the shipper's own checks did not
-cover and its own unrun checks, or `none`), a link to the state file and `Closes #N`. It runs
+cover, red runs aside, and its own unrun checks, or `none`), a link to the state file and `Closes #N`. It runs
 the same secret rules over the PR body before pushing, and never pushes
 the default branch. A stop after the push (a `gh` failure) can be retried
 with `publish` alone. If the session blocks the call, the shipper returns
