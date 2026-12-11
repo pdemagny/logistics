@@ -3964,14 +3964,17 @@ check tdd-fix3-passed-first-verified 0
 grep -qxF -e '- [x] 3 Test [soft] — verified' "$sf" || fail "the tester's verdict is not verified"
 ! grep -qF 'unaccounted' "$sf" || fail "the count line came back unaccounted"
 
-# the /fix shipper's list keeps the count line
-fix_at "tdd: fix 5, the shipper keeps the passed first count" '5 Ship'
+# the /fix shipper's list leaves the count line out for the test-first key
+# (issue #148)
+fix_at "tdd: fix 5, the shipper gets the passed first count as a key" '5 Ship'
 S log '- [x] 2 implementer — not verified:' '    - n/a → live run → no credentials' "$PF1" \
   '- [x] 2 Fix [soft] — applied; no deviations; checks pass' '- [x] 3 Test [soft] — verified'
 run resume "$sf"
 [ "$rc" = 0 ] || fail "exit $rc"
 inputs_check "tdd-fix5-passed-first"
-grep -qxF "  - ${PF1#    - }" <<<"$INS" || fail "the ship spawn lacks the count line"
+grep -qF '  - n/a → live run → no credentials' <<<"$INS" || fail "the ship spawn lost the report's own item"
+! grep -qF 'passed first' <<<"$INS" || fail "the ship spawn lists the count line"
+grep -qxF '  test-first: 0 red runs not run, 1 test passed first' <<<"$out" || fail "the ship spawn lacks the test-first key"
 
 fix_at "tdd: fix 2, Red runs (tdd) missing when on" '2 Fix'
 tdd_on
@@ -4015,6 +4018,9 @@ tdd_field "$R" 'Red runs (tdd):' '- tests/a_test.sh::guard → red: not run (no 
 run fix "$sf" 4-fixes "$R"
 check tdd-fix4-redruns 0
 grep -qxF '    - n/a → red run of tests/a_test.sh::guard → not run (no runner on this machine)' "$sf" || fail "no not run sub-line"
+# the phase 3 tester's list leaves it out: a red run can't be repeated once
+# the fix exists (issue #148)
+! grep -qF 'red run' <<<"$INS" || fail "the tester's list holds a not run red run"
 
 PRE=tdd_on review_case "tdd: feat 7 review fixes, red runs" feat small '7 Code review'
 put code-reviewer/7a+7b-rule2 7-7a+7b
@@ -4025,9 +4031,46 @@ tdd_field "$R" 'Red runs (tdd):' '- tests/a_test.sh::guard → red: passed first
 run feat "$sf" 7-fixes "$R"
 check tdd-feat7-fixes-redruns 0
 grep -qxF "$PF1" "$sf" || fail "no passed first count line"
-# the ship spawn's not verified items: the count line, never the test's own
-grep -qxF "  - ${PF1#    - }" "$ex/tdd-feat7-fixes-redruns.in" || fail "the ship spawn lacks the count line"
-! grep -qF 'red run of tests/a_test.sh::guard' "$ex/tdd-feat7-fixes-redruns.in" || fail "the ship spawn lists a passed first test"
+# the ship spawn: no red-run item in its not verified items (they stay at the
+# gate, issue #148), one test-first key with the count
+[ ! -e "$ex/tdd-feat7-fixes-redruns.in" ] || fail "the ship spawn has an inputs file with only red-run items"
+grep -qxF '  test-first: 0 red runs not run, 1 test passed first' <<<"$out" || fail "the ship spawn lacks the test-first key"
+
+# /feat 8: the red-run items of every who leave the shipper's list; their
+# counts, summed, make one test-first key; the other items stay (issue #148)
+new_case "tdd: feat 8, red runs leave the shipper's list for one test-first key" feat
+S set 'Current phase' '8 Ship'
+S log '- [x] 6 US1 — not verified:' '    - T004 → manual run → no terminal' \
+  '    - n/a → red run of tests/b_test.sh → not run (no runner on this machine)' "$PF1" \
+  '- [x] 6 US2 — not verified:' '    - n/a → red run of tests/c_test.sh → not run (the service is not up)' \
+  '    - n/a → red runs → 2 tests passed first (see the code review'\''s weak-test findings)' \
+  '- [x] 7 review fixes — B1 → applied; not verified:' "$PF1"
+run resume "$sf"
+check tdd-feat8-redruns 0
+grep -qxF '  test-first: 2 red runs not run, 4 tests passed first' <<<"$out" || fail "the test-first key does not sum the counts"
+[ "$(grep -c '^  test-first: ' <<<"$out")" = 1 ] || fail "not one test-first key"
+grep -qxF '  - T004 → manual run → no terminal' <<<"$INS" || fail "the shipper's list lost a task item"
+! grep -qF 'red run' <<<"$INS" || fail "the shipper's list holds a red-run item"
+# the gate's who-lines keep them
+[ "$(grep -c '^    - n/a → red run of ' "$sf")" = 2 ] || fail "the who-lines lost a not run item"
+
+# only red-run items: no not verified items at all, the key alone
+new_case "tdd: feat 8, only red runs, the key alone" feat
+S set 'Current phase' '8 Ship'
+S log '- [x] 6 US1 — not verified:' '    - n/a → red run of tests/b_test.sh → not run (no runner on this machine)'
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+inputs_check tdd-feat8-redruns-only
+[ -z "$INS" ] || fail "an inputs file with only red-run items"
+grep -qxF '  test-first: 1 red run not run, 0 tests passed first' <<<"$out" || fail "no test-first key"
+
+# no red-run item: no key
+new_case "tdd: feat 8, no red runs, no test-first key" feat
+S set 'Current phase' '8 Ship'
+S log '- [x] 6 US1 — not verified:' '    - T004 → manual run → no terminal'
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+! grep -qF 'test-first' <<<"$out" || fail "a test-first key with no red run"
 
 PRE=tdd_on review_case "tdd: feat 7 review fixes, Red runs (tdd) missing when on" feat small '7 Code review'
 put code-reviewer/7a+7b-rule2 7-7a+7b

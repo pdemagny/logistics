@@ -1,0 +1,17 @@
+soft
+resume: 8 Ship
+phase2-mode: none
+base: same
+spawn: feat-shipper
+  row: 8
+  mode: ship
+  model: haiku
+  effort: medium
+  report: @TOP@/specs/x/reports/8-ship.md
+  continue: fresh
+  inputs: @TOP@/specs/x/reports/8-ship.in.md
+  test-first: 2 red runs not run, 4 tests passed first
+  ship script: @SKILL@/scripts/ship.sh
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	8	@TOP@/specs/x/reports/8-ship.md
+boundary:	8	@TOP@/specs/x/reports/8-ship.md

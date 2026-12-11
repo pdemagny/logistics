@@ -72,7 +72,10 @@ with the PR. A security bug's reproduction test never ships: the assessor
 withholds it (`Repro test: none — security bug: test withheld`), one
 kept anyway makes the assess gate hard, and the implementer, told
 `security bug: yes` by `step.sh`, moves none and deletes the bug-dir copy
-whatever the gate's answer was. See [Writing tests
+whatever the gate's answer was. The implementers' red-run items stay at
+the gates: phase 3's tester never gets them (a red run can't be repeated
+once the fix exists), and the shipper gets only their counts, as one
+`Test first:` line in the PR. See [Writing tests
 first](../../use/configure/write-tests-first.md).
 
 ## Phases at a glance
