@@ -62,10 +62,13 @@ script or a task runner entry, and name that as the command.
 ## What it changes
 
 When on:
-- `/feat` phase 5: each user story lists its test tasks before its
-  implementation tasks. A story with nothing to test (docs, config, a pure
-  refactor) gets none and is shown at the gate as `US<n>: tests: none —
-  <why>`; that never stops the run.
+- `/feat` phase 5: in each user story, each test task comes right before
+  the implementation task it drives (test, its code, next test), and test
+  tasks of one package are not marked parallel. In a compiled language a
+  package's tests build together, so writing them all first would stop
+  each from failing for its own reason. A story with nothing to test
+  (docs, config, a pure refactor) gets none and is shown at the gate as
+  `US<n>: tests: none — <why>`; that never stops the run.
 - `/feat` phase 6: for each new test the implementer reports one of `red:
   <the failure it saw>`, `red: passed first (<why>)` or `red: not run
   (<why>)`. Each `not run` becomes a Not verified item at the gate after
@@ -74,7 +77,11 @@ When on:
   red run can't be repeated once the code exists, so these items stay at
   the gates: the PR's Not verified section leaves them out, and its
   summary gets one `Test first:` line with the counts (none when both are
-  0). A test is named `<file>::<test name>`.
+  0). A test is named `<file>::<test name>`. When a test can't build
+  because another task's code isn't written yet (an older tasks.md
+  listing all tests first), the implementer writes that code or sets the
+  blocking test aside, then runs the test red; `not run` is only for an
+  environment that can't run tests (a service not up, no runner).
 - `/feat` phase 7: the correctness and spec reviewer (lens 7a) checks that
   each new behaviour has a test and each new test has a red run, and
   judges a `passed first` test a weak one. Review fixes report the red run

@@ -238,8 +238,10 @@ verified; the gate shows each list and how many tasks are not verified, and
 stays soft for it. A later implementer of the story retries those checks
 instead of redoing the tasks.
 
-With a `tdd:` block on, the tasker puts each story's test tasks before its
-implementation tasks, the implementer reports a red run for each new test
+With a `tdd:` block on, the tasker puts each test task right before the
+implementation task it drives (never `[P]` with any other task of the same
+package),
+the implementer reports a red run for each new test
 (each `not run` lands in its Not verified list, the `passed first` ones
 as one counted item), and lens 7a
 checks them. These items stay at the gates: no ship check can repeat a red

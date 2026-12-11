@@ -30,9 +30,14 @@ the shipper still runs the full checks the project's conventions name.
 
 ## Tasker
 
-- In each user story's section, list its test tasks before its
-  implementation tasks. This overrides the tasks template's "tests are
-  optional".
+- In each user story's section, put each test task right before the
+  implementation task it drives: test, its code, next test, its code. A
+  test task is never `[P]` with any other task of the same package or
+  module: in a compiled or type-checked language a package's tests build
+  as one unit, so a test written early for another task's symbol stops
+  every other test there from running red. This overrides the
+  tasks template's "tests are optional" and its "all tests before code"
+  order.
 - Each test task names the acceptance scenario it covers and the test file
   it writes.
 - A story with no behaviour to test (docs, config, a pure refactor) gets no
@@ -44,7 +49,13 @@ the shipper still runs the full checks the project's conventions name.
   conventions narrow tests (for example `go test -run '^TestTotal$'
   ./cart/...`), else with the whole `tdd command`; note what the run
   showed; write the code; run the test green; refactor with the checks
-  green.
+  green. Follow tasks.md's order, not `speckit-implement`'s "tests before
+  code" phase.
+- A red run that cannot build because another task's symbol is not written
+  yet (a tasks.md listing all tests first, a fix adding several tests to
+  one package) is not a red run and not `not run`: write that task's code
+  first, or set the blocking test aside until its task, then run this test
+  red. `not run` stays for an environment that cannot run tests.
 - Report each new test once under `Red runs (tdd):`, in one of three forms:
   - `<test> → red: <the failure seen>`: it failed for the expected reason;
   - `<test> → red: passed first (<why>)`: it passed before the code
@@ -80,7 +91,11 @@ the shipper still runs the full checks the project's conventions name.
   - No section (none written, a security bug's test withheld, a runner
     that can't run it from the bug dir): write the tests the fix adds
     first, from the assessment's symptom, and run them red like any new
-    test.
+    test. Several tests in one package: write and run them one at a time,
+    and after each red run set that test aside (moved out of the package
+    or excluded the way the conventions allow) so its missing symbol does
+    not block the next one's build. Apply the fix only after every red
+    run, then restore them all and run them green.
 
 ## Deleting a reproduction test
 
