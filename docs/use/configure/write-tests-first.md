@@ -66,7 +66,11 @@ When on:
   the implementation task it drives (test, its code, next test), and test
   tasks of one package are not marked parallel. In a compiled language a
   package's tests build together, so writing them all first would stop
-  each from failing for its own reason. A story with nothing to test
+  each from failing for its own reason. A test never comes after code
+  that already does what it checks, since it could only pass first. A
+  task that changes existing behaviour (a rename, a removed flag) updates
+  the existing tests and goldens it breaks in that same task, so each
+  story ends with its checks green. A story with nothing to test
   (docs, config, a pure refactor) gets none and is shown at the gate as
   `US<n>: tests: none — <why>`; that never stops the run.
 - `/feat` phase 6: for each new test the implementer reports one of `red:

@@ -86,7 +86,10 @@ working suite. Run each new test before its code and report what it showed
 under `Red runs (tdd):`. A test red on purpose is left out of step 2's check
 run after its task group and is not "fixed"; it is ticked when it is green,
 together with its implementation task; a test still red after its code is
-written is a `Design problems:` line (step 3 holds: never weaken it).
+written is a `Design problems:` line (step 3 holds: never weaken it). Only
+a new test is red on purpose: an existing test or golden your change
+breaks is fixed in the task that broke it, even when tasks.md lists that
+update in a later task.
 
 **Fix mode** (phase 7): apply the findings in your `apply` list, in this order:
 bugs and security; cuts; performance; readability; prose.

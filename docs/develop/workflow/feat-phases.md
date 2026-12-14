@@ -239,12 +239,13 @@ stays soft for it. A later implementer of the story retries those checks
 instead of redoing the tasks.
 
 With a `tdd:` block on, the tasker puts each test task right before the
-implementation task it drives (never `[P]` with any other task of the same
-package),
-the implementer reports a red run for each new test
-(each `not run` lands in its Not verified list, the `passed first` ones
-as one counted item), and lens 7a
-checks them. These items stay at the gates: no ship check can repeat a red
+implementation task it drives (never after code that already builds what
+it checks, never `[P]` with any other task of the same package), and a
+task that changes existing behaviour updates the tests and goldens it
+breaks. The implementer reports a red run for each new test (each `not
+run` lands in its Not verified list, the `passed first` ones as one
+counted item) and fixes an existing test its change breaks rather than
+leave it red for a later story; lens 7a checks the red runs. These items stay at the gates: no ship check can repeat a red
 run, so `step.sh` keeps them out of the shipper's list and hands it their
 counts as one `test-first:` key, which the PR shows as a single `Test
 first:` line; see [Writing tests first](../../use/configure/write-tests-first.md).

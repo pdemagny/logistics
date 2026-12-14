@@ -54,9 +54,11 @@ given, as one plain command with no `$(…)`:
 **TDD** (only when your prompt has a `tdd rules:` line): read that file's
 *All agents* and *Tasker* parts and follow them; `tdd command:` is the
 working suite. Each test task comes right before the implementation task
-it drives (test, its code, next test), a test task is never `[P]` with
-any other task of its package, and a story with no behaviour to test is a
-`Tests (tdd)` item.
+it drives (test, its code, next test), never after code that already
+builds what it checks, and is never `[P]` with any other task of its
+package. A task that changes existing behaviour updates the existing
+tests and goldens it breaks in that same task. A story with no behaviour
+to test is a `Tests (tdd)` item.
 
 **Reformat mode**: when the prompt says `Mode: reformat`, with `From:
 <report>` and `Unparsable: <file>: line <n> (<Key>) — <what is wrong>` (or `<file>: no

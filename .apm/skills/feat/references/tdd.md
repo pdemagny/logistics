@@ -38,6 +38,16 @@ the shipper still runs the full checks the project's conventions name.
   every other test there from running red. This overrides the
   tasks template's "tests are optional" and its "all tests before code"
   order.
+- A test task never comes after a code task that already builds what it
+  checks: that test can only pass first. When one implementation task
+  would build several behaviours, split it so each behaviour's test comes
+  right before its code; when it can't be split, put all its tests right
+  before it.
+- A task that changes existing behaviour (a rename, a removed or reworded
+  flag, a new message) updates, in that same task, the existing tests,
+  goldens and snapshots that assert the old behaviour. Never leave them to
+  a later story or the polish phase: each story ends with its checks
+  green.
 - Each test task names the acceptance scenario it covers and the test file
   it writes.
 - A story with no behaviour to test (docs, config, a pure refactor) gets no
@@ -73,6 +83,13 @@ the shipper still runs the full checks the project's conventions name.
   its test is green, together with its implementation task. A test still
   red after its code is written is a `Design problems:` line, never a
   weakened test.
+- Red on purpose covers only a new test written in this story, before
+  its implementation task. An existing test, golden or snapshot your
+  change breaks is not: fixing it is part of the task that broke it, and
+  "fix what fails" applies, even when tasks.md lists that update in a
+  later task. Bring it to the behaviour as it stands after your task and
+  leave the later task to its owner. One you can't update without that
+  later task's behaviour is a `Design problems:` line.
 - Review fixes: the same for each test a fix adds. A test for code already
   written usually passes first; report it as `passed first` and say so.
 - Bug mode, before `speckit-bug-fix`:
