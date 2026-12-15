@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 review fixes — B1 → applied; checks: bash tests/a.sh → fail (known red on @BASE@: tests/a.sh); not verified: none
+- [x] 7 review fixes [hard] — known red on @BASE@: tests/a.sh
+    - known red: @BASE@

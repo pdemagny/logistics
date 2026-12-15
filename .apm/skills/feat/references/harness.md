@@ -168,7 +168,10 @@ next spawn; you write the gate message and make the spawns.
   file>' '    - override: hard — <reason>' && T '<skill>' '<state file>'`
   with the words of that soft verdict's `answer call:` line and the answer
   arguments. A soft verdict prints `answer call:` after `boundary:` for
-  this use only.
+  this use only. Never override to carry an earlier answer forward: a
+  check red on the base before the run is `step.sh`'s `known red on
+  <base7>` reason, asked once per base, and it keeps the user's approval
+  for the run's later spawns.
 - **Size.** The user's `size <s>` while no hard gate is open: `T '<skill>'
   '<state file>' size '<s>'`; it prints `size: <old> → <new>` and no spawn;
   the next boundary's spawns use the new size. At a hard gate it is an

@@ -1,0 +1,7 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: done (shipping)
+# /feat state: Test feature
+--
+- [x] 7 review fixes — B1 → applied; checks: bash tests/a.sh → fail (known red on @BASE@: tests/a.sh); not verified: none
+- [x] 8 Ship

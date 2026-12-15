@@ -84,3 +84,8 @@ boundaries; `rebase` writes its own `PR #<n>` moves with `S log`.
 `<result>` is `pass` or `fail: <the first failing check>`. The move's not
 verified items stay on that line and at the next gate; they are not passed
 on (the ship's full checks run after any move).
+
+The tests already red on the old base, and the user's answer about them,
+stay with that base. The tree already holds the run's work, so no spawn
+is asked to record a list on the new base: its spawns get no `known red:`
+key and every failing check there is the run's.

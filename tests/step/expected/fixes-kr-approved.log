@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: done (shipping)
+# /feat state: Test feature
+--
+    - answer: approved (user: "carry on")
+- [x] known red — accepted on @BASE@ (user: "carry on")
+- [x] 8 Ship

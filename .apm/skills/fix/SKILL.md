@@ -359,6 +359,12 @@ tester's spawn. **Hard**, each reason `step.sh` printed:
   size <s>" (`size <s>`).
 - `check fails: <check>`: the failing check's first relevant line; options
   "back to 2" with what to change, or "back to 1".
+- `known red on <base7>: <tests>`: tests already red on the base before
+  the fix (the implementer recorded them before its first edit); asked
+  once per base. Options `approved` (carry on; suggest an issue for the
+  red test), which `step.sh` logs and holds for the test, the review
+  fixes and the ship (it passes the list to their spawns), or "back to
+  2" to fix it here.
 - `status <value>`: what the implementer left undone and why (its
   `Tasks not done` and `Design problems`); same options.
 - `Not verified line missing`: the report is broken (harness); recommend
