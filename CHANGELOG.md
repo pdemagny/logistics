@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.1](https://github.com/pdemagny/logistics/compare/v1.3.0...v1.3.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **step:** ask once per run about a test already red on main ([4276bd6](https://github.com/pdemagny/logistics/commit/4276bd62c9a90ec7506ae39f85ea8a58a5c5d4db))
+* **tdd:** keep each story green and stop tests landing after their code ([69f8280](https://github.com/pdemagny/logistics/commit/69f8280ba99c7ba0e4f2c6f5afd9ff39fa94c17b))
+
 ## [1.3.0](https://github.com/pdemagny/logistics/compare/v1.2.1...v1.3.0) (2026-12-14)
 
 
