@@ -117,7 +117,13 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   deviation `scope:` (a behaviour or component neither the assessment nor
   your answers covered) or `detail:` (a different technique, reshaped
   tests, an extra doc line); `detail:` ones are only counted in the soft
-  line.
+  line. A check that fails only on tests already red on main is not a
+  failing check: the first Fix spawn, while the tree still equals the
+  base, records those tests before its first edit, and the gate asks you
+  once per base whether to carry on (as `/feat` does, [The state
+  file](state-file.md)); your `approved` holds for the Test phase, the
+  review fixes and the ship too (the tester and the shipper get the
+  accepted list).
 - **Test**: the tester gets the checks the fix could not run (the fix gate
   doesn't show them): it runs each one its rules allow or lists it under
   `Missing for verified` (`partial`); an item it leaves unaccounted makes

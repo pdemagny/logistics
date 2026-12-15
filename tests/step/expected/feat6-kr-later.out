@@ -1,0 +1,49 @@
+soft
+base: same
+untracked, not in the diff: specs/x/feat-state.md
+untracked, not in the diff: src/new.sh
+diff: git diff @BASE@
+tasks: 1 done, 0 not verified; checks pass but known red
+stories: US1, US2; last
+spawn: feat-code-reviewer
+  row: 7a
+  mode: review
+  lenses: 7a
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/7-7a.md
+  continue: fresh
+  diff: git diff @BASE@
+  diff file: @TOP@/specs/x/reports/review.diff
+spawn: feat-code-reviewer
+  row: 7b
+  mode: review
+  lenses: 7b
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/7-7b.md
+  continue: fresh
+  diff: git diff @BASE@
+  diff file: @TOP@/specs/x/reports/review.diff
+spawn: feat-code-reviewer
+  row: 7c
+  mode: review
+  lenses: 7c
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/7-7c.md
+  continue: fresh
+  diff: git diff @BASE@
+  diff file: @TOP@/specs/x/reports/review.diff
+spawn: feat-code-reviewer
+  row: 7d
+  mode: review
+  lenses: 7d
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/7-7d.md
+  continue: fresh
+  diff: git diff @BASE@
+  diff file: @TOP@/specs/x/reports/review.diff
+boundary:	7	@TOP@/specs/x/reports/7-7a.md	@TOP@/specs/x/reports/7-7b.md	@TOP@/specs/x/reports/7-7c.md	@TOP@/specs/x/reports/7-7d.md	snapshot=@SNAP@
+answer call:	6	@TOP@/specs/x/reports/6-US2.md	sum=6-US2.md:@SUM@

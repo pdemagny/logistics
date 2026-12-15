@@ -232,6 +232,19 @@ check, never commits. `step.sh` decides each story's gate and prints the
 next story's spawn: failing checks go back once; a needed design change is
 a hard gate. **Large:** a gate after each story by default.
 
+A test already red on main is not the story's failure. The first
+implementer, while the tree still equals the base commit, runs the checks
+before its first edit and reports what fails (`Known red:`); `step.sh`
+logs that list with the base commit and gives it to every later
+implementer. A check that fails only on those tests is reported `fail
+(known red on <base7>: <test>)`: no retry, one hard gate the first time,
+and your `approved` there holds for every later story and the review fixes
+on that base; the shipper notes such a check in the PR summary instead of
+fixing it. A check with any other failure still goes back once, then
+gates. When the first spawn recorded nothing, or after a move to a new
+base, the tree already holds the run's work: no list is recorded and
+every failure is the run's.
+
 A check that could not run (no credentials, a service down, a manual step,
 a killed or timed-out run) leaves its task unticked and listed as Not
 verified; the gate shows each list and how many tasks are not verified, and

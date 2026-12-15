@@ -1,0 +1,96 @@
+# /fix state: A test already red on main gets a retry and a gate in every story
+
+- Branch: fix-152-fix-step-a Worktree: /home/pierre/Projects/logistics/.claude/worktrees/fix-152-fix-step-a
+- Size: large
+- Agents: none (every spawn is fresh)
+- Current phase: done (shipping)
+- Conventions: Conventional commits type(scope): short message, one logical change per commit; never add Co-Authored-By (the user is the only author); issue refs only in the PR body, never in a commit message. Shell is zsh; rm/cp/mv are aliased to -i: use command rm -f etc. In the worktree call /usr/bin/git directly, one plain command per call. step.sh: Bash 3.2, no jq, no Python; change it with tests/step together; shellcheck clean. Run mise run lint and the relevant mise run test:* tasks (test:step, test:state, test:ship, ...) before committing. CHANGELOG.md is generated: never edit it.
+- Allowed Spec Kit hooks: none
+- Map: none
+- Issue: #152
+- Gates: none
+
+## Report
+
+#152
+
+## Log
+
+- [x] 0 Setup — board tracker: ok users/pdemagny/projects/2; slug 152-fix-step-a; bug extension 1.0.2; report author OWNER
+- [x] 1 Assess [hard] — open questions: 3; proposed size large; remediations: 3; public behaviour change
+    - answer: approved (user: "ok")
+    - passed: gate: valid, high confidence, reproduced, 3 remediation(s); size large; risk area none; performance bug no
+- [x] 1 Assess — answer: Which remediation? → the preferred one: implementers report a Known red: field, step.sh logs it with the base sha, known-red fails get no retry and one hard gate per run whose answer holds for later stories and phases; a move clears the list
+- [x] 1 Assess — answer: Who records the known-red list: the first implementer on the untouched tree, or a separate step before phase 6? → the first implementer, before its first edit, as a new report field
+- [x] 1 Assess — answer: Is the once-per-run question a gate with three named answers (fix here, file, carry on), or the existing approved/changed answer call? → the existing hard gate and answer call, with the answer logged once and read by later stories
+- [x] 1 Assess — answer: Does /fix record its own list at phase 2, or reuse the assessor's reproduction run? → phase 2's implementer records it, the same way as /feat's first story
+- [x] 2 implementer — not verified: none
+    - wrote: .specify/bugs/152-fix-step-a/fix.md
+    - wrote: tests/step/fixtures/agents/implementer/bug-known-red.md
+    - wrote: tests/step/fixtures/agents/implementer/fix-known-red.md
+    - wrote: tests/step/fixtures/agents/implementer/story-known-red-later.md
+    - wrote: tests/step/fixtures/agents/implementer/story-known-red-off-list.md
+    - wrote: tests/step/fixtures/agents/implementer/story-known-red.md
+    - wrote: tests/step/expected/feat6-kr-approved.in
+    - wrote: tests/step/expected/feat6-kr-approved.log
+    - wrote: tests/step/expected/feat6-kr-approved.out
+    - wrote: tests/step/expected/feat6-kr-later.log
+    - wrote: tests/step/expected/feat6-kr-later.out
+    - wrote: tests/step/expected/feat6-kr-new-fail-hard.log
+    - wrote: tests/step/expected/feat6-kr-new-fail-hard.out
+    - wrote: tests/step/expected/feat6-kr-new-fail.in
+    - wrote: tests/step/expected/feat6-kr-new-fail.log
+    - wrote: tests/step/expected/feat6-kr-new-fail.out
+    - wrote: tests/step/expected/feat6-kr-other-base.in
+    - wrote: tests/step/expected/feat6-kr-other-base.log
+    - wrote: tests/step/expected/feat6-kr-other-base.out
+    - wrote: tests/step/expected/feat6-kr-record.log
+    - wrote: tests/step/expected/feat6-kr-record.out
+    - wrote: tests/step/expected/fix2-kr-accepted.in
+    - wrote: tests/step/expected/fix2-kr-accepted.log
+    - wrote: tests/step/expected/fix2-kr-accepted.out
+    - wrote: tests/step/expected/fix2-kr-approved.in
+    - wrote: tests/step/expected/fix2-kr-approved.log
+    - wrote: tests/step/expected/fix2-kr-approved.out
+    - wrote: tests/step/expected/fix2-kr.log
+    - wrote: tests/step/expected/fix2-kr.out
+    - wrote: tests/step/expected/fixes-kr-accepted.log
+    - wrote: tests/step/expected/fixes-kr-accepted.out
+    - wrote: tests/step/expected/fixes-kr-approved.log
+    - wrote: tests/step/expected/fixes-kr-approved.out
+    - wrote: tests/step/expected/fixes-kr-spawn.in
+    - wrote: tests/step/expected/fixes-kr-spawn.log
+    - wrote: tests/step/expected/fixes-kr-spawn.out
+    - wrote: tests/step/expected/fixes-kr.log
+    - wrote: tests/step/expected/fixes-kr.out
+- [x] 2 Fix [soft] — applied; 5 deviations (detail); checks pass
+- [x] 3 Test [soft] — verified
+- [x] 4 Code review [hard] — large; B2, B3, B5, S2 need you; S1 security; S2 security
+    - B1 .apm/skills/feat/scripts/step.sh:2685-2697 — A retry after a commit that failed part way logs the call's Log lines twice: kr_record reads the known-red list the failed try already wrote, so it queues nothing; LOGQ then no longer matches the Log's tail, and commit writes the who line and the gate line a second time. This breaks the guarantee "a soft gate line written, then a set failed: the retry logs it once". Reproduced with the tests/step harness: last story with `Known red: none`, `fail_once "'set:Current phase'"`, then the same call again: `6 US2 — not verified: none` and `6 Implement [soft] — …` both appear twice; with a known-red hard gate and a failed `record`, the who line and the `[hard]` line both appear twice — rec: apply
+    - B2 .apm/skills/feat/scripts/step.sh:1066-1067, .apm/agents/feat-implementer.agent.md:83-94 — A known-red list can be recorded on a tree that already holds the run's work, and then a regression is presented to the user as "already red on main". `Known red:` is optional (schema `sk L 0`), so a `record on` spawn that leaves it out passes the recording to the next spawn: the story's retry (feat6-retry.out:13 shows `known red: record on @SHA@` on `6-US1-2`), a later story, review fixes, or the first spawn after a move. The prompt only says "never list a test your own edits broke", and a later spawn honestly lists a test an earlier story broke — rec: user (a design choice between recording from a base checkout and turning the feature off after the first spawn; the implementer flagged it as a limit)
+    - B3 .apm/skills/feat/scripts/step.sh:2179-2205, .apm/agents/feat-shipper.agent.md:94-98 — After the user approves the known-red list, the shipper still gets no list, and its step 4 says "Fix what fails, rerun only the failing tests until green". At phase 8 (/fix 5) it will try to fix the red test the user chose to carry on with (or block on it). The ship spawn prints no `known red` key (fixes-kr-approved.out) — rec: user (it extends the fix to another agent's inputs and prompt; follow-up or this PR)
+    - B4 .apm/skills/feat/scripts/step.sh:4194 — The phase-6 summary Log line always says `checks pass`, even when the last story's check failed only on accepted known-red tests (feat6-kr-later.log: `6 Implement [soft] — …; checks pass`, while its out line says `checks pass but known red`). /fix 2's soft line does say `checks pass but known red` — rec: apply
+    - B5 .apm/skills/feat/scripts/step.sh:2501-2509 — missing: /fix phase 3's tester gets no known-red list. speckit-bug-test runs "any broader regression suite that touches the changed files", so a test red on main still reads as `partial`/`failed` there and costs a retry and a gate, the /fix case the issue names — rec: user (scope: the assessment's remediation named only dec_feat_6, dec_fixes and dec_fix_2)
+    - B6 docs/develop/workflow/state-file.md:79-82 — wrong: the docs say the accepted list passes "at every later gate of the run on that base", but only later stories, the /feat review fixes and /fix 2 read it. /fix 3 Test and the ship do not — rec: apply
+    - S1 .apm/skills/feat/scripts/step.sh — Known-red acceptance keyed on gate text an agent can write: kr_accept logs the run-wide acceptance whenever the approved gate line contains "known red on <base7>", and plain-failure reasons ("check fails: <cmd>", "checks fail after retry: <cmds>") carry implementer-written command text, so approving an unrelated check-failure gate can silently accept a list the user was never shown
+    - S2 .apm/skills/feat/scripts/step.sh — Known-red list recorded on a tree that already holds run work is shown to the user as red on the base: kr_key prints `known red: record on <base>` whenever no list exists for the base, including a story or /fix retry whose first attempt left Known red out and the first spawn after a move; that fresh agent runs the checks on the tree "as you got it", where earlier edits or a rebase interaction may have broken tests. The "never list a test your own edits broke" rule doesn't cover a previous agent's edits, and the gate then labels a regression "known red on <base7>"
+    - [std]1 .apm/skills/feat/scripts/step.sh:2634-2640 — judgement: kr_base repeats diff_base's merge-base computation (`git -C "$TOP" merge-base "refs/remotes/origin/$DEF" HEAD`) with non-fatal failure handling — rec: skip (one git call each, with different failure handling; a helper saves almost nothing)
+    - answer: approved (user: "ok")
+    - answer: fix B2 (user: "ok")
+    - answer: fix S2 (user: "ok")
+    - answer: fix B3 (user: "ok")
+    - answer: fix B5 (user: "ok")
+    - outcome: picked B1, B2, B3, B4, B5, B6, S1, S2; rejected [std]1 (as recommended); untested: tests/step: a check with a known-red failure plus a new failure still retries and gates as today
+- [x] 4 implementer — B1 → applied; B2 → applied (record key only while the tree equals the base); B3 → applied; B4 → applied; B5 → applied; B6 → applied; S1 → applied; S2 → applied (same as B2); performance: none; checks: mise run lint → pass, mise run test:step → pass, mise run test:state → pass, mise run test:ship → pass, mise run test:preflight → pass, mise run test:trail → pass, mise run test:tracker → pass, mise run test:spec-number → pass, mise run test:story → pass, mise run test:sizes → pass, mise run test:measure → pass, mise run test:secret-scan → pass, mise run test:apm → pass; not verified: none
+    - wrote: tests/step/fixtures/agents/implementer/story-known-red-none.md
+    - wrote: tests/step/fixtures/agents/implementer/story-known-red-new-fail.md
+    - wrote: tests/step/fixtures/agents/implementer/bug-known-red-forged.md
+    - wrote: tests/step/expected/feat6-kr-mixed.in
+    - wrote: tests/step/expected/feat6-kr-mixed.log
+    - wrote: tests/step/expected/feat6-kr-mixed.out
+    - wrote: tests/step/expected/feat6-kr-mixed-hard.log
+    - wrote: tests/step/expected/feat6-kr-mixed-hard.out
+    - wrote: tests/step/expected/fixes-kr-accepted.in
+    - wrote: tests/step/expected/fixes-kr-approved.in
+- [x] 3 Test [soft] — verified
+- [x] 5 Ship

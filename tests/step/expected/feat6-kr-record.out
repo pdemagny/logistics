@@ -1,0 +1,5 @@
+hard:
+- US1: known red on @BASE@: tests/a.sh
+tasks: 2 done, 0 not verified; checks pass but known red
+stories: US1, US2; next US2
+answer call:	6	@TOP@/specs/x/reports/6-US1.md	sum=6-US1.md:@SUM@

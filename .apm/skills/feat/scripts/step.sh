@@ -1062,6 +1062,8 @@ schema() {
       sk 1 0 'Skipped hooks'; sk W 1 Wrote ;;
     implementer)
       sk 1 0 'Tasks done'; sk A 0 'Tasks not done'; sk L 1 Checks
+      # the checks already red before the first edit (`known red: record`)
+      sk L 0 'Known red'
       # story, fix and bug mode: a missing Not verified line is a gate reason
       l=0; if [[ $m == rebase ]]; then l=1; fi
       sk A "$l" 'Not verified'
@@ -1375,6 +1377,7 @@ validate() {
       if [[ -n $F_TDD ]]; then pitem_want 'Tests (tdd)' '^US[0-9]+: tests: none — .+$'; fi ;;
     implementer)
       pitem_want Checks "$CHECK_RE"
+      pitem_want 'Known red' '^.+ — .+ — .+$'
       pitem_want 'Not verified' "$NV_RE"
       if [[ -n $F_TDD ]]; then red_runs_want; fi
       pwant 'Status (bug mode)' '^(applied|partial|not-applied)$'
@@ -1916,7 +1919,10 @@ ship_phase() { if [[ $SKILL == feat ]]; then SHIP=8; else SHIP=5; fi; }
 
 DEF=
 # default_branch: DEF = origin's default branch, or a step: error
-default_branch() {
+default_branch() { default_name || die 'no default branch'; }
+
+# default_name: DEF = origin's default branch; 1 when there is none
+default_name() {
   local n l c
   [[ -z $DEF ]] || return 0
   n=$(git -C "$TOP" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null) || n=
@@ -1931,10 +1937,10 @@ default_branch() {
       fi
     done <<<"$l"
   fi
-  [[ -n $n && $n != -* ]] || die 'no default branch'
+  [[ -n $n && $n != -* ]] || return 1
   # --branch expands @{-n}: the name must come back unchanged
   c=$(git -C "$TOP" check-ref-format --branch "$n" 2>/dev/null) || c=
-  [[ $c == "$n" ]] || die 'no default branch'
+  [[ $c == "$n" ]] || return 1
   DEF=$n
 }
 
@@ -2182,6 +2188,7 @@ enter_ship() {
   if [[ $SKILL == fix ]]; then smode=fix; fi
   spawn_row "$SHIP" "$smode" "$SHIP-ship"
   if [[ $F_HUM == on ]]; then skey 'prose rules' "$PRP"; fi
+  kr_ok_key
   not_verified_lists
   slist 'not verified items' ${NVL[@]+"${NVL[@]}"}
   sinputs
@@ -2280,7 +2287,7 @@ story_hard() {
   out_call 23 'answer call:' 6
 }
 
-FAILS=()
+FAILS=() KC=() KT=()
 next_story() {
   local u l
   if ! stories; then story_hard "story.sh: $STORY_ERR"; return 0; fi
@@ -2292,6 +2299,7 @@ next_story() {
     spawn_row 6 story "6-$u"
     skey who "$u"
     skey story "$u"
+    kr_key
     sline 'story.sh output:'
     sline '````'
     while IFS= read -r l; do sline "$l"; done <<<"$SO"
@@ -2495,6 +2503,7 @@ next_step() {
       spawn_row 3 test 3-test
       st cycle "$SF"
       skey cycle "$ST"
+      kr_ok_key
       latest_who
       slist 'not verified items' ${NV[@]+"${NV[@]}"}
       slist 'approved commands' ${FA_CMDS[@]+"${FA_CMDS[@]}"}
@@ -2553,6 +2562,7 @@ next_fix() {
     skey 'test report' "${TEST_REPORT:-$SFDIR/test.md}"
     skey 'still failing' "$still"
   fi
+  kr_key
   slist 'approved commands' ${FA_CMDS[@]+"${FA_CMDS[@]}"}
   slist answers ${FA_ANS[@]+"${FA_ANS[@]}"}
   sinputs
@@ -2582,23 +2592,179 @@ joined() {
   for r in ${REASONS[@]+"${REASONS[@]}"}; do J+="${J:+; }$r"; done
 }
 
-# hard_gate <head> [<suffix>]: logs `- [x] <head> [hard] — <reasons>[; <suffix>]`
+# hard_gate <head> [<suffix>]: logs `- [x] <head> [hard] — <reasons>[; <suffix>]`,
+# then `    - known red: <base>` when it holds a known-red reason (kr_reason)
 hard_gate() {
   VERDICT=hard
   joined
   qlog "- [x] $1 [hard] — $J${2:+; $2}"
+  if (( KR_GATE )); then qlog "    - known red: $KRB"; fi
 }
 
 size_rank() { case $1 in small | 'not set') SR=1 ;; medium | normal) SR=2 ;; *) SR=3 ;; esac; }
 rank_size() { case $1 in 1) RS=small ;; 2) RS=medium ;; *) RS=large ;; esac; }
 
-# fail_items <items>...: FC = the failing checks' commands, FAILS = the items
+# fail_items <items>...: FC = the failing checks' commands, FAILS = their
+# items; KC = the commands of the checks whose failures are all known red on
+# the run's base, KT = those tests (kr_item: an item naming another base, or
+# a test off the recorded list, is a plain failure)
 fail_items() {
   local it
-  FC=() FAILS=()
+  FC=() FAILS=() KC=() KT=()
+  kr_list
   for it in "$@"; do
+    if kr_item "$it"; then continue; fi
     if [[ $it =~ ^(.+)\ →\ fail( \(.*\))?$ ]]; then FC+=("${BASH_REMATCH[1]}") FAILS+=("$it"); fi
   done
+}
+
+# --- known red ------------------------------------------------------------------------
+# A test already red on the run's base commit. An implementer spawned while
+# the tree still equals the base (kr_clean: no run work yet) runs the checks
+# before its first edit and reports them (Known red:); step.sh logs that
+# list once per base, tagged with the report's key:
+#   - [x] known red — on <base> (<key>): none
+#   - [x] known red — on <base> (<key>):
+#       - test: <test> — <check command> — <failure line>
+# Later implementers get the base and the list (kr_key) and report a check
+# whose only failures are on it as `<command> → fail (known red on <base>:
+# <test>, …)`: no retry. The first such check is a hard gate, marked with a
+# `    - known red: <base>` sub-line (kr_reason, hard_gate); its approved
+# answer logs `- [x] known red — accepted on <base> (user: "<words>")`,
+# which holds for the run's later implementers on that base, and the /fix
+# tester and the shipper get the accepted list (kr_ok_key). With no list
+# and the tree already holding run work (a retry, a later spawn, a move to
+# a new base), no spawn records one: known red is off for that base.
+
+KRB='' KRB_DONE=0 KR_GATE=0
+# kr_base: KRB = the run's base (the merge base of HEAD and origin's default
+# branch), "" when there is none: known red is off
+kr_base() {
+  (( ! KRB_DONE )) || return 0
+  KRB_DONE=1
+  default_name || return 0
+  KRB=$(git -C "$TOP" merge-base "refs/remotes/origin/$DEF" HEAD 2>/dev/null) || KRB=
+  [[ $KRB =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || KRB=
+}
+
+# kr_clean: 0 when the tree still equals KRB, the state file's dir and
+# .specify/feature.json aside (tracked changes, then untracked files)
+kr_clean() {
+  local rel u
+  [[ $SFDIR == "$TOP"/* ]] || return 1
+  rel=${SFDIR#"$TOP"/}
+  git -C "$TOP" diff --quiet "$KRB" -- . ":(exclude,literal)$rel" ':(exclude,literal).specify/feature.json' 2>/dev/null || return 1
+  u=$(git -C "$TOP" ls-files --others --exclude-standard -- . ":(exclude,literal)$rel" ':(exclude,literal).specify/feature.json' 2>/dev/null) || return 1
+  [[ -z $u ]]
+}
+
+# kr_list: KR_HAS = 1 when a list is recorded on KRB, KR_KEY = the key of
+# the report that logged it, KR_ITEMS = its items, KR_T = their tests;
+# KR_OK = 1 when the user accepted it
+KR_HAS=0 KR_OK=0 KR_KEY='' KR_ITEMS=() KR_T=()
+kr_list() {
+  local i j it
+  KR_HAS=0 KR_OK=0 KR_KEY='' KR_ITEMS=() KR_T=()
+  kr_base
+  [[ -n $KRB ]] || return 0
+  for (( i = 0; i < ${#LG[@]}; i++ )); do
+    case ${LG[i]} in
+      "- [x] known red — accepted on $KRB "*) KR_OK=1 ;;
+      "- [x] known red — on $KRB ("*'):'*)
+        (( ! KR_HAS )) || continue
+        KR_HAS=1
+        KR_KEY=${LG[i]#"- [x] known red — on $KRB ("}
+        KR_KEY=${KR_KEY%%'):'*}
+        subs_of "$i"
+        for j in ${SUBS[@]+"${SUBS[@]}"}; do
+          [[ ${LG[j]} == '    - test: '* ]] || continue
+          it=${LG[j]#'    - test: '}
+          KR_ITEMS+=("$it") KR_T+=("${it%%' — '*}")
+        done ;;
+    esac
+  done
+}
+
+# kr_item <item>: 0 when the Checks item is a known-red failure on KRB whose
+# every test is on the list (its command added to KC, its tests to KT)
+KR_RE='^(.+) → fail \(known red on ([0-9a-f]{7,64}): (.+)\)$'
+kr_item() {
+  local cmd sha rest t ts=()
+  (( KR_HAS )) || return 1
+  [[ $1 =~ $KR_RE ]] || return 1
+  cmd=${BASH_REMATCH[1]} sha=${BASH_REMATCH[2]} rest=${BASH_REMATCH[3]}
+  [[ $KRB == "$sha"* ]] || return 1
+  while [[ -n $rest ]]; do
+    t=${rest%%', '*}
+    inlist "$t" ${KR_T[@]+"${KR_T[@]}"} || return 1
+    ts+=("$t")
+    if [[ $rest == *', '* ]]; then rest=${rest#*', '}; else rest=; fi
+  done
+  KC+=("$cmd")
+  for t in "${ts[@]}"; do inlist "$t" ${KT[@]+"${KT[@]}"} || KT+=("$t"); done
+}
+
+# kr_record: the parsed implementer report's Known red list, logged when no
+# list is recorded on the run's base yet. A list this same report logged (a
+# retry of a call whose commit failed part way) is queued again, so the
+# commit finds the call's Log lines already written and writes none twice
+kr_record() {
+  local it k=${RP_PATH[0]##*/}
+  k=${k%.md}
+  kr_list
+  [[ -n $KRB ]] || return 0
+  (( ! KR_HAS )) || [[ $KR_KEY == "$k" ]] || return 0
+  pget 'Known red' || return 0
+  pitems 'Known red'
+  if (( ${#IT[@]} == 0 )); then qlog "- [x] known red — on $KRB ($k): none"; return 0; fi
+  qlog "- [x] known red — on $KRB ($k):"
+  for it in "${IT[@]}"; do qlog "    - test: $it"; done
+}
+
+# kr_key: an implementer spawn's `known red:` key (story, fix and bug mode):
+# `on <base>` and the list in the inputs file (`known red`) once a list is
+# recorded on the run's base; with none, `record on <base>` while the tree
+# still equals the base (kr_clean), else nothing; nothing with no base
+kr_key() {
+  kr_list
+  [[ -n $KRB ]] || return 0
+  if (( ! KR_HAS )); then
+    if kr_clean; then skey 'known red' "record on $KRB"; fi
+    return 0
+  fi
+  skey 'known red' "on $KRB"
+  slist 'known red' ${KR_ITEMS[@]+"${KR_ITEMS[@]}"}
+}
+
+# kr_ok_key: the /fix tester's and the shipper's `known red:` key, once the
+# user accepted the run's base's list: `accepted on <base>`, the list in
+# the inputs file (`known red`)
+kr_ok_key() {
+  kr_list
+  (( KR_HAS && KR_OK )) || return 0
+  skey 'known red' "accepted on $KRB"
+  slist 'known red' ${KR_ITEMS[@]+"${KR_ITEMS[@]}"}
+}
+
+# kr_reason <prefix>: the hard reason for the known-red checks (KC), until
+# the user accepted the list on this base; KR_GATE = 1 has hard_gate mark
+# the gate with a `    - known red: <base>` sub-line
+kr_reason() {
+  (( ${#KC[@]} )) && (( ! KR_OK )) || return 0
+  comma "${KT[@]}"
+  reason "${1}known red on ${KRB:0:7}: $J"
+  KR_GATE=1
+}
+
+# kr_accept <words>: an approved answer at the open gate (OG) that step.sh
+# marked known red on the run's base (its sub-line, never the gate's text)
+# logs the acceptance, once per base
+kr_accept() {
+  [[ $MAIN == approved ]] || return 0
+  kr_list
+  (( KR_HAS && ! KR_OK )) || return 0
+  has_sub "$OG" "    - known red: $KRB" || return 0
+  qlog "- [x] known red — accepted on $KRB (user: \"$1\")"
 }
 
 comma() {
@@ -3192,6 +3358,7 @@ spawn_fixes() {
     spawn_row 2 fix 4-fixes
     skey who implementer
   fi
+  kr_key
   slist apply "$@"
   if (( ${#FAILS[@]} )); then slist failures "${FAILS[@]}"; fi
   sinputs
@@ -3507,9 +3674,11 @@ dec_fixes() {
     pitems Checks
     comma ${IT[@]+"${IT[@]}"}
     res=${J:-none}
-    fail_items ${IT[@]+"${IT[@]}"}
     log_who "$PH" "$fx; checks: $res; "
     nv=$NV_SEEN
+    kr_record
+    pitems Checks
+    fail_items ${IT[@]+"${IT[@]}"}
     if [[ $SKILL == feat ]]; then
       if (( ! nv )); then
         reason 'Not verified line missing'
@@ -3525,6 +3694,8 @@ dec_fixes() {
           answer_call "$1"
           return 0
         fi
+      else
+        kr_reason ''
       fi
     fi
   fi
@@ -4011,12 +4182,13 @@ dec_feat_6() {
     log_who "6 $u" ''
     nv=$NV_SEEN
     if (( nv )); then k=${#IT[@]}; fi
+    kr_record
     pget 'Tasks done'
     id_list "$V"
     n=${#IDS[@]}
     pitems Checks
     fail_items ${IT[@]+"${IT[@]}"}
-    if (( ${#FC[@]} )); then checks=fail; fi
+    if (( ${#FC[@]} )); then checks=fail; elif (( ${#KC[@]} )); then checks='pass but known red'; fi
     out 17 "tasks: $n done, $k not verified; checks $checks"
     if (( ! nv )); then
       reason "$u: Not verified line missing"
@@ -4029,6 +4201,7 @@ dec_feat_6() {
         qlog "- [x] 6 $u [soft] — checks failed (retry 1 of 1): $J"
       fi
     else
+      kr_reason "$u: "
       pget 'Design problems'
       if [[ $V != none ]]; then reason "$u: design problem"; fi
       size_col
@@ -4058,7 +4231,7 @@ dec_feat_6() {
   if (( done_all )); then
     nv_story_count
     soft_mark
-    qlog "- [x] 6 Implement [soft] — tasks done: ${ST_TOTAL:-$n} ($NVC not verified); checks pass$SM"
+    qlog "- [x] 6 Implement [soft] — tasks done: ${ST_TOTAL:-$n} ($NVC not verified); checks $checks$SM"
     enter 7
     answer_call 6
     return 0
@@ -4246,13 +4419,15 @@ assess_reasons() {
 }
 
 # dec_fix_2: only a `scope:` deviation raises the size; `detail:` ones are
-# counted in the soft line
+# counted in the soft line; a check failing on known red tests alone is a
+# reason until the user accepted the list (kr_reason)
 dec_fix_2() {
-  local v pre='' ns=0 nd=0 dv='no deviations'
+  local v pre='' ns=0 nd=0 dv='no deviations' ck='checks pass'
   st retry-used "$SF"
   if [[ $ST == yes ]]; then pre='retry: '; fi
   if reparse 0 implementer bug; then
     log_who '2 implementer' ''
+    kr_record
     pget 'Slug (bug mode)'; if [[ $V == mismatch* ]]; then v=${V#mismatch (}; reason "slug mismatch: ${v%)}"; fi
     pitems 'Deviations (bug mode)'
     for v in ${IT[@]+"${IT[@]}"}; do
@@ -4265,6 +4440,8 @@ dec_fix_2() {
     pitems Checks
     fail_items ${IT[@]+"${IT[@]}"}
     for v in ${FC[@]+"${FC[@]}"}; do reason "check fails: $v"; done
+    kr_reason ''
+    if (( ${#KC[@]} )); then ck='checks pass but known red'; fi
     pget 'Status (bug mode)'; if [[ $V != applied ]]; then reason "status $V"; fi
     (( NV_SEEN )) || reason 'Not verified line missing'
   fi
@@ -4273,7 +4450,7 @@ dec_fix_2() {
   if (( ${#REASONS[@]} )); then hard_gate '2 Fix'; answer_call 2; return 0; fi
   VERDICT=soft
   if (( nd == 1 )); then dv='1 deviation (detail)'; elif (( nd )); then dv="$nd deviations (detail)"; fi
-  qlog "- [x] 2 Fix [soft] — ${pre}applied; $dv; checks pass"
+  qlog "- [x] 2 Fix [soft] — ${pre}applied; $dv; $ck"
   enter 3
   answer_call 2
 }
@@ -4556,6 +4733,7 @@ do_answer() {
       if [[ $cyc == 'after review fixes' ]]; then enter 5; else enter 4; fi
       return 0 ;;
   esac
+  kr_accept "$w"
   apply_answer "$w"
 }
 

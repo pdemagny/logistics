@@ -305,7 +305,13 @@ A non-empty list is not a surprise. Failing checks get one retry
 report without its `Not verified:` line, a hard gate, recommending a fresh
 implementer for that story. Never accept a weakened test or check. At a
 story gate: `approved` → the next story, `changed` → that story again with
-the user's changes, "back to 6" → from the first story.
+the user's changes, "back to 6" → from the first story. A check failing
+only on tests already red on the base (`US<n>: known red on <base7>:
+<tests>`) gets no retry and gates once per base: name the tests, and
+recommend `approved` (carry on; suggest an issue for the red test) or
+`changed` (fix it here). `step.sh` logs an `approved` and holds it for
+the later stories, the review fixes and the ship (it passes the list to
+their spawns): never carry it forward yourself.
 
 ## 7. Code review
 
@@ -333,7 +339,9 @@ Next: review fixes, then phase 8 Ship.
 a failed report check or a report without its `Not verified:` line is a
 hard stop before phase 8, recommending a fresh implementer with the same
 findings. There, `changed` → a fresh fix-mode implementer with the user's
-instructions; `approved` → phase 8 as it is.
+instructions; `approved` → phase 8 as it is. A check failing only on known
+red tests gets no retry: a `known red on <base7>: <tests>` gate unless the
+user already approved that base's list, as in phase 6.
 
 ## 8. Ship
 

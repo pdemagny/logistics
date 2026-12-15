@@ -62,3 +62,33 @@ name, and its sub-lines say what happened at it:
 `resume` reads the tags and the `answer:` lines, so an answered gate is
 never asked again and an amend it led to is not redone. A gate the user
 has not answered yet is shown again by `resume`, never stepped over.
+
+Tests already red on the run's base commit (the merge base of the branch
+and `origin/<default>`) are one record per base. Only an implementer
+spawned while the tree still equals the base (no run work yet: `/feat`'s
+first story, `/fix`'s first Fix spawn) is asked to record them
+(`known red: record on <base>`): it runs the checks before its first edit
+and reports them. `step.sh` logs the list, tagged with that report's key,
+marks the gate it raises, and logs your approved answer there:
+
+```markdown
+- [x] known red — on <base> (6-US1):
+    - test: tests/a.sh — bash tests/a.sh — expected 2, got 3
+- [x] 6 Implement [hard] — US1: known red on <base7>: tests/a.sh
+    - known red: <base>
+    - answer: approved (user: "already red on main, carry on")
+- [x] known red — accepted on <base> (user: "already red on main, carry on")
+```
+
+`- [x] known red — on <base> (<key>): none` records a base with nothing
+red. Each later implementer's spawn gets the base (`known red: on
+<base>`) and the list; a check that fails only on those tests gets no
+retry. Once the list is accepted, such a check passes at the later
+stories, the review fixes and `/fix`'s Fix and Test gates on that base,
+and the shipper records it in the PR summary instead of fixing it (the
+`/fix` tester and the shipper get `known red: accepted on <base>` and the
+list). Only an approved answer at a gate `step.sh` marked `known red:`
+accepts the list. With no list on the base and the tree already holding
+run work (a retry whose first spawn recorded nothing, a move to a new
+base), no spawn is asked to record one: known red stays off for that base
+and every failure is the run's.

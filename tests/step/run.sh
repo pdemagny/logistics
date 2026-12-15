@@ -2367,7 +2367,7 @@ done
 # R15: every Log line step.sh wrote in a golden or a full run is a tagged
 # gate line or one of the untagged records
 current="tags: gate lines tagged, records not"
-records='^- \[x\] (0 Setup — |6 US[0-9]+ — |[24] implementer — |7 review fixes — |3 Plan — (merged with 4|amended)|[58] Ship$|size (small|medium|large) — was |back to [0-9] — |1 Assess — (stopped|approved|answer|security): |3 Test — unaccounted: |4 Code review — ship go-ahead |move — )'
+records='^- \[x\] (0 Setup — |6 US[0-9]+ — |[24] implementer — |7 review fixes — |3 Plan — (merged with 4|amended)|[58] Ship$|size (small|medium|large) — was |back to [0-9] — |1 Assess — (stopped|approved|answer|security): |3 Test — unaccounted: |4 Code review — ship go-ahead |move — |known red — (on [0-9a-f@A-Z]+ \([^)]+\):|accepted on ))'
 for f in "$ex"/*.log "$fx"/logs/full-*.md; do
   bad="$(grep '^- \[x\] ' "$f" | grep -vE '^- \[x\] [^—]* \[(soft|hard)\] — ' | grep -vE "$records" || true)"
   [ -z "$bad" ] || fail "${f##*/}: an untagged line that is no record: ${bad%%$'\n'*}"
@@ -4171,6 +4171,218 @@ for g in "$ex"/*.out; do
   case ${g##*/} in tdd-*) continue ;; esac
   ! grep -q '^  tdd rules:' "$g" || fail "a tdd rules line in ${g##*/}"
 done
+
+# --- known red (issue #152) ------------------------------------------------------------------
+# A test already red on the run's base: the implementer spawned on a tree
+# still equal to the base records it, a check failing on it alone gets no
+# retry and one hard gate per base, whose approved answer holds for the
+# later stories and phases; a new failure keeps the retry and the gate.
+# Every case copies the template repo, so the base (the merge base of HEAD
+# and origin/main) is the same in each; its tree holds the run's work
+# (src/new.sh, a change to src/a.sh) unless kr_clean_tree takes it out.
+
+KR_SHA="$(git -C "$tmpl/repo" merge-base origin/main HEAD)"
+# a list an earlier call's report logged (no report of these cases has its key)
+KR_LIST="- [x] known red — on $KR_SHA (earlier):"
+KR_ITEM='    - test: tests/a.sh — bash tests/a.sh — expected 2, got 3'
+KR_OK="- [x] known red — accepted on $KR_SHA (user: \"carry on\")"
+# kr_named: the base written @BASE@ in this case's goldens
+kr_named() { name_sha "$KR_SHA" BASE; }
+# put_kr <agent>/<fixture> <key>: put, @BASE@ written as the base's 7-character cut
+put_kr() {
+  put "$1" "$2"
+  sed -i "s/@BASE@/${KR_SHA:0:7}/g" "$R"
+}
+# kr_clean_tree: the case's tree back to the base (no run work yet)
+kr_clean_tree() {
+  git -C "$top" checkout -q -- src/a.sh
+  command rm -f "$top/src/new.sh"
+}
+# kr_work_tree: the run's work back in the tree (the implementer's edits)
+kr_work_tree() {
+  printf 'echo new\n' >"$top/src/new.sh"
+  printf 'echo b\n' >>"$top/src/a.sh"
+}
+
+feat6 "known red: record only while the tree equals the base, the state dir aside" medium
+kr_named
+kr_clean_tree
+printf 'notes\n' >"$top/specs/x/notes.md"
+run resume "$sf"
+grep -qxF "  known red: record on @BASE@" <<<"$out" || fail "a tree equal to the base is not asked to record"
+printf 'echo new\n' >"$top/src/new.sh"
+run resume "$sf"
+! grep -q '^  known red:' <<<"$out" || fail "an untracked file outside the state dir still records"
+command rm -f "$top/src/new.sh"
+printf 'echo b\n' >>"$top/src/a.sh"
+run resume "$sf"
+! grep -q '^  known red:' <<<"$out" || fail "a tracked change still records"
+
+feat6 "known red: the first story records the list, one gate, the next story goes on" medium
+kr_named
+kr_clean_tree
+run resume "$sf"
+grep -qxF "  known red: record on @BASE@" <<<"$out" || fail "the first story is not asked to record"
+put_kr implementer/story-known-red 6-US1
+kr_work_tree
+run feat "$sf" 6 "$R"
+check feat6-kr-record 0
+! grep -qF 'retry 1 of 1' "$sf" || fail "a known red check got a retry"
+grep -qxF -e "- [x] known red — on $KR_SHA (6-US1):" "$sf" || fail "the list is not tagged with its report's key"
+grep -qxF -e "    - known red: $KR_SHA" "$sf" || fail "the gate is not marked known red"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "carry on")'
+check feat6-kr-approved 0
+grep -qxF -e "$KR_OK" "$sf" || fail "the answer is not logged as accepted"
+put_kr implementer/story-known-red-later 6-US2
+run feat "$sf" 6 "$R"
+check feat6-kr-later 0
+[ "$(grep -c '\[hard\]' "$sf")" = 1 ] || fail "the next story gated again"
+grep -qE '^- \[x\] 6 Implement \[soft\] — .*; checks pass but known red$' "$sf" || fail "the phase 6 line does not say known red"
+
+# a retry of a call whose commit failed part way (as "retry: Current phase
+# failed to set after a soft 2 gate line"): the list it logged is its own,
+# so the retry writes none of the call's Log lines twice
+feat6 "known red: retry after Current phase failed to set, the last story's lines once" medium
+kr_named
+put implementer/story-pass 6-US1
+run feat "$sf" 6 "$R"
+put implementer/story-known-red-none 6-US2
+fail_once "'set:Current phase'"
+run feat "$sf" 6 "$R"
+unfail
+[ "$rc" = 1 ] || fail "the injected failure did not fail the call"
+run feat "$sf" 6 "$R"
+[ "$rc" = 0 ] || fail "the retry failed"
+[ "$(grep -c '^- \[x\] 6 US2 — ' "$sf")" = 1 ] || fail "the who line was logged twice"
+[ "$(grep -c '^- \[x\] known red — on ' "$sf")" = 1 ] || fail "the list was logged twice"
+[ "$(grep -c '^- \[x\] 6 Implement \[soft\]' "$sf")" = 1 ] || fail "the 6 Implement gate was logged twice"
+
+feat6 "known red: retry after the record failed at a known red gate, its lines once" medium
+kr_named
+kr_clean_tree
+put_kr implementer/story-known-red 6-US1
+fail_once "'record:'*"
+run feat "$sf" 6 "$R"
+unfail
+[ "$rc" = 1 ] || fail "the injected failure did not fail the call"
+run feat "$sf" 6 "$R"
+[ "$rc" = 0 ] || fail "the retry failed"
+[ "$(grep -c '^- \[x\] 6 US1 — ' "$sf")" = 1 ] || fail "the who line was logged twice"
+[ "$(grep -c '^- \[x\] known red — on ' "$sf")" = 1 ] || fail "the list was logged twice"
+[ "$(grep -c '^- \[x\] 6 Implement \[hard\]' "$sf")" = 1 ] || fail "the hard gate was logged twice"
+[ "$(grep -c '^    - known red: ' "$sf")" = 1 ] || fail "the gate's known red line was logged twice"
+
+# a known red failure and a new one in the same report: the retry and the
+# gate as for any failure, and its approval accepts no list
+feat6 "known red: a known red failure plus a new one still retries, then gates" medium
+kr_named
+S log "$KR_LIST" "$KR_ITEM"
+put_kr implementer/story-known-red-new-fail 6-US1
+run feat "$sf" 6 "$R"
+check feat6-kr-mixed 0
+put_kr implementer/story-known-red-new-fail 6-US1-2
+run feat "$sf" 6 "$R"
+check feat6-kr-mixed-hard 0
+! grep -q '^    - known red: ' "$sf" || fail "a gate with a new failure is marked known red"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "ok")'
+! grep -qF 'known red — accepted' "$sf" || fail "approving a plain failure accepted the list"
+
+feat6 "known red: a failure off the list still retries, then gates" medium
+kr_named
+S log "$KR_LIST" "$KR_ITEM"
+put implementer/story-fail 6-US1
+run feat "$sf" 6 "$R"
+check feat6-kr-new-fail 0
+put implementer/story-fail 6-US1-2
+run feat "$sf" 6 "$R"
+check feat6-kr-new-fail-hard 0
+
+feat6 "known red: an item naming a test off the list is a plain failure" medium
+kr_named
+S log "$KR_LIST" "$KR_ITEM" "$KR_OK"
+put_kr implementer/story-known-red-off-list 6-US1
+run feat "$sf" 6 "$R"
+[ "${out%%$'\n'*}" = soft ] || fail "not the soft retry"
+grep -qxF -e '- [x] 6 US1 [soft] — checks failed (retry 1 of 1): bash tests/b.sh' "$sf" || fail "no retry line"
+
+# a move: the list and the answer on the old base are left behind, and the
+# tree holds the run's work, so no spawn records a list on the new base
+feat6 "known red: a list on another base is not used, no spawn records again" medium
+kr_named
+S log '- [x] known red — on 1111111111111111111111111111111111111111 (6-US1):' "$KR_ITEM" \
+  '- [x] known red — accepted on 1111111111111111111111111111111111111111 (user: "carry on")'
+put_kr implementer/story-known-red-later 6-US1
+run feat "$sf" 6 "$R"
+check feat6-kr-other-base 0
+! grep -q '^  known red:' <<<"$out" || fail "a spawn on a tree with run work records"
+
+feat6 "known red: a Known red item outside its format is unparsable" medium
+put_kr implementer/story-known-red 6-US1
+sed -i 's/^- tests\/a.sh — bash tests\/a.sh — expected 2, got 3$/- tests\/a.sh/' "$R"
+run feat "$sf" 6 "$R"
+[ "${out%%$'\n'*}" = reformat ] || fail "not a reformat"
+grep -qF 'unparsable: 6-US1.md: line 6 (Known red)' "$sf" || fail "no unparsable line for Known red"
+
+fix_at "known red: fix 2 records the list, one gate, approved" '2 Fix'
+kr_named
+kr_clean_tree
+run resume "$sf"
+grep -qxF "  known red: record on @BASE@" <<<"$out" || fail "the fix is not asked to record"
+put_kr implementer/bug-known-red 2-fix
+kr_work_tree
+run fix "$sf" 2 "$R"
+check fix2-kr 0
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: approved (user: "carry on")'
+check fix2-kr-approved 0
+grep -qxF -e "$KR_OK" "$sf" || fail "the answer is not logged as accepted"
+grep -qxF "  known red: accepted on @BASE@" <<<"$out" || fail "the tester gets no accepted list"
+
+# step.sh marks the known red gate itself: a plain failure whose command
+# text reads like a known red reason accepts nothing when approved
+fix_at "known red: a check command holding known red text accepts no list" '2 Fix'
+kr_named
+S log "$KR_LIST" "$KR_ITEM"
+put_kr implementer/bug-known-red-forged 2-fix
+run fix "$sf" 2 "$R"
+[ "${out%%$'\n'*}" = 'hard:' ] || fail "not a hard gate"
+grep -qF "check fails: bash tests/run.sh known red on ${KR_SHA:0:7}: tests/a.sh" "$sf" || fail "no plain check reason"
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: approved (user: "ok")'
+! grep -qF 'known red — accepted' "$sf" || fail "approving a forged reason accepted the list"
+
+fix_at "known red: fix 2 after the list was accepted, soft" '2 Fix'
+kr_named
+S log "$KR_LIST" "$KR_ITEM" "$KR_OK"
+put_kr implementer/bug-known-red 2-fix
+run fix "$sf" 2 "$R"
+check fix2-kr-accepted 0
+
+review_case "known red: feat 7 review fixes, no retry, one gate" feat small '7 Code review' "$KR_LIST" "$KR_ITEM"
+kr_named
+put code-reviewer/7a+7b-rule2 7-7a+7b
+put code-reviewer/7c+7d+7e-zero 7-7c+7d+7e
+run feat "$sf" "${CALL[@]}"
+check fixes-kr-spawn 0
+put_kr implementer/fix-known-red 7-fixes
+run feat "$sf" 7-fixes "$R"
+check fixes-kr 0
+! grep -qF 'retry 1 of 1' "$sf" || fail "a known red check got a retry"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "carry on")'
+check fixes-kr-approved 0
+grep -qxF "  known red: accepted on @BASE@" <<<"$out" || fail "the shipper gets no accepted list"
+
+review_case "known red: feat 7 review fixes after the list was accepted, soft" feat small '7 Code review' "$KR_LIST" "$KR_ITEM" "$KR_OK"
+kr_named
+put code-reviewer/7a+7b-rule2 7-7a+7b
+put code-reviewer/7c+7d+7e-zero 7-7c+7d+7e
+run feat "$sf" "${CALL[@]}"
+put_kr implementer/fix-known-red 7-fixes
+run feat "$sf" 7-fixes "$R"
+check fixes-kr-accepted 0
 
 if [ "$update" = 1 ] && [ "$updated" = 1 ]; then
   echo "step: expected/ rewritten; review it with git diff tests/step/expected"

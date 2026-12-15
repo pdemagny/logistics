@@ -1,0 +1,7 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+    - answer: approved (user: "carry on")
+- [x] known red — accepted on @BASE@ (user: "carry on")
