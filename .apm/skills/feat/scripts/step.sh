@@ -3738,7 +3738,8 @@ review_answers() {
   local k id ids i need=() all=' '
   review_premerge "$1"
   if (( NO7E )) && { [[ $MAIN == picked* ]] || (( ${#FL[@]} )); }; then
-    refuse "${MAIN%% *} is not valid before lens 7e ran: answer approved, back to or stop"
+    k=${FL[0]-$MAIN}
+    refuse "${k%% *} is not valid before lens 7e ran: answer approved, back to or stop"
     return 1
   fi
   for i in ${ORD[@]+"${ORD[@]}"}; do all+="${M_ID[i]} "; done
@@ -3773,7 +3774,8 @@ review_answers() {
       id=${M_ID[i]}
       if [[ $RA_P != *" $id "* && $RA_L != *" $id "* ]]; then need+=("$id"); fi
     done
-    if (( ${#need[@]} )); then comma "${need[@]}"; refuse "$J need an answer"; return 1; fi ;;
+    # before lens 7e ran no list was printed: the gate after it asks
+    if (( ! NO7E && ${#need[@]} )); then comma "${need[@]}"; refuse "$J need an answer"; return 1; fi ;;
   esac
   MIDS=()
   for i in ${ORD[@]+"${ORD[@]}"}; do MIDS+=("${M_ID[i]}"); done
