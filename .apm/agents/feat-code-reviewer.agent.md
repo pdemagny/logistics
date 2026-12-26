@@ -80,7 +80,8 @@ requirements missing or partial; behaviour nobody asked for (scope creep);
 requirements that look built but wrongly. Then each acceptance criterion:
 met, not met, or untested. With a `tdd rules:` line, read that file's *All
 agents* and *Code reviewer* parts and follow them (a new behaviour with no
-test, a new test with no red run, a `passed first` test is a weak test).
+test; a new test that passed first or has no red run, never `user` for
+these two; the guards' marks).
 
 **Bugs.** Standards and spec are conformance; now hunt what neither
 catches: logic errors, missed edge cases, error handling, races, resource

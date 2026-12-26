@@ -59,10 +59,10 @@ file's dir.
      Behaviour, the accepted design findings (the `auto-applied` and
      `picked` ids of the `4 Design review` Log line; `accepted` in older
      runs) and the check results (step 4). When your spawn block has a
-     `test-first:` key (TDD runs: the red runs no ship check can repeat,
-     counted by `step.sh` and kept out of your list), add one line after
-     the check results, `Test first: <its value>.`, as given; no key, no
-     line. The script adds the code review part, the not verified
+     `test-first:` key (TDD runs: the red runs not run, the tests that
+     passed first and the guards, counted by `step.sh` and kept out of your
+     list), add one line after the check results, `Test first: <its
+     value>.`, as given, with no list under it; no key, no line. The script adds the code review part, the not verified
      section, the state-file link and the closing line.
    - `Points to look at:` what to look at first in review. `Docs:` the
      docs of step 1. `Not verified:` your own items only (step 4).

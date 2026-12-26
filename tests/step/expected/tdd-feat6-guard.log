@@ -1,0 +1,8 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 6 Implement
+# /feat state: Test feature
+--
+- [x] 6 US1 — not verified: none
+    - test first: passed first 1, guard 2
+    - wrote: src/new.sh

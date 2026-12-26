@@ -3629,7 +3629,7 @@ done
 # On: the tasker's and the story implementer's blocks carry `tdd rules:` and
 # `tdd command:`; their reports' Tests (tdd) and Red runs (tdd) fields are
 # required and checked; not run red runs become not-verified sub-lines,
-# passed first ones one counted sub-line.
+# passed first ones and guards one count sub-line, which is no item.
 
 TDD_MISSING='step: error: tdd is on and the TDD rules are missing: @SKILL@/references/tdd.md'
 P5_LOG=('- [x] 2 Specify [soft] — spec.md written' '    - Unchecked checklist items: none' '- [x] 3 Plan — merged with 4; assumptions needing you: none; constitution: pass; blockers: none; size trigger: none')
@@ -3715,30 +3715,32 @@ check tdd-feat6-story 0
 tdd_keys_once
 
 # red, passed first and not run: the not run one a sub-line of its own, the
-# passed first one folded into a counted line (a weak-test question lens 7a
-# asks), both counted, and the next story's block carries the keys
+# passed first one only on the count sub-line, not counted as not verified,
+# and the next story's block carries the keys. PF1 = the old count line, which
+# a run started before the count sub-line holds
 PF1='    - n/a → red runs → 1 test passed first (see the code review'\''s weak-test findings)'
+TFL='    - test first: passed first 1, guard 0'
 feat6 "tdd: feat 6 red runs, a not run sub-line and a passed first count" medium
 tdd_on
 put implementer/story-tdd 6-US1
 run feat "$sf" 6 "$R"
 check tdd-feat6-redruns 0
-grep -qxF 'tasks: 2 done, 3 not verified; checks pass' <<<"$out" || fail "the red runs are not counted"
+grep -qxF 'tasks: 2 done, 2 not verified; checks pass' <<<"$out" || fail "the red runs are not counted"
 [ "$(grep -c '^    - n/a → red run of ' "$sf")" = 1 ] || fail "not one red-run sub-line"
 ! grep -qF 'red run of tests/a_test.sh::empty cart' "$sf" || fail "a passed first test has its own sub-line"
-grep -qxF "$PF1" "$sf" || fail "no passed first count line"
+grep -qxF "$TFL" "$sf" || fail "no count sub-line"
 grep -qxF '    - n/a → red run of tests/b_test.sh → not run (no runner on this machine)' "$sf" || fail "no not run sub-line"
 tdd_keys_once
 
-# two passed first: one counted line, never one per test
+# two passed first: one count sub-line, never one per test
 feat6 "tdd: feat 6 red runs, two passed first make one count line" medium
 tdd_on
 put implementer/story-tdd 6-US1
 sed -i '/^- tests\/a_test.sh::empty cart → /a - tests/a_test.sh::full cart → red: passed first (the guard never fires)' "$R"
 run feat "$sf" 6 "$R"
 [ "$rc" = 0 ] || fail "exit $rc"
-grep -qxF 'tasks: 2 done, 3 not verified; checks pass' <<<"$out" || fail "the passed first count is not one item"
-grep -qxF '    - n/a → red runs → 2 tests passed first (see the code review'\''s weak-test findings)' "$sf" || fail "no count line for two"
+grep -qxF 'tasks: 2 done, 2 not verified; checks pass' <<<"$out" || fail "a passed first test is counted as not verified"
+grep -qxF '    - test first: passed first 2, guard 0' "$sf" || fail "no count sub-line for two"
 [ "$(grep -c 'passed first' "$sf")" = 1 ] || fail "not one passed first line"
 
 # Not verified: none with a converted item: the list form
@@ -3749,6 +3751,105 @@ run feat "$sf" 6 "$R"
 check tdd-feat6-redruns-nv-none 0
 grep -qxF -- '- [x] 6 US1 — not verified:' "$sf" || fail "not the list form"
 grep -qxF 'tasks: 1 done, 1 not verified; checks pass' <<<"$out" || fail "the red run is not counted"
+
+# guards and a passed first test: accepted, no item, one count sub-line
+feat6 "tdd: feat 6, a story's guards are counted, not listed" medium
+tdd_on
+put implementer/story-guard 6-US1
+run feat "$sf" 6 "$R"
+check tdd-feat6-guard 0
+grep -qxF 'tasks: 2 done, 0 not verified; checks pass' <<<"$out" || fail "a guard is counted as not verified"
+grep -qxF -- '- [x] 6 US1 — not verified: none' "$sf" || fail "not: not verified none"
+[ "$(grep -c '^    - test first: ' "$sf")" = 1 ] || fail "not one count sub-line"
+grep -qxF '    - test first: passed first 1, guard 2' "$sf" || fail "wrong counts"
+
+# the old count line under an earlier story: not in the phase's total
+feat6 "tdd: feat 6 last story, an old count line is not counted" medium
+tdd_on
+S log '- [x] 6 US1 — not verified:' '    - T004 → manual run → no terminal' "$PF1"
+put implementer/story-guard 6-US2
+run feat "$sf" 6 "$R"
+[ "$rc" = 0 ] || fail "exit $rc"
+grep -qE '^- \[x\] 6 Implement \[soft\] — tasks done: [0-9]+ \(1 not verified\); checks pass' "$sf" || fail "the old count line is in the phase total"
+
+# a failed guard: a hard gate before the retry, whatever the checks show
+# guard_failed <name>: the case with TDD on and the report put
+guard_failed() {
+  feat6 "$1" medium
+  tdd_on
+  put implementer/story-guard-failed 6-US1
+}
+# red_check: the report's check fails
+red_check() { sed -i 's/^- bash tests\/a.sh → pass$/- bash tests\/a.sh → fail (a_test.sh: expected 20, got 30)/' "$R"; }
+# guard_gate <reason>...: hard with exactly these reasons, no retry, no spawn
+guard_gate() {
+  local r want='hard:'
+  [ "$rc" = 0 ] || fail "exit $rc"
+  for r; do want+=$'\n'"- $r"; done
+  [ "$(sed -n '1,/^[^-h]/p' <<<"$out" | sed '/^[^-h]/d')" = "$want" ] || fail "not the reasons: $*"
+  ! grep -qF 'retry 1 of 1' <<<"$out" || fail "a retry in the output"
+  ! grep -qE '^  mode: ' <<<"$out" || fail "a spawn after a failed guard"
+}
+
+guard_failed "tdd: feat 6, a failed guard, checks pass"
+run feat "$sf" 6 "$R"
+check tdd-feat6-guard-failed 0
+guard_gate 'US1: guard failed'
+! grep -qF 'retry 1 of 1' "$sf" || fail "a retry line"
+
+guard_failed "tdd: feat 6, a failed guard and a failing check"
+red_check
+run feat "$sf" 6 "$R"
+check tdd-feat6-guard-failed-checks 0
+guard_gate 'US1: guard failed' 'US1: checks fail: bash tests/a.sh'
+! grep -qF 'retry 1 of 1' "$sf" || fail "a retry line"
+
+guard_failed "tdd: feat 6, a failed guard after the story's retry"
+S log '- [x] 6 US1 [soft] — checks failed (retry 1 of 1): bash tests/a.sh'
+red_check
+run feat "$sf" 6 "$R"
+check tdd-feat6-guard-failed-retried 0
+guard_gate 'US1: guard failed' 'US1: checks fail after retry: bash tests/a.sh'
+[ "$(grep -c 'retry 1 of 1' "$sf")" = 1 ] || fail "a second retry line"
+
+guard_failed "tdd: feat 6, two failed guards and another design problem"
+sed -i 's/^Design problems: .*$/&; guard failed: tests\/a_test.sh::an empty cart totals zero — it errors; the plan names no total function/' "$R"
+red_check
+run feat "$sf" 6 "$R"
+guard_gate 'US1: guard failed' 'US1: checks fail: bash tests/a.sh'
+
+# another design problem keeps today's order: the retry first
+guard_failed "tdd: feat 6, another design problem and a failing check"
+sed -i 's/^Design problems: .*$/Design problems: the plan names no total function/' "$R"
+red_check
+run feat "$sf" 6 "$R"
+[ "$rc" = 0 ] && [ "${out%%$'\n'*}" = soft ] || fail "exit $rc or not soft"
+grep -qxF -- '- [x] 6 US1 [soft] — checks failed (retry 1 of 1): bash tests/a.sh' "$sf" || fail "no retry line"
+
+feat6 "tdd off: feat 6, a guard failed line and a failing check" medium
+put implementer/story-guard-failed 6-US1
+red_check
+run feat "$sf" 6 "$R"
+check tdd-feat6-guard-failed-off 0
+[ "${out%%$'\n'*}" = soft ] || fail "not soft with TDD off"
+grep -qxF -- '- [x] 6 US1 [soft] — checks failed (retry 1 of 1): bash tests/a.sh' "$sf" || fail "no retry line"
+
+# /fix 3, a Log from before the count sub-line: the old line is not handed to
+# the tester, and a report without it is verified
+fix_at "tdd: fix 3, an old count line is not the tester's" '3 Test'
+tdd_on
+S log '- [x] 2 implementer — not verified:' '    - n/a → live run → no credentials' "$PF1" \
+  '- [x] 2 Fix [soft] — applied; no deviations; checks pass'
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+inputs_check tdd-fix3-old-line
+grep -qF '  - n/a → live run → no credentials' <<<"$INS" || fail "the tester's list lacks the report's own item"
+! grep -qF 'passed first' <<<"$INS" || fail "the tester's list holds the old count line"
+put bug-assessor/test-verified 3-test
+run fix "$sf" 3 "$R"
+[ "$rc" = 0 ] || fail "exit $rc"
+grep -qxF -e '- [x] 3 Test [soft] — verified' "$sf" || fail "the tester's verdict is not verified"
+! grep -qF 'unaccounted' "$sf" || fail "the old count line came back unaccounted"
 
 # malformed items: a reformat with the Red runs (tdd) key, the keys in its block
 i=0
@@ -3766,6 +3867,51 @@ for e in 's/ → red: expected 20, got 30$/ → expected 20, got 30/' \
   reformat_why 'an item outside its format'
   tdd_keys_once
 done
+
+# the guard form's slips: no why, an empty one, `red: guard`, and an item
+# matching both forms
+for v in 'guard' 'guard ()' 'red: guard' 'red: guard (the list stays sorted)' \
+  'red: expected 20, got 30 → guard (the list stays sorted)' 'guard (the old → red: line)'; do
+  i=$((i + 1))
+  feat6 "tdd: feat 6, a malformed guard item ($v)" medium
+  tdd_on
+  put implementer/story-tdd 6-US1
+  sed -i "s/ → red: expected 20, got 30\$/ → $v/" "$R"
+  run feat "$sf" 6 "$R"
+  reformat_on 'Red runs \(tdd\)'
+  reformat_why 'an item outside its format'
+done
+
+# a guard only in a story report: not in review fixes, not in /fix
+GUARD_ITEM='- tests/a_test.sh::guard → guard (the list stays sorted)'
+GUARD_WHY='a guard item outside a story report (write red: passed first)'
+PRE=tdd_on review_case "tdd: feat 7 review fixes, a guard item" feat small '7 Code review'
+put code-reviewer/7a+7b-rule2 7-7a+7b
+put code-reviewer/7c+7d+7e-zero 7-7c+7d+7e
+run feat "$sf" "${CALL[@]}"
+put implementer/fix-pass 7-fixes
+tdd_field "$R" 'Red runs (tdd):' "$GUARD_ITEM"
+run feat "$sf" 7-fixes "$R"
+reformat_on 'Red runs \(tdd\)'
+reformat_why "$GUARD_WHY"
+
+fix_at "tdd: fix 2, a guard item" '2 Fix'
+tdd_on
+put implementer/bug-pass 2-fix
+tdd_field "$R" 'Red runs (tdd):' "$GUARD_ITEM"
+run fix "$sf" 2 "$R"
+reformat_on 'Red runs \(tdd\)'
+reformat_why "$GUARD_WHY"
+
+PRE=tdd_on review_case "tdd: fix 4 review fixes, a guard item" fix medium '4 Code review' "$A1_PASS" \
+  '- [x] 2 implementer — not verified: none' '- [x] 2 Fix [soft] — applied; no deviations; checks pass' '- [x] 3 Test [soft] — verified'
+put code-reviewer/7a+7b-plain 4-7a+7b
+run fix "$sf" "${CALL[@]}"
+put implementer/fix-pass 4-fixes
+tdd_field "$R" 'Red runs (tdd):' "$GUARD_ITEM"
+run fix "$sf" 4-fixes "$R"
+reformat_on 'Red runs \(tdd\)'
+reformat_why "$GUARD_WHY"
 
 feat6 "tdd: feat 6, Red runs (tdd) missing when on" medium
 tdd_on
@@ -3977,12 +4123,12 @@ tdd_field "$R" 'Red runs (tdd):' '- tests/page_test.sh::last page → red: expec
 run fix "$sf" 2 "$R"
 check tdd-fix2-redruns 0
 grep -qxF '    - n/a → live run → no credentials' "$sf" || fail "the report's own item is gone"
-grep -qxF "$PF1" "$sf" || fail "no passed first count line"
+grep -qxF "$TFL" "$sf" || fail "no count sub-line"
 [ "$(grep -c '^    - n/a → red run of ' "$sf")" = 0 ] || fail "a red-run sub-line for a passed first test"
-# the phase 3 tester's list leaves the count line out: it names no test to
+# the phase 3 tester's list leaves the count sub-line out: it names no test to
 # run, so the tester could only call it missing (issue #146, B1)
 grep -qF '  - n/a → live run → no credentials' <<<"$INS" || fail "the tester's list lacks the report's own item"
-! grep -qF 'passed first' <<<"$INS" || fail "the tester's list holds the passed first count line"
+! grep -qF 'passed first' <<<"$INS" || fail "the tester's list holds the count sub-line"
 # and a tester report without it is verified, not unaccounted
 put bug-assessor/test-verified 3-test
 run fix "$sf" 3 "$R"
@@ -3993,6 +4139,7 @@ grep -qxF -e '- [x] 3 Test [soft] — verified' "$sf" || fail "the tester's verd
 # the /fix shipper's list leaves the count line out for the test-first key
 # (issue #148)
 fix_at "tdd: fix 5, the shipper gets the passed first count as a key" '5 Ship'
+tdd_on
 S log '- [x] 2 implementer — not verified:' '    - n/a → live run → no credentials' "$PF1" \
   '- [x] 2 Fix [soft] — applied; no deviations; checks pass' '- [x] 3 Test [soft] — verified'
 run resume "$sf"
@@ -4000,7 +4147,7 @@ run resume "$sf"
 inputs_check "tdd-fix5-passed-first"
 grep -qF '  - n/a → live run → no credentials' <<<"$INS" || fail "the ship spawn lost the report's own item"
 ! grep -qF 'passed first' <<<"$INS" || fail "the ship spawn lists the count line"
-grep -qxF '  test-first: 0 red runs not run, 1 test passed first' <<<"$out" || fail "the ship spawn lacks the test-first key"
+grep -qxF '  test-first: 0 red runs not run, 1 test passed first, 0 guards' <<<"$out" || fail "the ship spawn lacks the test-first key"
 
 fix_at "tdd: fix 2, Red runs (tdd) missing when on" '2 Fix'
 tdd_on
@@ -4056,15 +4203,16 @@ put implementer/fix-pass 7-fixes
 tdd_field "$R" 'Red runs (tdd):' '- tests/a_test.sh::guard → red: passed first (the code was already written)'
 run feat "$sf" 7-fixes "$R"
 check tdd-feat7-fixes-redruns 0
-grep -qxF "$PF1" "$sf" || fail "no passed first count line"
+grep -qxF "$TFL" "$sf" || fail "no count sub-line"
 # the ship spawn: no red-run item in its not verified items (they stay at the
 # gate, issue #148), one test-first key with the count
 [ ! -e "$ex/tdd-feat7-fixes-redruns.in" ] || fail "the ship spawn has an inputs file with only red-run items"
-grep -qxF '  test-first: 0 red runs not run, 1 test passed first' <<<"$out" || fail "the ship spawn lacks the test-first key"
+grep -qxF '  test-first: 0 red runs not run, 1 test passed first, 0 guards' <<<"$out" || fail "the ship spawn lacks the test-first key"
 
 # /feat 8: the red-run items of every who leave the shipper's list; their
 # counts, summed, make one test-first key; the other items stay (issue #148)
 new_case "tdd: feat 8, red runs leave the shipper's list for one test-first key" feat
+tdd_on
 S set 'Current phase' '8 Ship'
 S log '- [x] 6 US1 — not verified:' '    - T004 → manual run → no terminal' \
   '    - n/a → red run of tests/b_test.sh → not run (no runner on this machine)' "$PF1" \
@@ -4073,7 +4221,7 @@ S log '- [x] 6 US1 — not verified:' '    - T004 → manual run → no terminal
   '- [x] 7 review fixes — B1 → applied; not verified:' "$PF1"
 run resume "$sf"
 check tdd-feat8-redruns 0
-grep -qxF '  test-first: 2 red runs not run, 4 tests passed first' <<<"$out" || fail "the test-first key does not sum the counts"
+grep -qxF '  test-first: 2 red runs not run, 4 tests passed first, 0 guards' <<<"$out" || fail "the test-first key does not sum the counts"
 [ "$(grep -c '^  test-first: ' <<<"$out")" = 1 ] || fail "not one test-first key"
 grep -qxF '  - T004 → manual run → no terminal' <<<"$INS" || fail "the shipper's list lost a task item"
 ! grep -qF 'red run' <<<"$INS" || fail "the shipper's list holds a red-run item"
@@ -4082,13 +4230,42 @@ grep -qxF '  - T004 → manual run → no terminal' <<<"$INS" || fail "the shipp
 
 # only red-run items: no not verified items at all, the key alone
 new_case "tdd: feat 8, only red runs, the key alone" feat
+tdd_on
 S set 'Current phase' '8 Ship'
 S log '- [x] 6 US1 — not verified:' '    - n/a → red run of tests/b_test.sh → not run (no runner on this machine)'
 run resume "$sf"
 [ "$rc" = 0 ] || fail "exit $rc"
 inputs_check tdd-feat8-redruns-only
 [ -z "$INS" ] || fail "an inputs file with only red-run items"
-grep -qxF '  test-first: 1 red run not run, 0 tests passed first' <<<"$out" || fail "no test-first key"
+grep -qxF '  test-first: 1 red run not run, 0 tests passed first, 0 guards' <<<"$out" || fail "no test-first key"
+
+# count sub-lines of stories and review fixes, not run items and one old line:
+# the three sums, and no count line in the shipper's list
+new_case "tdd: feat 8, count sub-lines and an old line make the three sums" feat
+tdd_on
+S set 'Current phase' '8 Ship'
+S log '- [x] 6 US1 — not verified:' '    - T004 → manual run → no terminal' \
+  '    - n/a → red run of tests/b_test.sh → not run (no runner on this machine)' \
+  '    - test first: passed first 1, guard 2' \
+  '- [x] 6 US2 — not verified:' '    - n/a → red run of tests/c_test.sh → not run (the service is not up)' "$PF1" \
+  '- [x] 6 US3 — not verified: none' '    - test first: passed first 0, guard 3' \
+  '- [x] 7 review fixes — B1 → applied; not verified: none' "$TFL"
+run resume "$sf"
+check tdd-feat8-guards 0
+grep -qxF '  test-first: 2 red runs not run, 3 tests passed first, 5 guards' <<<"$out" || fail "the test-first key does not hold the three sums"
+grep -qxF '  - T004 → manual run → no terminal' <<<"$INS" || fail "the shipper's list lost a task item"
+! grep -qE 'test first|passed first' <<<"$INS" || fail "the shipper's list holds a count line"
+
+# only guards: the key alone, no not verified items
+new_case "tdd: feat 8, only guards, the key alone" feat
+tdd_on
+S set 'Current phase' '8 Ship'
+S log '- [x] 6 US1 — not verified: none' '    - test first: passed first 0, guard 1'
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+inputs_check tdd-feat8-only-guards
+[ -z "$INS" ] || fail "an inputs file with only guards"
+grep -qxF '  test-first: 0 red runs not run, 0 tests passed first, 1 guard' <<<"$out" || fail "no test-first key for a guard"
 
 # no red-run item: no key
 new_case "tdd: feat 8, no red runs, no test-first key" feat

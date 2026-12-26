@@ -305,13 +305,19 @@ A non-empty list is not a surprise. Failing checks get one retry
 report without its `Not verified:` line, a hard gate, recommending a fresh
 implementer for that story. Never accept a weakened test or check. At a
 story gate: `approved` → the next story, `changed` → that story again with
-the user's changes, "back to 6" → from the first story. A check failing
-only on tests already red on the base (`US<n>: known red on <base7>:
-<tests>`) gets no retry and gates once per base: name the tests, and
-recommend `approved` (carry on; suggest an issue for the red test) or
-`changed` (fix it here). `step.sh` logs an `approved` and holds it for
-the later stories, the review fixes and the ship (it passes the list to
-their spawns): never carry it forward yourself.
+the user's changes, "back to 6" → from the first story. A failed guard
+(`US<n>: guard failed`) gates at once, failing checks included: show each
+`guard failed:` entry. Either the mark or the plan is wrong: recommend
+`changed` (the story runs again, and its implementer applies the user's
+decision to the test and its mark), or `back to 5` or `back to 3` to redo
+the tasks or the plan. Say that `approved` keeps the story as built, and
+that a guard still failing then fails the checks of the next stories, the
+review fixes and the ship. A check failing only on tests already red on the
+base (`US<n>: known red on <base7>: <tests>`) gets no retry and gates once
+per base: name the tests, and recommend `approved` (carry on; suggest an
+issue for the red test) or `changed` (fix it here). `step.sh` logs an
+`approved` and holds it for the later stories, the review fixes and the
+ship (it passes the list to their spawns): never carry it forward yourself.
 
 ## 7. Code review
 

@@ -56,7 +56,8 @@ given, as one plain command with no `$(…)`:
 working suite. Each test task comes right before the implementation task
 it drives (test, its code, next test), never after code that already
 builds what it checks, and is never `[P]` with any other task of its
-package. A task that changes existing behaviour updates the existing
+package. A `(guard)` task comes first in its story and is the one test
+task allowed after the code it checks. A task that changes existing behaviour updates the existing
 tests and goldens it breaks in that same task. A story with no behaviour
 to test is a `Tests (tdd)` item.
 

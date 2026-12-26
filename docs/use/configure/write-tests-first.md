@@ -67,29 +67,49 @@ When on:
   tasks of one package are not marked parallel. In a compiled language a
   package's tests build together, so writing them all first would stop
   each from failing for its own reason. A test never comes after code
-  that already does what it checks, since it could only pass first. A
+  that already does what it checks, since it could only pass first. The
+  one exception is a guard: a test of something that already works and
+  must keep working (a case that must never happen, a refusal the change
+  goes around). It is marked `(guard)` in the tasks before any code, and
+  written first in its story, even when an earlier story built that
+  behaviour. A test that needs something the story adds is not a guard. A
   task that changes existing behaviour (a rename, a removed flag) updates
   the existing tests and goldens it breaks in that same task, so each
   story ends with its checks green. A story with nothing to test
   (docs, config, a pure refactor) gets none and is shown at the gate as
   `US<n>: tests: none — <why>`; that never stops the run.
-- `/feat` phase 6: for each new test the implementer reports one of `red:
-  <the failure it saw>`, `red: passed first (<why>)` or `red: not run
-  (<why>)`. Each `not run` becomes a Not verified item at the gate after
-  the story; the `passed first` ones are one counted item there, since
-  lens 7a judges each as a weak test. Neither stops the run on its own. A
-  red run can't be repeated once the code exists, so these items stay at
-  the gates: the PR's Not verified section leaves them out, and its
-  summary gets one `Test first:` line with the counts (none when both are
-  0). A test is named `<file>::<test name>`. When a test can't build
+- `/feat` phase 6: each new test is reported in one of four forms:
+  - `red: <the failure it saw>`: it failed before the code, as expected;
+  - `red: passed first (<why>)`: it passed before the code existed;
+  - `red: not run (<why>)`: it could not be run;
+  - `guard (<what already held>)`: a test marked `(guard)` that passed
+    before the story's code. A marked test first run after that code, or
+    unmarked, is `passed first`.
+
+  Only `not run` tests are Not verified items at the gate after the
+  story; guards and `passed first` tests are only counted, and none of the
+  three stops the run on its own. A guard that does not hold, meaning the
+  behaviour it was to protect is not there, does stop the run: either the
+  mark or the plan is wrong, and you are asked what to change. Approving
+  with that test still failing makes later checks fail (the next stories,
+  the review fixes, the ship).
+
+  A red run can't be repeated once the code exists, so `not run` items stay
+  at the gates: the PR's Not verified section leaves them out, and its
+  summary gets one line with the three counts, such as `Test first: 0 red
+  runs not run, 2 tests passed first, 9 guards.` (no line when all three
+  are 0). A test is named `<file>::<test name>`. When a test can't build
   because another task's code isn't written yet (an older tasks.md
   listing all tests first), the implementer writes that code or sets the
   blocking test aside, then runs the test red; `not run` is only for an
   environment that can't run tests (a service not up, no runner).
-- `/feat` phase 7: the correctness and spec reviewer (lens 7a) checks that
-  each new behaviour has a test and each new test has a red run, and
-  judges a `passed first` test a weak one. Review fixes report the red run
-  of any test they add.
+- `/feat` phase 7: the correctness and spec reviewer checks that each new
+  behaviour has a test and each new test has a red run, and that each
+  guard is marked and protects real behaviour. A test that passed first,
+  or has no red run, is strengthened or kept, never turned into a question
+  for you; the PR's code review section lists the kept ones with the
+  reason. Review fixes report the red run of any test they add; nothing is
+  marked there, so such a test that passes first shows as `passed first`.
 - `/fix` phase 1: the assessor writes the reproduction test into the bug
   dir, runs it red there on the unfixed code, and names it in
   `assessment.md`; the gate shows `Repro test: <path> → red: <failure>`,
@@ -98,7 +118,8 @@ When on:
   conventions put tests of that module (no copy left in the bug dir), runs
   it red again on the unfixed code, then applies the fix. The test ships
   in the PR.
-- `/fix` phase 4: as `/feat` phase 7.
+- `/fix` phase 4: as `/feat` phase 7. Nothing is marked `(guard)` in
+  `/fix`, so a test that passes first shows as `passed first`.
 - A security bug's reproduction test never ships: it would be a working
   exploit in an open PR. The assessor reproduces the bug as before and
   reports `Repro test: none — security bug: test withheld`. If one is

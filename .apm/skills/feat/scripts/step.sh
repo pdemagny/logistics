@@ -1014,15 +1014,28 @@ report_author() {
   done
 }
 
-# who_items <i>: NV = the not-verified items under who-line i (wrote: skipped)
+# who_items <i>: NV = the not-verified items under who-line i (wrote: skipped);
+# WI_PF, WI_G = the tests passed first and the guards of its count sub-line
+# (`test first: …`, or the old `n/a → red runs → …` line), which are no items
+TFC_RE='^test first: passed first ([0-9]+), guard ([0-9]+)$'
+TFC_OLD_RE='^n/a → red runs → ([0-9]+) tests? passed first \(.*\)$'
+WI_PF=0 WI_G=0
 who_items() {
-  local j
-  NV=()
+  local j it
+  NV=() WI_PF=0 WI_G=0
   subs_of "$1"
   for j in ${SUBS[@]+"${SUBS[@]}"}; do
     case ${LG[j]} in
       '    - wrote: '* | '    - answer: '* | '    - override: '*) ;;
-      '    - '*) NV+=("${LG[j]#'    - '}") ;;
+      '    - '*)
+        it=${LG[j]#'    - '}
+        if [[ $it =~ $TFC_RE ]]; then
+          WI_PF=$((WI_PF + 10#${BASH_REMATCH[1]})) WI_G=$((WI_G + 10#${BASH_REMATCH[2]}))
+        elif [[ $it =~ $TFC_OLD_RE ]]; then
+          WI_PF=$((WI_PF + 10#${BASH_REMATCH[1]}))
+        else
+          NV+=("$it")
+        fi ;;
     esac
   done
 }
@@ -1301,29 +1314,45 @@ pitem_want() {
   done
 }
 
-# Red runs (tdd) items: `<test> → red: <result>`; RR_TEST and RR_RES = the
-# parts of the item red_run splits (data-model.md of specs/028-tdd-opt-in)
+# Red runs (tdd) items: `<test> → red: <result>` or `<test> → guard (<why>)`;
+# RR_TEST and RR_RES = the parts of the item red_run splits (RR_RES of a guard
+# is `guard (<why>)`)
 RR_RE='^(.+) → red: (.+)$'
+RR_GUARD_RE='^(.+) → guard (\(.+\))$'
 RR_WHY_RE='^(passed first|not run) \(.+\)$'
 RR_TEST='' RR_RES=''
 
 # red_run <item>: 0 when the item is in its format, RR_TEST and RR_RES set;
-# a result starting `passed first` or `not run` is that word and its `(<why>)`
+# a result starting `passed first` or `not run` is that word and its `(<why>)`;
+# `red: guard` and an item matching both forms are outside the format
 red_run() {
   RR_TEST='' RR_RES=''
+  if [[ $1 =~ $RR_GUARD_RE ]]; then
+    RR_TEST=${BASH_REMATCH[1]} RR_RES="guard ${BASH_REMATCH[2]}"
+    [[ ! $1 =~ $RR_RE ]]
+    return
+  fi
   [[ $1 =~ $RR_RE ]] || return 1
   RR_TEST=${BASH_REMATCH[1]} RR_RES=${BASH_REMATCH[2]}
   case $RR_RES in
+    guard | 'guard ('*) return 1 ;;
     'passed first'* | 'not run'*) [[ $RR_RES =~ $RR_WHY_RE ]] ;;
   esac
 }
 
-# red_runs_want: each Red runs (tdd) item must be in its format
+# red_runs_want <mode>: each Red runs (tdd) item must be in its format, and a
+# guard item only comes from a story report
 red_runs_want() {
-  local it
+  local it why
   pitems 'Red runs (tdd)'
   for it in ${IT[@]+"${IT[@]}"}; do
-    if ! red_run "$it"; then pbad "$VL" 'Red runs (tdd)' "- $it" 'an item outside its format'; return 0; fi
+    why=
+    if ! red_run "$it"; then
+      why='an item outside its format'
+    elif [[ $1 != story && $RR_RES == 'guard ('* ]]; then
+      why='a guard item outside a story report (write red: passed first)'
+    fi
+    if [[ -n $why ]]; then pbad "$VL" 'Red runs (tdd)' "- $it" "$why"; return 0; fi
   done
 }
 
@@ -1379,7 +1408,7 @@ validate() {
       pitem_want Checks "$CHECK_RE"
       pitem_want 'Known red' '^.+ — .+ — .+$'
       pitem_want 'Not verified' "$NV_RE"
-      if [[ -n $F_TDD ]]; then red_runs_want; fi
+      if [[ -n $F_TDD ]]; then red_runs_want "${2-}"; fi
       pwant 'Status (bug mode)' '^(applied|partial|not-applied)$'
       pitem_want 'Deviations (bug mode)' '^(scope|detail): .+$'
       pwant 'Slug (bug mode)' '^(ok|mismatch \(.*\))$'
@@ -1587,10 +1616,10 @@ wrote_subs() {
 # sub-lines either way; NV_SEEN = 1 when the report has a Not verified line,
 # IT then holding its items. TDD on: each Red runs (tdd) item that was not
 # run joins the list as `n/a → red run of <test> → <result>`; the ones that
-# passed first (a weak-test question lens 7a already asks) as one counted
-# line, `n/a → red runs → <n> test(s) passed first (see …)`
+# passed first and the guards are only counted, on a sub-line after the list,
+# `test first: passed first <p>, guard <g>`, which is no item
 log_who() {
-  local it who_nv=() pf=0
+  local it who_nv=() pf=0 g=0
   NV_SEEN=0
   wrote_subs "${RP_PATH[0]}"
   if pget 'Not verified'; then
@@ -1603,14 +1632,10 @@ log_who() {
         red_run "$it" || continue
         case $RR_RES in
           'passed first ('*) pf=$((pf + 1)) ;;
+          'guard ('*) g=$((g + 1)) ;;
           'not run ('*) who_nv+=("n/a → red run of $RR_TEST → $RR_RES") ;;
         esac
       done
-      if (( pf == 1 )); then
-        who_nv+=("n/a → red runs → 1 test passed first (see the code review's weak-test findings)")
-      elif (( pf > 1 )); then
-        who_nv+=("n/a → red runs → $pf tests passed first (see the code review's weak-test findings)")
-      fi
     fi
     IT=(${who_nv[@]+"${who_nv[@]}"})
     if (( ${#IT[@]} )); then
@@ -1619,6 +1644,7 @@ log_who() {
     else
       qlog "- [x] $1 — ${2}not verified: none"
     fi
+    if (( pf + g )); then qlog "    - test first: passed first $pf, guard $g"; fi
   else
     qlog "- [x] $1 — Not verified line missing"
   fi
@@ -2129,13 +2155,14 @@ enter() {
 # not_verified_lists: NVL = the latest not-verified list of each implementer
 # who (stories, review fixes; /fix: since the latest back to), without the
 # red-run items log_who adds: no ship-time check can repeat a red run, so
-# they stay at the gate. TF_NR, TF_PF = the red runs not run and the tests
-# passed first those items count
+# they stay at the gate. TF_NR = the red runs not run those items count;
+# TF_PF, TF_G = the tests passed first and the guards of the count lines
 not_verified_lists() {
-  local i h whos=() w seen it n
+  local i h whos=() w seen it
   NVL=()
   TF_NR=0
   TF_PF=0
+  TF_G=0
   back_cut
   for (( i = ${#LG[@]} - 1; i >= R0; i-- )); do
     # a gate line of the same head is no who-line
@@ -2153,13 +2180,10 @@ not_verified_lists() {
     (( ! seen )) || continue
     whos+=("$h")
     who_items "$i"
+    TF_PF=$((TF_PF + WI_PF)) TF_G=$((TF_G + WI_G))
     for it in ${NV[@]+"${NV[@]}"}; do
       case $it in
         'n/a → red run of '*' → not run ('*) TF_NR=$((TF_NR + 1)) ;;
-        'n/a → red runs → '*' passed first ('*)
-          n=${it#'n/a → red runs → '}
-          n=${n%% *}
-          if [[ $n =~ ^[0-9]+$ ]]; then TF_PF=$((TF_PF + n)); else NVL+=("$it"); fi ;;
         *) NVL+=("$it") ;;
       esac
     done
@@ -2167,13 +2191,15 @@ not_verified_lists() {
 }
 
 # test_first_key: the shipper's `test-first:` key, one summary of the red-run
-# items not_verified_lists left out; none when both counts are 0
+# items not_verified_lists left out and of the guards; none when all three
+# counts are 0
 test_first_key() {
-  local nr='red runs' pf=tests
-  (( TF_NR + TF_PF )) || return 0
+  local nr='red runs' pf=tests g=guards
+  (( TF_NR + TF_PF + TF_G )) || return 0
   if (( TF_NR == 1 )); then nr='red run'; fi
   if (( TF_PF == 1 )); then pf='test'; fi
-  skey 'test-first' "$TF_NR $nr not run, $TF_PF $pf passed first"
+  if (( TF_G == 1 )); then g='guard'; fi
+  skey 'test-first' "$TF_NR $nr not run, $TF_PF $pf passed first, $TF_G $g"
 }
 
 enter_ship() {
@@ -2517,8 +2543,8 @@ next_step() {
 }
 
 # latest_who: NV = the latest /fix implementer list since the latest back to,
-# for the phase 3 tester: without the red-run items, the counted `red runs →
-# <n> test(s) passed first` line and each `red run of <test> → not run (…)`:
+# for the phase 3 tester: without the red-run items, each `red run of <test>
+# → not run (…)` (who_items already leaves the count lines out):
 # a red run can't be repeated once the fix exists (the code review judges
 # them; the shipper gets their counts, not_verified_lists)
 latest_who() {
@@ -2532,7 +2558,6 @@ latest_who() {
         who_items "$i"
         for it in ${NV[@]+"${NV[@]}"}; do
           case $it in
-            'n/a → red runs → '*' passed first ('*) ;;
             'n/a → red run of '*' → not run ('*) ;;
             *) kept+=("$it") ;;
           esac
@@ -4176,7 +4201,7 @@ story_retry_used() {
 }
 
 dec_feat_6() {
-  local f u nv=0 k=0 n=0 nxt=last x done_all=1 checks=pass h
+  local f u nv=0 k=0 n=0 nxt=last x done_all=1 checks=pass h gf
   f=${RP_PATH[0]##*/}
   report_key "$f"
   u=${RK#6-}
@@ -4192,12 +4217,20 @@ dec_feat_6() {
     fail_items ${IT[@]+"${IT[@]}"}
     if (( ${#FC[@]} )); then checks=fail; elif (( ${#KC[@]} )); then checks='pass but known red'; fi
     out 17 "tasks: $n done, $k not verified; checks $checks"
+    # a failed guard (TDD) is the user's to decide: hard before the retry
+    gf=0
+    if [[ -n $F_TDD ]]; then
+      pget 'Design problems'
+      if [[ $V == *'guard failed:'* ]]; then gf=1; reason "$u: guard failed"; fi
+    fi
     if (( ! nv )); then
       reason "$u: Not verified line missing"
     elif (( ${#FC[@]} )); then
       comma "${FC[@]}"
       if story_retry_used "$u"; then
         reason "$u: checks fail after retry: $J"
+      elif (( gf )); then
+        reason "$u: checks fail: $J"
       else
         VERDICT=soft
         qlog "- [x] 6 $u [soft] — checks failed (retry 1 of 1): $J"
@@ -4205,7 +4238,7 @@ dec_feat_6() {
     else
       kr_reason "$u: "
       pget 'Design problems'
-      if [[ $V != none ]]; then reason "$u: design problem"; fi
+      if (( ! gf )) && [[ $V != none ]]; then reason "$u: design problem"; fi
       size_col
       h=0
       if [[ $SC == large ]]; then h=1; fi

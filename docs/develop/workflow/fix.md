@@ -72,11 +72,15 @@ with the PR. A security bug's reproduction test never ships: the assessor
 withholds it (`Repro test: none — security bug: test withheld`), one
 kept anyway makes the assess gate hard, and the implementer, told
 `security bug: yes` by `step.sh`, moves none and deletes the bug-dir copy
-whatever the gate's answer was. The implementers' red-run items stay at
-the gates: phase 3's tester never gets them (a red run can't be repeated
-once the fix exists), and the shipper gets only their counts, as one
-`Test first:` line in the PR. See [Writing tests
-first](../../use/configure/write-tests-first.md).
+whatever the gate's answer was. `/fix` has no tasks to mark, so no test is
+a `guard`: each new test is `red:`, `red: passed first` or `red: not run`,
+and a `guard` item asks for a reformat. A test that passes first is
+counted and is never a question at the code review (`apply` or `skip`).
+No red-run item reaches phase 3's tester (a red run can't be repeated once
+the fix exists) or the PR's Not verified section: only `not run` items are
+Not verified items, and the shipper gets only the counts, as one
+`Test first:` line in the PR. See
+[Writing tests first](../../use/configure/write-tests-first.md).
 
 ## Phases at a glance
 

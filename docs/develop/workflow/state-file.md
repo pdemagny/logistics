@@ -41,6 +41,13 @@ each boundary and adds the rules' path (`tdd rules:`) and the command
 7a reviewer's spawns. The `/fix` bug implementer's spawn also gets
 `security bug: yes | no` from the latest assess facts.
 
+With TDD on, an implementer's who-line may carry one count sub-line,
+`    - test first: passed first <p>, guard <g>`, written when either count
+is above 0 (`<g>` is 0 outside a story). Those tests are not Not verified
+items; the sub-line keeps their number so that `step.sh` can sum it, with
+the `not run` items, into the shipper's `test-first:` key. An older Log's
+`n/a → red runs → <n> tests passed first (…)` line is still counted.
+
 Each gate line carries its tag, `[soft]` or `[hard]`, after the phase
 name, and its sub-lines say what happened at it:
 
