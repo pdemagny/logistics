@@ -1,0 +1,6 @@
+hard:
+- US1: guard failed
+- US1: checks fail after retry: bash tests/a.sh
+tasks: 1 done, 0 not verified; checks fail
+stories: US1, US2; next US2
+answer call:	6	@TOP@/specs/x/reports/6-US1.md	sum=6-US1.md:@SUM@

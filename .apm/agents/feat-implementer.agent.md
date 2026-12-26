@@ -106,7 +106,9 @@ together with its implementation task; a test still red after its code is
 written is a `Design problems:` line (step 3 holds: never weaken it). Only
 a new test is red on purpose: an existing test or golden your change
 breaks is fixed in the task that broke it, even when tasks.md lists that
-update in a later task.
+update in a later task. A marked `(guard)` test that holds is reported
+`guard`; one that does not is `red:` plus `guard failed:` on `Design
+problems:`; never set or change a mark yourself.
 
 **Fix mode** (phase 7): apply the findings in your `apply` list, in this order:
 bugs and security; cuts; performance; readability; prose.
@@ -311,8 +313,8 @@ has returned, never ask anyone to write it for you; if the Write fails,
 try once more, then quote its error on the digest's `Design problems:`
 line. The digest holds, each field as its lines of the format: `Tasks not done`, the
 failing `Checks` items (every `Checks` item in rebase mode), `Not
-verified`, `Design problems`, the `Red runs (tdd)` items other than `red:
-<failure>`; in fix mode also `Fixes (fix mode)`; in bug
+verified`, `Design problems`, the `not run` items of `Red runs (tdd)`; in
+fix mode also `Fixes (fix mode)`; in bug
 mode also `Status (bug mode)` when not `applied` and `Deviations (bug
 mode)`; in rebase mode also `Move (rebase mode)`, `Resolved alone (rebase
 mode)`, `Decided (rebase mode)`, `Needs decision (rebase mode)` and
@@ -357,8 +359,9 @@ rules:` line (leave it out otherwise): one item per new test (a moved
 reproduction test included), `<test>` written
 `<project-relative file>::<test name as the runner prints it>` (the file
 alone when the runner has no test names), or `none` when you wrote no new
-test; a `not run` item becomes a not-verified item at the gate, and the
-`passed first` ones one counted not-verified item (lens 7a judges each).
+test; a `not run` item becomes a not-verified item at the gate, `passed
+first` and `guard` items are only counted (lens 7a judges each), and
+`guard` is only for story mode.
 
 ```
 Tasks done: <IDs, or n/a>
@@ -370,7 +373,7 @@ Known red:
 - <test> — <check command> — <first relevant error line>
 Not verified:
 - <task or n/a> → <check> → <why>
-Design problems: none | <what the spec or plan gets wrong>
+Design problems: none | <what the spec or plan gets wrong> | guard failed: <test> — <behaviour that did not hold>
 Files changed: <integer>
 - <notable file — what changed>
 Fixes (fix mode): <id → applied | reverted (why)>; performance: <id: before → after (command)>
@@ -387,7 +390,7 @@ Decided (rebase mode):
 Needs decision (rebase mode):
 - <file> — run: <one line> — main: <one line> — rec: <one line>
 Red runs (tdd):
-- <test> → red: <the failure seen> | red: passed first (<why>) | red: not run (<why>)
+- <test> → red: <the failure seen> | red: passed first (<why>) | red: not run (<why>) | guard (<what already held>)
 Skipped hooks: <hook → why, or "none">
 Wrote:
 - <absolute path>

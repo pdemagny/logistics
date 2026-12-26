@@ -68,7 +68,7 @@ holds a size table or a gate table: `step.sh` applies them.
 | 3 | Plan          | `feat-planner`                                                                        | `speckit-plan`                                                     | `plan.md` and design docs                     | none by default (hard for large, opening with the spec summary after a soft phase 2)                                       |
 | 4 | Design review | `feat-design-reviewer` ×1 (small) or ×3, then `feat-planner` writes accepted findings | `security-and-hardening` (cost and design checklists in the agent) | a paraphrase, findings D1… with recommendations | one gate with 3: hard only on a finding that needs you (`user`), a user-call assumption, a constitution violation, a blocker, a size increase, a paraphrase that contradicts the brief or an unchecked checklist item after a soft phase 2, else soft and the `apply` findings are applied (hard for large by default) |
 | 5 | Tasks         | `feat-tasker`                                                                         | `speckit-tasks`, `speckit-analyze`                                 | `tasks.md`, analysis clean                    | hard on CRITICAL/HIGH, analyze not run, a size increase, an unanswered checklist item or tasks.md not matching the tasker's report (`story.sh`); for large by default         |
-| 6 | Implement     | `feat-implementer` ×1 per user story, in turn                                         | `speckit-implement`                                                | the code, tasks ticked when their checks ran, a Not verified list | soft (hard per story for large by default; hard on a design problem)                                                       |
+| 6 | Implement     | `feat-implementer` ×1 per user story, in turn                                         | `speckit-implement`                                                | the code, tasks ticked when their checks ran, a Not verified list | soft (hard per story for large by default; hard on a design problem or a failed guard)                                     |
 | 7 | Code review   | `feat-code-reviewer` ×2 (small) or ×5, then `feat-implementer` applies the fixes         | `security-and-hardening`, `performance-optimization`               | findings B, S, P, C, R with recommendations; fixes applied | small/medium: **hard** on a finding that needs you (`user`), an `S` finding or an unmet criterion, else soft; large: **hard** by default |
 | 8 | Ship          | `feat-shipper`                                                                        | —                                                                  | docs updated, commits, push, PR               | none                                                                                                                       |
 
@@ -271,7 +271,7 @@ each cell below applies only to runs of that size.
 | `feat.3` Plan | none (merged with 4) · none · **hard** `large` | large: no gate 3, merged with 4 like small; its reasons are checked at gate 4. Small, medium: nothing | small, medium: the large gate 3, reason `gates: hard`; large: reasons `large; gates: hard`. Gate 4 then skips what gate 3 approved | when gate 3 stops: assumption needs you, constitution, blocker, checklist item (with no gate 3, these are checked at gate 4) |
 | `feat.4` Design review | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | `rec: user`, assumption needs you, constitution, blocker, size increase, paraphrase contradicts, checklist item, fact missing |
 | `feat.5` Tasks | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | CRITICAL/HIGH, analyze not run, `story.sh` mismatch, unanswered checklist, size increase, fact missing |
-| `feat.6` Implement (per story) | soft* · soft* · **hard** `large` after each story | large: no stop between stories. Small, medium: nothing | stops after each story | Not verified line missing, checks fail after retry, design problem, known red (once per base) |
+| `feat.6` Implement (per story) | soft* · soft* · **hard** `large` after each story | large: no stop between stories. Small, medium: nothing | stops after each story | Not verified line missing, checks fail after retry, design problem, failed guard (TDD on), known red (once per base) |
 | `feat.7` Code review | soft* · soft* · **hard** `large` | large: soft* (applies `apply` recommendations). Small, medium: nothing | stops (after 7e on medium and large) | `rec: user`, `S` finding, criterion not met, empty diff |
 | `feat.8` Ship | not settable | — | — | ship blocked |
 | `fix.1` Assess (by proposed size) | soft* · **hard** `proposed size` · **hard** `proposed size` | medium, large: soft*. Small: nothing | stops | every other row: untrusted author, needs approval, security risk area, issue to create, needs reproduction, open questions, several bugs, confidence, reproduction, remediations, public behaviour change, sections, slug |
@@ -316,8 +316,8 @@ never touches and its cost:
 A `tdd:` block (`enabled`, `command`) is read and fixed the same way. On,
 it hands the TDD rules by path to the tasker, the implementer, the bug
 assessor and lens 7a, so each new test is written and seen failing before
-its code; it adds no gate, agent or size row, and its red-run problems
-show as Not verified items:
+its code; it adds no gate, agent or size row, and only its `not run` red
+runs show as Not verified items:
 [Writing tests first](../../use/configure/write-tests-first.md).
 
 ## /fix size matrix

@@ -1,5 +1,5 @@
 soft
-tasks: 2 done, 3 not verified; checks pass
+tasks: 2 done, 2 not verified; checks pass
 stories: US1, US2; next US2
 spawn: feat-implementer
   row: 6

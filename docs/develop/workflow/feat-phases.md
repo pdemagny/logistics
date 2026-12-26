@@ -255,13 +255,29 @@ With a `tdd:` block on, the tasker puts each test task right before the
 implementation task it drives (never after code that already builds what
 it checks, never `[P]` with any other task of the same package), and a
 task that changes existing behaviour updates the tests and goldens it
-breaks. The implementer reports a red run for each new test (each `not
-run` lands in its Not verified list, the `passed first` ones as one
-counted item) and fixes an existing test its change breaks rather than
-leave it red for a later story; lens 7a checks the red runs. These items stay at the gates: no ship check can repeat a red
-run, so `step.sh` keeps them out of the shipper's list and hands it their
-counts as one `test-first:` key, which the PR shows as a single `Test
-first:` line; see [Writing tests first](../../use/configure/write-tests-first.md).
+breaks. A test of behaviour that already holds before the story's code,
+and that the story must not break, is marked `(guard)`: it comes first in
+its story, may follow the code that built the behaviour, and a pure
+refactor gets none. The implementer never changes a mark, except on your
+`changed` answer saying it is wrong.
+
+The implementer reports each new test as `red: <the failure seen>`,
+`red: passed first (<why>)`, `red: not run (<why>)` or
+`guard (<what already held>)`, and fixes an existing test its change breaks
+rather than leave it red for a later story. `guard` is only for a marked
+test that passed before the story's first implementation task; unmarked
+tests, tests added beyond the tasks and review fixes' tests are
+`passed first`. A marked test that does not hold is `red:` plus `guard
+failed: <test> — <behaviour>` under `Design problems:`, which makes the
+story's gate hard even with a failing check, before any retry.
+
+Only `not run` items land in the Not verified list. `step.sh` counts the
+`passed first` and `guard` ones into a Log sub-line, keeps all these items
+out of the shipper's list and hands it the three counts as one
+`test-first:` key, which the PR shows as a single `Test first:` line. Lens
+7a checks the red runs and the guards' marks: a test that passed first or
+has no red run gets `apply` or `skip`, never `user`. See
+[Writing tests first](../../use/configure/write-tests-first.md).
 
 ## 7 Code review (`feat-code-reviewer`)
 The last story's `step.sh` call, run by its implementer, makes the
