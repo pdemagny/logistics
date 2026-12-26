@@ -3421,6 +3421,32 @@ refused_all 'picked is not valid before lens 7e ran' 'answer: picked B1 (user: "
 run feat "$sf" "${CALL[@]}" 'answer: approved (user: "go on")'
 check hum-feat7-before-7e 0
 
+# a gate made before 7e ran, one finding rec: user (B2): approved alone goes on
+# to 7e; the gate after it lists B2 and wants its answer
+review_case "gate before 7e: a failed check and a user finding" feat medium '7 Code review'
+put code-reviewer/7a-plain 7-7a
+put code-reviewer/7b-sec 7-7b
+put code-reviewer/7c-zero 7-7c
+put code-reviewer/7d-zero 7-7d
+command rm -f "$rd/review.diff"
+printf 'more\n' >>"$top/README.md"
+run feat "$sf" "${CALL[@]}"
+check feat7-before-7e-user 0
+call_line 'answer call'
+CALL0=(feat "$sf")
+refused_all 'fix is not valid before lens 7e ran' 'answer: approved (user: "go")|answer: fix B2 (user: "x")'
+refused_all 'leave is not valid before lens 7e ran' 'answer: approved (user: "go")|answer: leave B2 (user: "x")'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "go on")'
+check feat7-before-7e-user-approved 0
+call_line boundary
+put code-reviewer/7e-zero 7-7e
+run feat "$sf" "${CALL[@]}"
+check feat7-before-7e-user-gate 0
+call_line 'answer call'
+refused_all 'B2 need an answer' 'answer: approved (user: "go")'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "go")' 'answer: fix B2 (user: "go")'
+check feat7-before-7e-user-fix 0
+
 # a W finding skipped at an earlier gate 7 comes back on rejected:
 PRE=hum_on review_case "humanize: a skipped W on the rejected list" feat medium '7 Code review' \
   '- [x] 7 Code review [soft] — auto-applied none; skipped W1 (reviewer: "house style")' \
