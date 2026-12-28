@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 review fixes — B1 → applied; S1 → reverted (the log line feeds the audit trail); checks: bash tests/a.sh → pass; not verified: none
+    - wrote: src/new.sh
+- [x] 7 review fixes [hard] — S1 need their own answer

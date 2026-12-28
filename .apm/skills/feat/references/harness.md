@@ -235,10 +235,12 @@ in the same turn. Silence or an ambiguous reply is not approval; ask.
 make a soft gate hard (Step script, Override); `step.sh` decides every
 other gate.
 
-**Gates in force.** Setup's `gates:` line, when not `none`, is shown in
-one line: `Gates in force (from origin/<default>:.logistics.yml):
-<value>`, `<default>` being setup's `default:` value. That value goes to
-`S init` as `'Gates=<value>'` (`none` when the line said so). The gates
+**Gates in force.** When setup's `gates:` line is not `none`, its
+`gates shown:` line (the same gates by phase name, as written) is shown
+in one line: `Gates in force (from origin/<default>:.logistics.yml):
+<gates shown: value>`, `<default>` being setup's `default:` value. The
+`gates:` value goes to `S init` as `'Gates=<value>'` (`none` when the
+line said so). The gates
 are fixed for the run: an edit of the file takes effect on the next run,
 once pushed. A `gates: hard` reason (on its own or after a prefix, or
 `gates: hard; verdict: <v>`) means the repository sets this gate to stop:
@@ -285,9 +287,11 @@ Link artifacts instead of pasting them; quote only what needs a decision.
 ## Review findings
 
 `step.sh` merges the reviewers' findings and prints the merged list, one
-`finding:` line each with its final `rec` (`apply`, `skip (<why>)` or
-`user (<why>)`), and the `counts:` the soft line needs. Never set `apply`
-or `skip` yourself.
+`finding:` line each with its final `rec`, and the `counts:` the soft line
+needs. A code review's `rec` is `apply`, `skip (<why>)`, `user apply
+(<why>)` or `user skip (<why>)` (a decision, with the way it leans), or
+`user (<why>)` (no leaning); a design finding's is `apply`, `skip (<why>)`
+or `user (<why>)`. Never set `apply` or `skip` yourself.
 
 Merge rule 1 is yours: a Performance or Readability finding on code a cut
 removes is dropped. Pass `'dropped: <P or R id> (cut by <C id>)'` on the
@@ -295,14 +299,30 @@ answer call, or after a soft gate on a call of the review fixes boundary
 with no report (it prints the fix spawn again without them); don't list a
 dropped finding.
 
-At a hard gate, list each `user` finding first under "Your call", with the
-reviewer's why, as "fix or leave?", then the others with their `rec`.
-"ok" fixes every `apply`, `S` findings included, and leaves every `skip`;
-each `user` finding needs its own answer (`fix <id>` or `leave <id>`). A
-bare "ok" while one is unanswered gets one follow-up naming the ids
-(`step.sh` refuses the call too). When an `S` finding is listed, say under
-"What you should know" that an `S` finding left unfixed is published in
-the PR body and the *state file* (id, file and title).
+Code review reasons: `<ids> need their own answer` (a finding with no
+leaning, or an `S` finding that leans `skip`), `<ids> need you`
+(decisions), `<key>: hard (<ids>)` (the repository's gates stop them, by
+section or by why); "ok" covers all but the first. A decision the
+repository's gates set `soft` is taken as it leans, with no stop, and
+listed on the soft line; its `decided:` sub-line is listed in the PR body
+(what was done and why; an `S` one only by id, file and title). After the
+review fixes, `<ids> need their own answer` names an `S` fix taken with no
+stop that the implementer reverted: show its why; `approved` leaves it
+unfixed (logged with the user's words), any other answer as that gate
+takes. At a hard code review gate, list under "Your call" first the
+findings of a `need their own answer` reason, as "fix or leave?", then the
+`user` findings with the way they lean and the reviewer's why, then the
+others with their `rec`. "ok" takes every leaning: it fixes `apply` and
+`user apply`, and leaves `skip` and `user skip`; each finding of a `need
+their own answer` reason needs its own answer (`fix <id>` or `leave
+<id>`). A bare "ok" while one is unanswered gets one follow-up naming the
+ids (`step.sh` refuses the call too). While the size reason holds the gate
+may list no finding reason but `need their own answer`: show every finding
+with its `rec`, in the same order. At a design review gate, each `user`
+finding needs its own answer: list them first, as "fix or leave?", then
+the others. When an `S` finding is listed, say under "What you should
+know" that an `S` finding left unfixed is published in the PR body and the
+*state file* (id, file and title).
 
 ## State file
 

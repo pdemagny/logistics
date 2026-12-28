@@ -1,11 +1,17 @@
-# A gates section with both forms, both skills, comments and quoted values.
+# A gates section in both forms (block and flow lines), both skills, with
+# comments and quoted values.
 gates:                               # each gate of /feat and /fix
   feat:
-    6: { large: soft }               # no stop between stories on large
-    3: hard                          # always stop after the plan
+    implement: { size: { large: soft } }   # no stop between stories on large
+    plan:
+      size: hard                     # always stop after the plan
 
-    4: { small: "hard", large: 'soft' }
-    7: auto
+    design-review:
+      size: { small: "hard", large: 'soft' }
+    code-review:
+      size: auto
+      prose: 'soft'
+      bugs: { large: hard }
   fix:
-    1: "soft"
-    4: {medium:hard,small:auto}  # spaces optional
+    assess: { size: "soft" }
+    code-review: {size: {medium:hard,small:auto}, disagree: hard}  # spaces optional

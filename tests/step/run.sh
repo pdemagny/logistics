@@ -1576,13 +1576,65 @@ check merge-rule-4 0
 merge_case "merge-rule-5: a rec outside its set, missing or not last" 7a+7b-rule5
 run feat "$sf" "${CALL[@]}"
 check merge-rule-5 0
+# a finding with no valid recommendation has no leaning: "ok" alone is refused
+call_line 'answer call'
+CALL0=(feat "$sf")
+refused_all 'B1, B2, B3 need an answer' 'answer: approved (user: "go")'
+refused_all 'B3 need an answer' 'answer: approved (user: "go")|answer: fix B1 (user: "go")|answer: leave B2 (user: "go")'
 
+# a Security skip stays as written and needs its own answer (rule 6 is gone)
 merge_case "merge-rule-6: a security finding the reviewer would skip" 7a+7b-rule6
 run feat "$sf" "${CALL[@]}"
 check merge-rule-6 0
 call_line 'answer call'
+CALL0=(feat "$sf")
+refused_all 'S1 need an answer' 'answer: approved (user: "go")'
 run feat "$sf" "${CALL[@]}" 'answer: approved (user: "fix it")' 'answer: fix S1 (user: "fix it")'
 check merge-rule-6-fixed 0
+
+# rule 2 by leaning: two skips with other whys, and `apply` beside `user
+# apply` with one fix, are one finding each; a leaning split from another
+# report stays a disagreement (the earlier apply leans apply)
+merge_case "merge-rule-2-lean: one leaning is one finding, a split disagrees" 7a+7b-lean
+put code-reviewer/7a-lean 7-7a
+command rm -f "$rd/last-step.md"
+run feat "$sf" 7 "${CALL[1]}" "$rd/7-7a.md" "${CALL[2]}" "${CALL[3]}"
+check merge-rule-2-lean 0
+
+# rule 2 within one report: two distinct skips on one spot stay two (two
+# Security skips, a high-confidence Bugs skip after a medium one), and a
+# bug-skip from another report is never dropped under a plain skip
+merge_case "merge-rule-2-same-report: distinct skips of one reviewer stay apart" 7a+7b-sameskip
+put code-reviewer/7a-sameskip 7-7a
+command rm -f "$rd/last-step.md"
+run feat "$sf" 7 "${CALL[1]}" "$rd/7-7a.md" "${CALL[2]}" "${CALL[3]}"
+check merge-rule-2-same-report 0
+
+# plain apply and skip findings and a Security apply: soft, the Security fix
+# auto-applied and listed, no decided: line
+merge_case "code review default: plain findings and a Security apply go on" 7a+7b-soft
+run feat "$sf" "${CALL[@]}"
+check review-default-soft 0
+grep -qxF -- '- [x] 7 Code review [soft] — auto-applied B1, S1; skipped [std]1 (reviewer: "one-letter loop names are the house style")' "$sf" \
+  || fail "the Security apply is not auto-applied on a soft gate"
+! grep -qF 'decided:' "$sf" || fail "a decided: line for plain findings"
+
+# a `user apply` finding stops (need you) and "ok" alone takes its leaning
+merge_case "code review default: a user apply finding, ok takes it" 7a+7b-user
+run feat "$sf" "${CALL[@]}"
+check review-default-user 0
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "go")'
+check review-default-user-approved 0
+grep -qxF -- '    - outcome: picked B1, B2' "$sf" || fail "ok did not take the user apply finding"
+
+# /fix lists a decision whatever the size reason (large here)
+review_case "fix 4 large: a user apply finding is listed beside large" fix large '4 Code review' "$A1_PASS"
+put code-reviewer/7a-user 4-7a
+put code-reviewer/7b-zero 4-7b
+run fix "$sf" "${CALL[@]}"
+check fix4-large-user 0
+grep -qxF -- '- B2 need you' <<<"$out" || fail "/fix large does not list the decision"
 
 # the override after a soft review gate whose call logged the Ship line
 review_case "answers: an override after a soft 7 with nothing to apply" feat small '7 Code review'
@@ -1647,11 +1699,13 @@ diff_same() {
   grep -qx "  diff file: @TOP@/specs/x/reports/review.diff" <<<"$out" || fail "$1: no diff file: line"
 }
 
-# /feat 7 medium and large: 7a-7d, then 7e
+# /feat 7 medium and large: 7a-7d, then 7e. 7a-plain's B2 keeps the old
+# `rec: user (<why>)`: no leaning now, so it needs its own answer (R12);
+# MED7A picks another 7a report
 
 medium7() {
   review_case "$1" feat "$2" '7 Code review' "${@:3}"
-  put code-reviewer/7a-plain 7-7a
+  put "code-reviewer/${MED7A:-7a-plain}" 7-7a
   put code-reviewer/7b-sec 7-7b
   put code-reviewer/7c-zero 7-7c
   put code-reviewer/7d-zero 7-7d
@@ -1696,6 +1750,17 @@ check feat7-medium-gate 0
 medium7 "feat 7 large: always hard" large
 run feat "$sf" "${CALL[@]}"
 check feat7-large 0
+
+# /feat lists no decision while the size reason holds (large): the finding
+# lines alone; the same report on medium lists it
+MED7A=7a-user medium7 "feat 7 large: a user apply finding, no need you while large holds" large
+run feat "$sf" "${CALL[@]}"
+check feat7-large-user 0
+grep -qxF -- '- large' <<<"$out" || fail "no large reason"
+! grep -qF 'need you' <<<"$out" || fail "/feat large lists a decision"
+MED7A=7a-user medium7 "feat 7 medium: a user apply finding is listed" medium
+run feat "$sf" "${CALL[@]}"
+grep -qxF -- '- B2 need you' <<<"$out" || fail "/feat medium does not list the decision"
 
 # without <word>: CALL less the words holding it
 without() {
@@ -3072,7 +3137,9 @@ current="case 11: fix.1.medium=soft, confidence medium"
 if grep -q -- '^- proposed size' "$work/keep-c11-conf.out"; then fail "a proposed size reason"; fi
 
 # case 15 (FR-011): a Gates: value that is not canonical is an error
-for v in 'feat.3=bad' 'fix.1=soft' 'feat.4=hard feat.3=hard' 'feat.3=hard feat.3.large=soft' 'feat.8=soft' 'feat.3=auto' 'feat.3=hard  feat.4=soft'; do
+for v in 'feat.3=bad' 'fix.1=soft' 'feat.4=hard feat.3=hard' 'feat.3=hard feat.3.large=soft' 'feat.8=soft' 'feat.3=auto' 'feat.3=hard  feat.4=soft' \
+  'feat.7.disagree=hard feat.7.prose=soft' 'feat.7.prose=soft feat.7=hard' 'feat.7.prose=soft feat.7.prose.large=hard' \
+  'feat.7.bugs.large=hard feat.7.bugs.small=soft' 'feat.3.prose=soft' 'feat.7.style=soft' 'fix.4.prose=soft' 'feat.7.prose=auto'; do
   new_case "case 15: Gates: $v" feat
   gates_field "$v"
   run resume "$sf"
@@ -3080,7 +3147,7 @@ for v in 'feat.3=bad' 'fix.1=soft' 'feat.4=hard feat.3=hard' 'feat.3=hard feat.3
 done
 
 # case 16: the repo's .logistics.yml does not change a recorded decision
-gates_yml() { printf 'gates:\n  feat:\n    3: hard\n' >"$top/.logistics.yml"; }
+gates_yml() { printf 'gates:\n  feat:\n    plan:\n      size: hard\n' >"$top/.logistics.yml"; }
 PRE=gates_yml gate_at c16-file f3 small none
 gate_at c16-nofile f3 small none
 current="case 16: .logistics.yml says feat 3 hard, the field none"
@@ -3105,8 +3172,198 @@ c17() {
     [ "$want" = no ] || fail "no issue to create reason"
   fi
 }
-c17 'gates only' no 'gates:' '  fix:' '    4: hard' '# tracker: not here'
-c17 'tracker and gates' yes 'gates:' '  fix:' '    4: hard' $'tracker:  # on\r' '  provider: github'
+c17 'gates only' no 'gates:' '  fix:' '    code-review:' '      size: hard' '# tracker: not here'
+c17 'tracker and gates' yes 'gates:' '  fix:' '    code-review:' '      size: hard' $'tracker:  # on\r' '  provider: github'
+
+# --- finding reasons at code review (specs/030-gate-reasons, US2) ----------------------
+# A written hard key stops on the findings it matches (a section key any
+# finding, a why key decisions), a written soft key lets a decision through on
+# its leaning, hard beats soft, and the never-configurable kinds stop anyway.
+
+# rv_put <key>=<fixture>...: each report the call names gets the fixture given
+# for its key, the others a zero report; a +<key>=<fixture> is a report the
+# batch never issued, added to the call (its record dropped, as for rule 3:
+# the call is judged as on a run started before it)
+rv_put() {
+  local a k w c
+  for a in "$@"; do
+    k=${a%%=*}
+    if [[ $k == +* ]]; then
+      k=${k#+}
+      put "code-reviewer/${a#*=}" "$k"
+      # after the batch's reports, before snapshot=
+      c=$((${#CALL[@]} - 1))
+      CALL=("${CALL[@]:0:c}" "$rd/$k.md" "${CALL[c]}")
+      command rm -f "$rd/last-step.md"
+      continue
+    fi
+    for w in "${CALL[@]}"; do
+      if [ "$w" = "$rd/$k.md" ]; then put "code-reviewer/${a#*=}" "$k"; fi
+    done
+  done
+  zero_reports
+}
+
+# rv_field: the case's Gates: field (RV_GATES, - for none) and, on /feat,
+# Humanize on so lens 7f (Prose) runs
+rv_field() {
+  if [ "$RV_GATES" != - ]; then gates_field "$RV_GATES"; fi
+  if [ "$RV_SKILL" = feat ]; then sed -i "s/^- Issue: .*/&\n- Humanize: on/" "$sf"; fi
+}
+
+# rv_case <name> <skill> <size> <Gates value or -> <key>=<fixture>...: a code
+# review with that field and those reports, run through its boundary (and
+# lens 7e's on /feat medium and large), kept as <name>
+rv_case() {
+  local name=$1 head='7 Code review' log=()
+  RV_SKILL=$2 RV_GATES=$4
+  if [ "$2" = fix ]; then head='4 Code review' log=("$A1_PASS"); fi
+  PRE=rv_field review_case "gates: $name" "$2" "$3" "$head" ${log[@]+"${log[@]}"}
+  shift 4
+  rv_put "$@"
+  run "$RV_SKILL" "$sf" "${CALL[@]}"
+  if grep -q "^boundary:	7e	" <<<"$raw"; then
+    call_line boundary
+    rv_put "$@"
+    run "$RV_SKILL" "$sf" "${CALL[@]}"
+  fi
+  [ "$rc" = 0 ] || fail "$name: exit $rc"
+  keep "$name"
+}
+
+# has_reason <name> <reason>: the kept run's stdout lists that reason;
+# no_reason: it does not
+has_reason() { grep -qxF -- "- $2" "$work/keep-$1.out" || { out="$(cat "$work/keep-$1.out")"; fail "$1: no reason: $2"; }; }
+no_reason() { ! grep -qxF -- "- $2" "$work/keep-$1.out" || { out="$(cat "$work/keep-$1.out")"; fail "$1: a reason: $2"; }; }
+# verdict <name> <soft|hard>: the kept run's first line
+verdict() { [ "$(sed -n 1p "$work/keep-$1.out")" = "$2:" ] || [ "$(sed -n 1p "$work/keep-$1.out")" = "$2" ] || { out="$(cat "$work/keep-$1.out")"; fail "$1: not $2"; }; }
+
+# prose: soft takes a judgement decision on its leaning (soft, logged as
+# auto-applied); judgement: hard written beside it stops (hard beats soft)
+rv_case r-prose-soft feat small feat.7.prose=soft 7-7a+7b=7a+7b-zero '7-7c+7d+7e+7f=7c+7d+7e+7f-gates'
+check gates-review-prose-soft 0
+verdict r-prose-soft soft
+grep -qxF -- '- [x] 7 Code review [soft] — auto-applied R1, W1' "$sf" || fail "prose: soft did not take W1's leaning"
+rv_case r-prose-judgement feat small 'feat.7.prose=soft feat.7.judgement=hard' 7-7a+7b=7a+7b-zero '7-7c+7d+7e+7f=7c+7d+7e+7f-gates'
+check gates-review-judgement-hard 0
+has_reason r-prose-judgement 'judgement: hard (W1)'
+no_reason r-prose-judgement 'W1 need you'
+# with no key the decision stops by default
+rv_case r-prose-none feat small - 7-7a+7b=7a+7b-zero '7-7c+7d+7e+7f=7c+7d+7e+7f-gates'
+has_reason r-prose-none 'W1 need you'
+
+# readability: soft lets a disagreement through; disagree: hard beside it stops
+rv_case r-split-soft feat small feat.7.readability=soft 7-7a+7b=7a+7b-zero '7-7c+7d+7e+7f=7c+7d+7e+7f-gates' +7-7e=7e-split
+verdict r-split-soft hard
+no_reason r-split-soft 'R1, R2 need you'
+has_reason r-split-soft 'W1 need you'
+rv_case r-split-hard feat small 'feat.7.readability=soft feat.7.disagree=hard' 7-7a+7b=7a+7b-zero '7-7c+7d+7e+7f=7c+7d+7e+7f-gates' +7-7e=7e-split
+check gates-review-disagree-hard 0
+has_reason r-split-hard 'disagree: hard (R1, R2)'
+no_reason r-split-hard 'readability: hard (R1, R2)'
+
+# security: hard stops on a Security apply; security: soft never lets a
+# Security skip through (its own answer, the same verdict as no field)
+rv_case r-sec-hard feat small feat.7.security=hard 7-7a+7b=7a+7b-soft
+check gates-review-security-hard 0
+has_reason r-sec-hard 'security: hard (S1)'
+rv_case r-sec-soft feat small feat.7.security=soft 7-7a+7b=7a+7b-rule6
+has_reason r-sec-soft 'S1 need their own answer'
+rv_case r-sec-none feat small - 7-7a+7b=7a+7b-rule6
+current="gates: security: soft on a Security skip"
+same_run r-sec-soft r-sec-none
+
+# per-size cells: feat.7.large=soft feat.7.bugs.large=hard. Small: the size
+# left out is auto, so the run reads as with no field (soft); large: the size
+# reason softened, bugs: hard stops on the plain B1
+RV_BUGS='feat.7.large=soft feat.7.bugs.large=hard'
+rv_case r-bugs-small feat small "$RV_BUGS" 7-7a+7b=7a+7b-bug
+verdict r-bugs-small soft
+rv_case r-bugs-small-none feat small - 7-7a+7b=7a+7b-bug
+current="gates: bugs.large=hard on small"
+same_run r-bugs-small r-bugs-small-none
+rv_case r-bugs-large feat large "$RV_BUGS" 7-7a=7a-bug
+check gates-review-bugs-large 0
+has_reason r-bugs-large 'bugs: hard (B1)'
+no_reason r-bugs-large large
+
+# /feat hides <key>: hard and need you while the size reason holds (gates:
+# hard here): the same verdict as feat.7=hard alone; /fix lists them
+rv_case r-f7-hard-key feat small 'feat.7=hard feat.7.judgement=hard' 7-7a+7b=7a+7b-user
+has_reason r-f7-hard-key 'gates: hard'
+no_reason r-f7-hard-key 'judgement: hard (B2)'
+no_reason r-f7-hard-key 'B2 need you'
+rv_case r-f7-hard feat small feat.7=hard 7-7a+7b=7a+7b-user
+current="gates: feat.7=hard hides the finding reasons"
+same_verdict r-f7-hard-key r-f7-hard
+rv_case r-x4-hard-key fix large 'fix.4=hard fix.4.judgement=hard' 4-7a=7a-user
+check gates-review-fix4-hard-key 0
+has_reason r-x4-hard-key 'gates: hard'
+has_reason r-x4-hard-key 'judgement: hard (B2)'
+
+# criterion: soft sends a criterion not met to the implementer as a fix
+rv_case r-criterion-soft feat small feat.7.criterion=soft 7-7a+7b=7a+7b-notmet
+check gates-review-criterion-soft 0
+verdict r-criterion-soft soft
+grep -qxF -- '- [x] 7 Code review [soft] — auto-applied A1' "$sf" || fail "criterion: soft did not send A1 as a fix"
+
+# --- the decision record (US4) ----------------------------------------------
+# A decision resolved soft gets one decided: sub-line; a Security one keeps
+# today's form (file and title), so the reviewer's why reaches neither the Log
+# nor the PR body.
+
+# prose: soft: the decided: line of contracts/review.md's example
+grep -qxF -- "    - decided: W1 Prose — judgement — fixed — the wording is the author's voice" "$work/keep-r-prose-soft.log" \
+  || fail "prose: soft logged no decided: line for W1"
+
+rv_case r-sec-decided feat small feat.7.security=soft 7-7a+7b=7a+7b-sec-user
+check gates-review-security-decided 0
+verdict r-sec-decided soft
+grep -qxF -- '    - decided: S1 src/c.sh — a secret reaches argv — fixed' "$sf" || fail "no Security-form decided: line"
+! grep -qF 'exploit path' "$sf" || fail "the Security finding's why is in the Log"
+out="$(bash "$skill/scripts/state.sh" review-summary "$sf" 7)"
+grep -qxF -- '**Decided without asking**' <<<"$out" || fail "review-summary: no Decided group"
+grep -qxF -- '- S1 src/c.sh — a secret reaches argv — fixed' <<<"$out" || fail "review-summary: S1 not in the Decided group"
+! grep -qF 'exploit path' <<<"$out" || fail "the Security finding's why is in review-summary's output"
+[ "$(grep -c '^- S1 ' <<<"$out")" = 1 ] || fail "review-summary: S1 in more than one group"
+
+# a Security fix auto-applied at a soft gate and reverted by the review fixes
+# stops them with S1 need their own answer; approved leaves it unfixed
+merge_case "review fixes: an auto-applied Security fix reverted stops" 7a+7b-soft
+run feat "$sf" "${CALL[@]}"
+put implementer/fix-sec-reverted 7-fixes
+run feat "$sf" 7-fixes "$R"
+check fixes-sec-reverted 0
+grep -qxF -- '- S1 need their own answer' <<<"$out" || fail "the reverted Security fix does not stop the review fixes"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "leave it, the audit log needs it")'
+check fixes-sec-reverted-approved 0
+grep -qxF -- '- [x] 8 Ship' "$sf" || fail "approved did not go on to ship"
+
+# an auto-applied Security fix the review fixes leave out of their Fixes line
+# stops them the same way
+merge_case "review fixes: an auto-applied Security fix not reported stops" 7a+7b-soft
+run feat "$sf" "${CALL[@]}"
+put implementer/fix-sec-missing 7-fixes
+run feat "$sf" 7-fixes "$R"
+[ "$rc" = 0 ] || fail "Security fix missing: exit $rc"
+grep -qxF -- '- S1 need their own answer' <<<"$out" || fail "a Security fix missing from the Fixes line does not stop the review fixes"
+
+# /fix: the same stop after its implementer's fixes
+rv_case x-sec-reverted fix medium - 4-7a+7b=7a+7b-soft
+verdict x-sec-reverted soft
+put implementer/fix-sec-reverted 4-fixes
+run fix "$sf" 4-fixes "$R"
+[ "$rc" = 0 ] || fail "/fix reverted: exit $rc"
+grep -qxF -- '- S1 need their own answer' <<<"$out" || fail "/fix: the reverted Security fix does not stop"
+
+# a Security fix the user picked at a hard gate adds nothing when reverted
+rv_case r-sec-picked feat small feat.7.security=hard 7-7a+7b=7a+7b-soft
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "go")'
+put implementer/fix-sec-reverted 7-fixes
+run feat "$sf" 7-fixes "$R"
+! grep -qxF -- '- S1 need their own answer' <<<"$out" || fail "a Security fix the user picked stops when reverted"
 
 # --- hard (US2): gates: hard at any settable gate for the run's size -----------
 

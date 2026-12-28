@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 Code review [soft] — auto-applied A1
+    - A1 - — AC-1 the last page holds the last item — rec: user apply (criterion not met)
+    - decided: A1 Acceptance — criterion — fixed — criterion not met: sent to the implementer

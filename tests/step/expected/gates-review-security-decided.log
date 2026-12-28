@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 Code review [soft] — auto-applied S1
+    - S1 src/c.sh — a secret reaches argv
+    - decided: S1 src/c.sh — a secret reaches argv — fixed

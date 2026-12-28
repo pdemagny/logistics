@@ -169,8 +169,8 @@ Code plugin.
    - `kind: empty`: show the `usage:` line and stop.
    - `kind: issue` or `symptom`: keep `title:`, `issue:`, `author:`,
      `bug extension:`, `hooks allowed:`, the `skill` lines, `slug:`, `board:`, `gates:`,
-     `humanize:`, `tdd:` and `default:` (harness, Gates in force,
-     Humanize, TDD).
+     `gates shown:`, `humanize:`, `tdd:` and `default:` (harness, Gates in
+     force, Humanize, TDD).
    - `kind: resume`: run steps 3 and 4, then follow Resume (below)
      instead of steps 5 and 6.
    - `kind: rebase`: run steps 3 and 4 (no board check: `rebase` makes no
@@ -188,7 +188,7 @@ Code plugin.
 5. **Board check** (see Board moves): step 2 ran `check` (a failure
    stopped there). A `board:` line other than `off`: show it and say this
    run's board moves go to that board. A `gates:` line other than `none`:
-   show it (harness, Gates in force); a `humanize: on` line too (harness,
+   show its `gates shown:` value (harness, Gates in force); a `humanize: on` line too (harness,
    Humanize), and a `tdd:` line as `TDD on: <command> (from
    origin/<default>:.logistics.yml)` (harness, TDD). Setup makes no move and creates no
    issue: the building move (and any issue creation) waits for the assess
@@ -412,8 +412,9 @@ assessment's remediation alternatives not chosen.
   restate what becomes public once pushed (the visibility stated at the
   assess gate: PR, body, committed trail) and ask for the go-ahead to ship
   (`approved` logs it).
-- `large`, `gates: hard`, `<ids> need you`, `S<n> security`: list every finding with its
-  `rec`, `user` first.
+- `large`, `gates: hard`, `<ids> need you`, `<key>: hard (<ids>)`,
+  `<ids> need their own answer`: list every finding with its `rec`, in the
+  harness's order (Review findings).
 - **Soft**: one line, `Phase 4 Code review — soft: <step.sh's counts:>;
   none needs your call. Next: <review fixes, then phase 3 again | phase 5
   Ship>`, with the spawn `step.sh` prints (merge rule 1 first: harness,

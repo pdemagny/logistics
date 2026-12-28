@@ -5,5 +5,5 @@
 --
     - answer: approved (user: "go, keep the flag")
     - answer: leave B2 (user: "keep the flag")
-    - outcome: picked B1, C1, R1; rejected B2 (user: "keep the flag"); untested: AC-2 an empty list prints nothing
+    - outcome: picked B1, A1, C1, R1; rejected B2 (user: "keep the flag"); untested: AC-2 an empty list prints nothing
     - dropped: P1 (cut by C1)

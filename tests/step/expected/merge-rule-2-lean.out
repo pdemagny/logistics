@@ -1,0 +1,8 @@
+hard:
+- B2, B3 need you
+counts: 4 findings, 2 to apply, 2 skipped
+finding: B1 Bugs — off-by-one on the last page — at: src/a.sh:3 — fix: use <= — confidence: medium — rec: apply
+finding: B2 Bugs — the header repeats on every page — at: src/b.sh:7 — fix: print it once — confidence: medium — rec: user apply (reviewers disagree)
+finding: B3 Bugs — the header is printed twice — at: src/b.sh:6-8 — fix: print it once — confidence: medium — rec: user skip (reviewers disagree)
+finding: [std]1 Standards — judgement: Mysterious name — standard: smell baseline — at: src/a.sh:1 — fix: rename n to count — rec: skip (one-letter loop names are the house style)
+answer call:	7	@TOP@/specs/x/reports/7-7a+7b.md	@TOP@/specs/x/reports/7-7a.md	@TOP@/specs/x/reports/7-7c+7d+7e.md	sum=7-7a+7b.md:@SUM@	sum=7-7a.md:@SUM@	sum=7-7c+7d+7e.md:@SUM@

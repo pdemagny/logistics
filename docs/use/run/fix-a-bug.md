@@ -38,7 +38,7 @@ be a missing feature stops at the first gate and points to `/brief #N`.
   say so.
 - **Code review**: the reviewers' recommendations are applied unless the
   bug touches security, is large, or a finding is a judgement call or a
-  security finding; then you pick.
+  security finding left unfixed; then you pick.
 
 The same answers work at every gate (`back to N`, `size <s>`, `stop`;
 [Answering a gate](answer-a-gate.md)), except that assess, fix and test

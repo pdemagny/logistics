@@ -41,9 +41,9 @@
 - [x] 6 US2 — not verified: none
 - [x] 6 Implement [hard] — US2: large
     - answer: approved (user: "US2 ok")
-- [x] 7 Code review [hard] — large
+- [x] 7 Code review [hard] — large; B2 need their own answer
     - B1 src/a.sh:3 — off-by-one on the last page — rec: apply
-    - B2 src/a.sh:40-44 — scope creep: a --verbose flag — rec: user (the user may want it)
+    - B2 src/a.sh:40-44 — scope creep: a --verbose flag — rec: user (no valid recommendation)
     - S1 src/auth.sh — a token reaches the log
     - answer: approved (user: "fix them, keep the flag")
     - answer: leave B2 (user: "keep the flag")

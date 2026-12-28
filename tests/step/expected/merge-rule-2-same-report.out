@@ -1,0 +1,11 @@
+hard:
+- S1, S2 need their own answer
+- B2, B4 need you
+counts: 6 findings, 0 to apply, 6 skipped
+finding: B1 Bugs — the cache is never cleared — at: src/a.sh:10 — fix: clear it on exit — confidence: medium — rec: skip (the process is short-lived)
+finding: B2 Bugs — the lock file leaks on error — at: src/a.sh:8-12 — fix: remove it in an EXIT trap — confidence: high — rec: user skip (the caller cleans up)
+finding: B3 Bugs — the footer is cut short — at: src/d.sh:4 — fix: widen it — confidence: medium — rec: skip (narrow terminals only)
+finding: B4 Bugs — the footer loses the page count — at: src/d.sh:3-5 — fix: print the count first — confidence: high — rec: user skip (nobody reads it)
+finding: S1 Security — a token reaches the log — at: src/c.sh:10 — fix: redact it — severity: high — rec: skip (debug builds only)
+finding: S2 Security — a temp file is world-readable — at: src/c.sh:8-12 — fix: create it with umask 077 — severity: medium — rec: skip (the directory is private)
+answer call:	7	@TOP@/specs/x/reports/7-7a+7b.md	@TOP@/specs/x/reports/7-7a.md	@TOP@/specs/x/reports/7-7c+7d+7e.md	sum=7-7a+7b.md:@SUM@	sum=7-7a.md:@SUM@	sum=7-7c+7d+7e.md:@SUM@

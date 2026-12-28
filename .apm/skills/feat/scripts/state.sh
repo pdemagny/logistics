@@ -95,24 +95,38 @@ is_field() {
 valid_size() { case $1 in small | medium | large | 'not set') return 0 ;; esac; return 1; }
 
 # canon_gates <skill> <value>: the value is `none` or the skill's canonical
-# gate tokens: `<skill>.<n>=<v>` or `<skill>.<n>.<size>=<v>` (n settable,
-# v soft or hard), phases ascending, within a phase one plain token or size
-# tokens in small, medium, large order, each once, one space between.
-# (step.sh holds a copy of this check.)
+# gate tokens: `<skill>.<n>[.<reason>][.<size>]=<v>` (n settable, a reason
+# only on the code-review gate feat.7 / fix.4, criterion only on feat.7, v
+# soft or hard), phases ascending, within a phase the size reason (no reason
+# part) then the reasons in GATE_REASONS order, each one plain token or size
+# tokens in small, medium, large order, never both, each once, one space
+# between. (step.sh holds a copy of this check.)
+GATE_REASONS="bugs spec standards security performance cuts readability prose disagree bug-skip judgement criterion"
 canon_gates() {
-  local s=$1 v=$2 t n z rank prev=-1 pplain=0 pn=0
+  local s=$1 v=$2 t n r z ri x zr k rank prev=-1 pplain=0 pk=-1
+  local re="^([a-z]+)\.([0-9])(\.(${GATE_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
   [[ $v == none ]] && return 0
   [[ -n $v && $v != ' '* && $v != *' ' && $v != *'  '* ]] || return 1
   for t in $v; do
-    [[ $t =~ ^([a-z]+)\.([0-9])(\.(small|medium|large))?=(soft|hard)$ ]] || return 1
+    [[ $t =~ $re ]] || return 1
     [[ ${BASH_REMATCH[1]} == "$s" ]] || return 1
-    n=${BASH_REMATCH[2]} z=${BASH_REMATCH[4]}
+    n=${BASH_REMATCH[2]} r=${BASH_REMATCH[4]} z=${BASH_REMATCH[6]}
     case $s:$n in feat:[2-7] | fix:[1-4]) ;; *) return 1 ;; esac
-    case $z in '') rank=0 ;; small) rank=1 ;; medium) rank=2 ;; large) rank=3 ;; esac
-    rank=$((n * 4 + rank))
+    ri=0
+    if [[ -n $r ]]; then
+      case $s:$n in feat:7 | fix:4) ;; *) return 1 ;; esac
+      [[ $r != criterion || $s == feat ]] || return 1
+      for x in $GATE_REASONS; do
+        ri=$((ri + 1))
+        [[ $x != "$r" ]] || break
+      done
+    fi
+    case $z in '') zr=0 ;; small) zr=1 ;; medium) zr=2 ;; large) zr=3 ;; esac
+    k=$((n * 13 + ri))
+    rank=$((k * 4 + zr))
     (( rank > prev )) || return 1
-    if (( n == pn )) && { (( pplain )) || [[ -z $z ]]; }; then return 1; fi
-    pn=$n prev=$rank pplain=0
+    if (( k == pk )) && { (( pplain )) || [[ -z $z ]]; }; then return 1; fi
+    pk=$k prev=$rank pplain=0
     [[ -n $z ]] || pplain=1
   done
 }
@@ -687,13 +701,20 @@ cmd_review_summary() {
 
   # finding text by id, from the outcome line's sub-lines (answers, overrides
   # and facts skipped); ids a dropped: sub-line names are left out
-  local f_id=() f_txt=() dropped=' '
+  # decided: sub-lines (a decision resolved soft) are no finding text: their
+  # ids go in the Decided group only
+  local f_id=() f_txt=() dropped=' ' d_txt=() decided=' '
   sub_lines "$o"
   for j in ${SUBS[@]+"${SUBS[@]}"}; do
     line=${G[j]#    }
     line=${line#- }
     case $line in
       'dropped: '*) id=${line#dropped: }; dropped+="${id%% *} "; continue ;;
+      'decided: '*)
+        line=${line#decided: }
+        id=${line%% *}
+        if [[ -n $id && $decided != *" $id "* ]]; then decided+="$id "; d_txt+=("$line"); fi
+        continue ;;
       'answer: '* | 'outcome: '* | 'override: '* | 'passed: '* | 'wrote: '*) continue ;;
     esac
     id=${line%% *}
@@ -739,6 +760,7 @@ cmd_review_summary() {
       id=${it%% *}
       [[ -n $id ]] || continue
       [[ $dropped != *" $id "* ]] || continue
+      [[ $decided != *" $id "* ]] || continue
       ann=
       if [[ $it == *' '* ]]; then ann=${it#* }; fi
       local text=''
@@ -771,6 +793,35 @@ cmd_review_summary() {
 
   echo "**Applied without asking (reviewer's recommendation)**"
   if (( ${#g1[@]} )); then printf '%s\n' "${g1[@]}"; else echo '- none'; fi
+  # `<id> <Section|file> — <why key|title> — <fixed|left>[ — <record why>]`;
+  # a reverted fix reads `reverted (<why>)` in place of its action; a
+  # Security record's title may hold ` — `, so its trailing action is replaced
+  local dec=() a b r act tail
+  for line in ${d_txt[@]+"${d_txt[@]}"}; do
+    id=${line%% *}
+    [[ $dropped != *" $id "* ]] || continue
+    if find_after "$fixes" "$id → reverted "; then
+      paren_span "$A"
+      if [[ $id =~ ^S[0-9]+$ ]]; then
+        if [[ $line == *' — fixed' ]]; then line="${line%' — fixed'} — reverted${P:+ $P}"; fi
+        dec+=("- $line")
+        continue
+      fi
+      r=${line#*' — '}
+      a=${line%%' — '*}
+      b=${r%%' — '*}
+      r=${r#*' — '}
+      act=${r%%' — '*}
+      tail=
+      if [[ $r == *' — '* ]]; then tail=" — ${r#*' — '}"; fi
+      if [[ $act == fixed ]]; then line="$a — $b — reverted${P:+ $P}$tail"; fi
+    fi
+    dec+=("- $line")
+  done
+  if (( ${#dec[@]} )); then
+    echo '**Decided without asking**'
+    printf '%s\n' "${dec[@]}"
+  fi
   echo '**Picked by the user**'
   if (( ${#g2[@]} )); then printf '%s\n' "${g2[@]}"; else echo '- none'; fi
   echo '**Not applied**'

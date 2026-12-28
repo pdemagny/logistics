@@ -1,0 +1,6 @@
+hard:
+- judgement: hard (W1)
+counts: 2 findings, 2 to apply, 0 skipped
+finding: R1 Readability — rename p to page — at: src/a.sh:11 — fix: rename it — why: says what it holds — rec: apply
+finding: W1 Prose — "Seamlessly": filler — at: docs/x.md:4 — fix: drop the word — rec: user apply (the wording is the author's voice)
+answer call:	7	@TOP@/specs/x/reports/7-7a+7b.md	@TOP@/specs/x/reports/7-7c+7d+7e+7f.md	sum=7-7a+7b.md:@SUM@	sum=7-7c+7d+7e+7f.md:@SUM@

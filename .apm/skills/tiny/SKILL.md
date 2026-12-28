@@ -164,8 +164,9 @@ path as the feature directory (it stands for the spec), the diff command
 `apply` findings; keep the `skip` ones for the PR body. Not installed → say
 so and go on.
 
-**Gate** only on a `user` finding or a check you can't get green: show it
-with your recommendation; the user decides.
+**Gate** only on a `user` finding (its leaning is your recommendation), a
+Security finding left unfixed, a `rec:` outside `apply`, `skip (…)`, `user
+apply|skip (…)`, or a check you can't get green; the user decides.
 
 ## 4. Ship
 

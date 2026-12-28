@@ -125,8 +125,8 @@ err_line='tracker: error: .logistics.yml line'
 
 # 2. Malformed line: each error names the line or the key; gh never runs.
 new_case "malformed line"
-bad_config "${CONFIG/  provider/   provider}" "$err_line 2: bad indentation (0, 2 or 4 spaces)"
-bad_config "${CONFIG/    review: /$'\t'review: }" "$err_line 7: tab in a key line"
+bad_config "${CONFIG/  provider/   provider}" "$err_line 2: bad indentation (0, 2, 4 or 6 spaces)"
+bad_config "${CONFIG/    review:/$'\t'review: }" "$err_line 7: tab in a key line"
 bad_config "$CONFIG  owner: alice"$'\n' "$err_line 8: unknown key"
 bad_config "$CONFIG    review: Done"$'\n' "$err_line 8: duplicate tracker.statuses.review"
 bad_config "${CONFIG/    review: In review$'\n'/}" \
@@ -499,20 +499,27 @@ gates() {
   [ ! -s "$case_dir/stderr" ] || fail "stderr not empty: $(head -n 3 "$case_dir/stderr")"
 }
 
-# 18. Gates: both forms, both skills, comments and quoted values, any order;
-# canonical tokens (phases ascending, sizes small, medium, large), auto left
-# out; no gh call and no repo file read.
+# The fixture's gates lines, `<tokens> | <shown>`, per skill.
+FX_FEAT="tracker: gates feat.3=hard feat.4.small=hard feat.4.large=soft feat.6.large=soft feat.7.bugs.large=hard feat.7.prose=soft | plan.size=hard design-review.size.small=hard design-review.size.large=soft implement.size.large=soft code-review.bugs.large=hard code-review.prose=soft"
+FX_FIX="tracker: gates fix.1=soft fix.4.medium=hard fix.4.disagree=hard | assess.size=soft code-review.size.medium=hard code-review.disagree=hard"
+
+# 18. Gates (specs/030-gate-reasons, contracts/config.md): phases by name, block
+# and flow lines, both skills, comments and quoted values, any order; canonical
+# tokens (phases ascending, the size reason then the finding reasons in their
+# order, sizes small, medium, large), auto left out, then the same cells by
+# phase name; no gh call and no repo file read.
 new_case "gates section"
 write_config 'gates:
   feat:
-    3: soft
+    plan:
+      size: soft
 '
 gates feat <"$fixtures/gates.yml"
 expect_rc 0
-expect_out "tracker: gates feat.3=hard feat.4.small=hard feat.4.large=soft feat.6.large=soft"
+expect_out "$FX_FEAT"
 gates fix <"$fixtures/gates.yml"
 expect_rc 0
-expect_out "tracker: gates fix.1=soft fix.4.medium=hard"
+expect_out "$FX_FIX"
 expect_no_calls
 ok
 
@@ -520,16 +527,18 @@ new_case "gates beside tracker"
 # gates before and after tracker: both sections read.
 gates feat <<<"gates:
   feat:
-    5: hard
+    tasks:
+      size: hard
 $CONFIG"
 expect_rc 0
-expect_out "tracker: gates feat.5=hard"
+expect_out "tracker: gates feat.5=hard | tasks.size=hard"
 gates fix <<<"${CONFIG}gates:
   fix:
-    2: \"hard\" # quoted
+    fix:
+      size: \"hard\" # quoted
 "
 expect_rc 0
-expect_out "tracker: gates fix.2=hard"
+expect_out "tracker: gates fix.2=hard | fix.size=hard"
 # A tracker-only text has no gates.
 gates feat <<<"$CONFIG"
 expect_rc 0
@@ -541,14 +550,19 @@ new_case "gates sizes and auto"
 # A mapping naming all three sizes gives three tokens.
 gates feat <<<'gates:
   feat:
-    7: { small: hard, medium: hard, large: hard }'
+    code-review: { size: { small: hard, medium: hard, large: hard } }'
 expect_rc 0
-expect_out "tracker: gates feat.7.small=hard feat.7.medium=hard feat.7.large=hard"
-# A section of auto only, an empty gates:, an empty skill section: none.
+expect_out "tracker: gates feat.7.small=hard feat.7.medium=hard feat.7.large=hard | code-review.size.small=hard code-review.size.medium=hard code-review.size.large=hard"
+# A section of auto only, an empty phase, an empty gates:, an empty skill
+# section: none.
 gates feat <<<'gates:
   feat:
-    2: auto
-    6: { large: auto }'
+    specify:
+      size: auto
+    plan:
+    implement: { size: { large: auto } }
+    code-review:
+      bugs: auto'
 expect_rc 0
 expect_out "tracker: gates none"
 gates fix <<<'gates:'
@@ -562,6 +576,94 @@ expect_out "tracker: gates none"
 expect_no_calls
 ok
 
+new_case "gates reasons"
+# The brief's example (specs/briefs/gate-reasons.md), both skills.
+BRIEF_GATES='gates:
+  feat:
+    plan:
+      size: hard
+    implement:
+      size: { large: soft }
+    code-review:
+      prose: soft
+      readability: soft
+      bugs: { small: soft, medium: soft, large: hard }
+      disagree: hard
+  fix:
+    assess:
+      size: soft
+    code-review:
+      prose: soft'
+gates feat <<<"$BRIEF_GATES"
+expect_rc 0
+expect_out "tracker: gates feat.3=hard feat.6.large=soft feat.7.bugs.small=soft feat.7.bugs.medium=soft feat.7.bugs.large=hard feat.7.readability=soft feat.7.prose=soft feat.7.disagree=hard | plan.size=hard implement.size.large=soft code-review.bugs.small=soft code-review.bugs.medium=soft code-review.bugs.large=hard code-review.readability=soft code-review.prose=soft code-review.disagree=hard"
+gates fix <<<"$BRIEF_GATES"
+expect_rc 0
+expect_out "tracker: gates fix.1=soft fix.4.prose=soft | assess.size=soft code-review.prose=soft"
+# Every code-review reason, written out of order in one flow line and in
+# block lines: canonical order out; criterion under feat.
+gates feat <<<'gates:
+  feat:
+    code-review: { criterion: soft, judgement: hard, bug-skip: { large: hard }, disagree: soft, size: hard }
+  fix:
+    code-review:
+      judgement: soft
+      prose: hard
+      readability: soft
+      cuts: hard
+      performance: { small: soft, medium: soft }
+      security: hard
+      standards: soft
+      spec: hard
+      bugs: soft
+      bug-skip: hard
+      disagree: soft
+      size: soft'
+expect_rc 0
+expect_out "tracker: gates feat.7=hard feat.7.disagree=soft feat.7.bug-skip.large=hard feat.7.judgement=hard feat.7.criterion=soft | code-review.size=hard code-review.disagree=soft code-review.bug-skip.large=hard code-review.judgement=hard code-review.criterion=soft"
+gates fix <<<'gates:
+  fix:
+    code-review:
+      judgement: soft
+      prose: hard
+      readability: soft
+      cuts: hard
+      performance: { small: soft, medium: soft }
+      security: hard
+      standards: soft
+      spec: hard
+      bugs: soft
+      bug-skip: hard
+      disagree: soft
+      size: soft'
+expect_rc 0
+expect_out "tracker: gates fix.4=soft fix.4.bugs=soft fix.4.spec=hard fix.4.standards=soft fix.4.security=hard fix.4.performance.small=soft fix.4.performance.medium=soft fix.4.cuts=hard fix.4.readability=soft fix.4.prose=hard fix.4.disagree=soft fix.4.bug-skip=hard fix.4.judgement=soft | code-review.size=soft code-review.bugs=soft code-review.spec=hard code-review.standards=soft code-review.security=hard code-review.performance.small=soft code-review.performance.medium=soft code-review.cuts=hard code-review.readability=soft code-review.prose=hard code-review.disagree=soft code-review.bug-skip=hard code-review.judgement=soft"
+# Every phase of each skill by name, flow and block mixed.
+gates feat <<<'gates:
+  feat:
+    specify: { size: soft }
+    plan: { size: hard }
+    design-review:
+      size: { medium: hard }
+    tasks: { size: soft }
+    implement:
+      size: hard
+    code-review: { size: soft }'
+expect_rc 0
+expect_out "tracker: gates feat.2=soft feat.3=hard feat.4.medium=hard feat.5=soft feat.6=hard feat.7=soft | specify.size=soft plan.size=hard design-review.size.medium=hard tasks.size=soft implement.size=hard code-review.size=soft"
+gates fix <<<'gates:
+  fix:
+    assess: { size: soft }
+    fix:
+      size: hard
+    test: { size: { large: soft } }
+    code-review:
+      size: hard'
+expect_rc 0
+expect_out "tracker: gates fix.1=soft fix.2=hard fix.3.large=soft fix.4=hard | assess.size=soft fix.size=hard test.size.large=soft code-review.size=hard"
+expect_no_calls
+ok
+
 # bad_gates <text> <want output>: `gates feat` refuses the text, exit 1.
 bad_gates() {
   gates feat <<<"$1"
@@ -569,74 +671,162 @@ bad_gates() {
   expect_out "$2"
 }
 
-# 18b. Each error row of contracts/config.md, its line number named; nothing
-# from inside a mapping echoed but a size key matching ^[a-z]+$.
+# 18b. Each error row of contracts/config.md (specs/030-gate-reasons), its line
+# number named and its hint word for word; a key is echoed only once it
+# matched ^[a-z0-9][a-z0-9-]*$, a value only rendered from its parse.
 new_case "gates errors"
 G=$'gates:\n  feat:\n'
-# indentation not 0, 2 or 4
-bad_gates $'gates:\n   feat:\n    3: hard' "$err_line 2: bad indentation (0, 2 or 4 spaces)"
-bad_gates "${G}     3: hard" "$err_line 3: bad indentation (0, 2 or 4 spaces)"
-# a block mapping's size line (its empty first line is refused below)
-bad_gates "${G}    2: soft"$'\n      large: soft' "$err_line 4: bad indentation (0, 2 or 4 spaces)"
+F=$'gates:\n  fix:\n'
+P="${G}    plan:"$'\n'
+CR="${G}    code-review:"$'\n'
+FEAT_NAMES='specify, plan, design-review, tasks, implement, code-review'
+FIX_NAMES='assess, fix, test, code-review'
+CR_REASONS='size, bugs, spec, standards, security, performance, cuts, readability, prose, disagree, bug-skip, judgement'
+# indentation not 0, 2, 4 or 6
+bad_gates $'gates:\n   feat:\n    plan:' "$err_line 2: bad indentation (0, 2, 4 or 6 spaces)"
+bad_gates "${G}     plan:" "$err_line 3: bad indentation (0, 2, 4 or 6 spaces)"
+bad_gates "${P}        size: hard" "$err_line 4: bad indentation (0, 2, 4 or 6 spaces)"
+bad_gates "${P}     size: hard" "$err_line 4: bad indentation (0, 2, 4 or 6 spaces)"
 # a gates child not feat or fix
-bad_gates $'gates:\n  tiny:\n    3: soft' "$err_line 2: unknown skill tiny (feat or fix)"
-# a phase that is not settable
-bad_gates "${G}    1: soft" "$err_line 3: feat.1 is not settable (feat 2-7, fix 1-4)"
-bad_gates "${G}    3: hard"$'\n    8: soft' "$err_line 4: feat.8 is not settable (feat 2-7, fix 1-4)"
-bad_gates "${G}    03: hard" "$err_line 3: feat.03 is not settable (feat 2-7, fix 1-4)"
-bad_gates $'gates:\n  fix:\n    5: soft' "$err_line 3: fix.5 is not settable (feat 2-7, fix 1-4)"
-bad_gates $'gates:\n  fix:\n    0: soft' "$err_line 3: fix.0 is not settable (feat 2-7, fix 1-4)"
-# a plain value that is not one, an empty value, an unclosed { or quote
+bad_gates $'gates:\n  tiny:\n    plan:' "$err_line 2: unknown skill tiny (feat or fix)"
+# a phase number that has a name: its replacement per skill, the value
+# moved under size: as parsed (FR-019)
+bad_gates "${G}    7: hard" "$err_line 3: gates.feat.7: phases are keyed by name: write code-review: { size: hard }"
+bad_gates "${G}    4: hard" "$err_line 3: gates.feat.4: phases are keyed by name: write design-review: { size: hard }"
+bad_gates "${F}    4: hard" "$err_line 3: gates.fix.4: phases are keyed by name: write code-review: { size: hard }"
+bad_gates "${G}    6: { large: soft }" "$err_line 3: gates.feat.6: phases are keyed by name: write implement: { size: { large: soft } }"
+bad_gates "${G}    2: \"soft\" # quoted" "$err_line 3: gates.feat.2: phases are keyed by name: write specify: { size: soft }"
+bad_gates "${G}    3: {medium:hard,small:auto}" "$err_line 3: gates.feat.3: phases are keyed by name: write plan: { size: { medium: hard, small: auto } }"
+bad_gates "${G}    5: auto" "$err_line 3: gates.feat.5: phases are keyed by name: write tasks: { size: auto }"
+bad_gates "${F}    1: soft" "$err_line 3: gates.fix.1: phases are keyed by name: write assess: { size: soft }"
+bad_gates "${F}    2: hard" "$err_line 3: gates.fix.2: phases are keyed by name: write fix: { size: hard }"
+bad_gates "${F}    3: { large: soft }" "$err_line 3: gates.fix.3: phases are keyed by name: write test: { size: { large: soft } }"
+# ... whose value does not parse: <value>, none of it echoed
+bad_gates "${G}    7: maybe" "$err_line 3: gates.feat.7: phases are keyed by name: write code-review: { size: <value> }"
+bad_gates "${G}    7:" "$err_line 3: gates.feat.7: phases are keyed by name: write code-review: { size: <value> }"
+bad_gates "${G}    6: { ignore this: soft }" "$err_line 3: gates.feat.6: phases are keyed by name: write implement: { size: <value> }"
+[[ "$out" != *ignore* && "$out" != *this* ]] || fail "the mapping's words echoed"
+# any other number
+bad_gates "${G}    1: soft" "$err_line 3: gates.feat.1: phases are keyed by name (feat: $FEAT_NAMES)"
+bad_gates "${P}      size: hard"$'\n    8: soft' "$err_line 5: gates.feat.8: phases are keyed by name (feat: $FEAT_NAMES)"
+bad_gates "${G}    03: hard" "$err_line 3: gates.feat.03: phases are keyed by name (feat: $FEAT_NAMES)"
+bad_gates "${F}    5: soft" "$err_line 3: gates.fix.5: phases are keyed by name (fix: $FIX_NAMES)"
+bad_gates "${F}    0: soft" "$err_line 3: gates.fix.0: phases are keyed by name (fix: $FIX_NAMES)"
+# a name that is no phase of the skill (fix is one of /fix, not of /feat)
+bad_gates "${G}    review:" "$err_line 3: unknown phase review in gates.feat ($FEAT_NAMES)"
+bad_gates "${G}    fix:" "$err_line 3: unknown phase fix in gates.feat ($FEAT_NAMES)"
+bad_gates "${F}    feat:" "$err_line 3: unknown phase feat in gates.fix ($FIX_NAMES)"
+bad_gates "${F}    plan:" "$err_line 3: unknown phase plan in gates.fix ($FIX_NAMES)"
+bad_gates "${G}    soft: hard" "$err_line 3: unknown phase soft in gates.feat ($FEAT_NAMES)"
+# a scalar on a phase: under size:
+bad_gates "${G}    plan: hard" "$err_line 3: gates.feat.plan takes reasons, not a value: write plan: { size: hard }"
+bad_gates "${G}    code-review: 'soft' # c" "$err_line 3: gates.feat.code-review takes reasons, not a value: write code-review: { size: soft }"
+bad_gates "${F}    assess: auto" "$err_line 3: gates.fix.assess takes reasons, not a value: write assess: { size: auto }"
+bad_gates "${G}    plan: maybe" "$err_line 3: gates.feat.plan takes reasons, not a value: write plan: { size: <value> }"
+# a flow line whose keys are all sizes
+bad_gates "${G}    implement: { large: soft }" "$err_line 3: gates.feat.implement: sizes go under size: write implement: { size: { large: soft } }"
+bad_gates "${F}    code-review: {small:hard, large: \"soft\"}" "$err_line 3: gates.fix.code-review: sizes go under size: write code-review: { size: { small: hard, large: soft } }"
+bad_gates "${G}    plan: { small: maybe }" "$err_line 3: gates.feat.plan: sizes go under size: write plan: { size: <value> }"
+# a finding reason on a phase but code-review (design-review included)
+bad_gates "${P}      bugs: soft" "$err_line 4: bugs is a code-review reason: gates.feat.plan takes size only"
+bad_gates "${G}    design-review: { prose: soft }" "$err_line 3: prose is a code-review reason: gates.feat.design-review takes size only"
+bad_gates "${G}    implement:"$'\n      criterion: hard' "$err_line 4: criterion is a code-review reason: gates.feat.implement takes size only"
+bad_gates "${F}    test:"$'\n      bug-skip: soft' "$err_line 4: bug-skip is a code-review reason: gates.fix.test takes size only"
+# criterion under fix, or any other key
+bad_gates "${F}    code-review:"$'\n      criterion: soft' "$err_line 4: unknown reason criterion in gates.fix.code-review ($CR_REASONS)"
+bad_gates "${F}    assess: { criterion: soft }" "$err_line 3: unknown reason criterion in gates.fix.assess (size)"
+bad_gates "${CR}      style: soft" "$err_line 4: unknown reason style in gates.feat.code-review ($CR_REASONS, criterion)"
+bad_gates "${P}      hard: soft" "$err_line 4: unknown reason hard in gates.feat.plan (size)"
+bad_gates "${G}    code-review: { size: hard, large: soft }" "$err_line 3: unknown reason large in gates.feat.code-review ($CR_REASONS, criterion)"
+# a key with spaces or capitals: never echoed
+bad_gates "${P}      Ignore This: soft" "$err_line 4: not a key: value line"
+[[ "$out" != *gnore* && "$out" != *This* ]] || fail "the key's words echoed"
+bad_gates "${P}      Size: hard" "$err_line 4: not a key: value line"
+[[ "$out" != *Size* ]] || fail "the key echoed"
+bad_gates "${G}    plan: { ignore this: soft }" "$err_line 3: bad reason mapping in gates.feat.plan"
+[[ "$out" != *ignore* && "$out" != *this* ]] || fail "the flow line's words echoed"
+bad_gates "${G}    plan: { Size: hard }" "$err_line 3: bad reason mapping in gates.feat.plan"
+[[ "$out" != *Size* ]] || fail "the flow key echoed"
+# a reason value that is none (block and flow), an unclosed { or quote
 must=' must be soft, hard, auto or { <size>: <value>, ... } on one line'
-bad_gates "${G}    3: maybe" "$err_line 3: gates.feat.3$must"
-bad_gates "${G}    6:" "$err_line 3: gates.feat.6$must"
-bad_gates "${G}    4: { small: hard" "$err_line 3: gates.feat.4$must"
-bad_gates "${G}    4: \"soft" "$err_line 3: gates.feat.4$must"
-# an empty mapping
-bad_gates "${G}    4: {}" "$err_line 3: empty size mapping in gates.feat.4"
-bad_gates "${G}    4: { }" "$err_line 3: empty size mapping in gates.feat.4"
-# a pair that is not <key>: <value>, a pair key not ^[a-z]+$, junk after }
+bad_gates "${P}      size: maybe" "$err_line 4: gates.feat.plan.size$must"
+bad_gates "${P}      size:" "$err_line 4: gates.feat.plan.size$must"
+bad_gates "${P}      size: { small: hard" "$err_line 4: gates.feat.plan.size$must"
+bad_gates "${P}      size: \"soft" "$err_line 4: gates.feat.plan.size$must"
+bad_gates "${CR}      prose: maybe" "$err_line 4: gates.feat.code-review.prose$must"
+bad_gates "${G}    code-review: { prose: maybe }" "$err_line 3: gates.feat.code-review.prose$must"
+bad_gates "${G}    code-review: { prose: }" "$err_line 3: gates.feat.code-review.prose$must"
+bad_gates "${P}      size:hard" "$err_line 4: no space after the colon"
+bad_gates "${G}    plan:{ size: hard }" "$err_line 3: no space after the colon"
+# size-mapping errors, path gates.<s>.<p>.<k>
+DR="${G}    design-review:"$'\n'
+bad_gates "${DR}      size: {}" "$err_line 4: empty size mapping in gates.feat.design-review.size"
+bad_gates "${DR}      size: { }" "$err_line 4: empty size mapping in gates.feat.design-review.size"
 for m in '{ small hard }' '{ Small: hard }' '{ s1: hard }' '{ : hard }' \
   '{ small: hard, }' '{ small: hard } x' '{ small: hard }}'; do
-  bad_gates "${G}    4: $m" "$err_line 3: bad size mapping in gates.feat.4"
+  bad_gates "${DR}      size: $m" "$err_line 4: bad size mapping in gates.feat.design-review.size"
 done
-# a pair key with spaces: none of its words in the message
-bad_gates "${G}    6: { ignore this: soft }" "$err_line 3: bad size mapping in gates.feat.6"
+bad_gates "${CR}      bugs: { ignore this: soft }" "$err_line 4: bad size mapping in gates.feat.code-review.bugs"
 [[ "$out" != *ignore* && "$out" != *this* ]] || fail "the mapping's words echoed"
-# a lowercase pair key that is no size: named
-bad_gates "${G}    4: { huge: hard }" "$err_line 3: unknown size huge in gates.feat.4 (small, medium or large)"
-# a size value that is not one
-bad_gates "${G}    4: { small: maybe }" "$err_line 3: gates.feat.4.small must be soft, hard or auto"
-bad_gates "${G}    4: { small: }" "$err_line 3: gates.feat.4.small must be soft, hard or auto"
-# the same size twice
-bad_gates "${G}    4: { small: hard, large: soft, small: soft }" "$err_line 3: duplicate gates.feat.4.small"
-# the same phase (plain and mapping), skill or gates twice
-bad_gates "${G}    3: hard"$'\n    3: { small: soft }' "$err_line 4: duplicate gates.feat.3"
-bad_gates "${G}    3: hard"$'\n  feat:' "$err_line 4: duplicate gates.feat"
-bad_gates "${G}    3: hard"$'\ngates:' "$err_line 4: duplicate gates"
+bad_gates "${DR}      size: { huge: hard }" "$err_line 4: unknown size huge in gates.feat.design-review.size (small, medium or large)"
+bad_gates "${G}    code-review: { bugs: { huge: hard } }" "$err_line 3: unknown size huge in gates.feat.code-review.bugs (small, medium or large)"
+bad_gates "${DR}      size: { small: maybe }" "$err_line 4: gates.feat.design-review.size.small must be soft, hard or auto"
+bad_gates "${CR}      prose: { small: }" "$err_line 4: gates.feat.code-review.prose.small must be soft, hard or auto"
+bad_gates "${DR}      size: { small: hard, large: soft, small: soft }" "$err_line 4: duplicate gates.feat.design-review.size.small"
+# a malformed or empty flow line
+for m in '{ size: hard' '{ size hard }' '{ size: hard, }' '{ size: hard } x' '{ size: hard }}' \
+  '{ : hard }' '{ size: hard,, prose: soft }' '{ size: { large: soft }'; do
+  bad_gates "${G}    code-review: $m" "$err_line 3: bad reason mapping in gates.feat.code-review"
+done
+bad_gates "${G}    code-review: {}" "$err_line 3: empty reason mapping in gates.feat.code-review"
+bad_gates "${G}    code-review: {  } # none" "$err_line 3: empty reason mapping in gates.feat.code-review"
+# a reason twice (block, flow), a phase twice
+bad_gates "${P}      size: hard"$'\n      size: soft' "$err_line 5: duplicate gates.feat.plan.size"
+bad_gates "${G}    code-review: { prose: soft, size: hard, prose: hard }" "$err_line 3: duplicate gates.feat.code-review.prose"
+bad_gates "${P}      size: hard"$'\n    plan:' "$err_line 5: duplicate gates.feat.plan"
+bad_gates "${G}    plan: { size: hard }"$'\n    plan:' "$err_line 4: duplicate gates.feat.plan"
+# an indent-6 line after a flow line
+bad_gates "${G}    plan: { size: hard }"$'\n      size: soft' "$err_line 4: gates.feat.plan has its reasons on one line already"
+# an indent-6 line not under a phase
+bad_gates "${G}      size: hard" "$err_line 3: size outside a gates phase"
+bad_gates $'gates:\n      size: hard' "$err_line 2: size outside a gates phase"
+bad_gates "${P}      size: hard"$'\n  fix:\n      size: hard' "$err_line 6: size outside a gates phase"
+bad_gates "${CONFIG}      brief: x" "$err_line 8: brief outside a gates phase"
+bad_gates "${P}humanize: on"$'\n      size: hard' "$err_line 5: size outside a gates phase"
+# the same skill or gates twice
+bad_gates "${P}      size: hard"$'\n  feat:' "$err_line 5: duplicate gates.feat"
+bad_gates "${P}      size: hard"$'\ngates:' "$err_line 5: duplicate gates"
 # a skill key with no gates above it
-bad_gates $'feat:\n  3: hard' "$err_line 1: feat outside gates"
+bad_gates $'feat:\n  plan:' "$err_line 1: feat outside gates"
 bad_gates "${CONFIG}  fix:" "$err_line 8: fix outside gates"
 # a phase key with no skill above it
 bad_gates $'gates:\n  3: hard' "$err_line 2: 3 outside gates.feat or gates.fix"
 bad_gates "${CONFIG}  3: hard" "$err_line 8: 3 outside gates.feat or gates.fix"
+bad_gates $'gates:\n    3: hard' "$err_line 2: 3 outside gates.feat or gates.fix"
+bad_gates $'gates:\n  plan:' "$err_line 2: unknown skill plan (feat or fix)"
 # a tracker key under gates
 bad_gates $'gates:\n  provider: github' "$err_line 2: provider outside tracker"
-bad_gates "${G}    brief: Brief" "$err_line 3: brief outside statuses"
+bad_gates "${G}    brief: Brief" "$err_line 3: unknown phase brief in gates.feat ($FEAT_NAMES)"
+bad_gates $'gates:\n    brief: Brief' "$err_line 2: brief outside statuses"
 # gates or a skill key with a value
 bad_gates $'gates: soft' "$err_line 1: gates takes no value"
 bad_gates $'gates:\n  feat: soft' "$err_line 2: gates.feat takes no value"
 # any other key
-bad_gates "${G}    soft: hard" "$err_line 3: unknown key"
 bad_gates $'gates:\nowner: alice' "$err_line 2: unknown key"
+bad_gates $'gates:\ncode-review:' "$err_line 2: unknown key"
 # the other skill's section is parsed too
-bad_gates $'gates:\n  fix:\n    5: soft' "$err_line 3: fix.5 is not settable (feat 2-7, fix 1-4)"
+bad_gates "${F}    4: { large: soft }" "$err_line 3: gates.fix.4: phases are keyed by name: write code-review: { size: { large: soft } }"
+gates fix <<<"${G}    7: hard"
+expect_rc 1
+expect_out "$err_line 3: gates.feat.7: phases are keyed by name: write code-review: { size: hard }"
 gates fix <<<"${G}    9: soft"
 expect_rc 1
-expect_out "$err_line 3: feat.9 is not settable (feat 2-7, fix 1-4)"
+expect_out "$err_line 3: gates.feat.9: phases are keyed by name (feat: $FEAT_NAMES)"
 expect_no_calls
 # check refuses a bad gates section beside tracker before any gh call
-bad_config "${CONFIG}${G}    4: { huge: hard }"$'\n' "$err_line 10: unknown size huge in gates.feat.4 (small, medium or large)"
+bad_config "${CONFIG}${G}    7: hard"$'\n' "$err_line 10: gates.feat.7: phases are keyed by name: write code-review: { size: hard }"
+bad_config "${CONFIG}${F}    code-review:"$'\n      criterion: soft\n' "$err_line 11: unknown reason criterion in gates.fix.code-review ($CR_REASONS)"
+bad_config "${CONFIG}${G}    plan: hard"$'\n' "$err_line 10: gates.feat.plan takes reasons, not a value: write plan: { size: hard }"
 ok
 
 new_case "gates usage"
@@ -702,19 +892,21 @@ expect_out "tracker: off (no tracker: in .logistics.yml)"
 gates feat <<<"$HUM$(cat "$fixtures/gates.yml")
 $HUM2$HUM3"
 expect_rc 0
-expect_out "tracker: gates feat.3=hard feat.4.small=hard feat.4.large=soft feat.6.large=soft"
+expect_out "$FX_FEAT"
 gates fix <<<"$HUM3$(cat "$fixtures/gates.yml")"
 expect_rc 0
-expect_out "tracker: gates fix.1=soft fix.4.medium=hard"
+expect_out "$FX_FIX"
 gates feat <<<"$HUM"
 expect_rc 0
 expect_out "tracker: gates none"
-# nested: under gates, under tracker, under a gates skill
+# nested: under gates, under tracker, under a gates skill, under a phase
 bad_gates $'gates:\n  humanize: on' "$err_line 2: unknown skill humanize (feat or fix)"
 bad_gates "${CONFIG}  humanize: on" "$err_line 8: unknown key"
-bad_gates $'gates:\n  feat:\n    humanize: on' "$err_line 3: unknown key"
+bad_gates $'gates:\n  feat:\n    humanize: on' "$err_line 3: unknown phase humanize in gates.feat (specify, plan, design-review, tasks, implement, code-review)"
+bad_gates $'gates:\n  feat:\n    plan:\n      humanize: on' "$err_line 4: unknown reason humanize in gates.feat.plan (size)"
 # a line indented under a top-level humanize: is not the section above's
 bad_gates $'gates:\n  feat:\nhumanize: on\n    3: hard' "$err_line 4: 3 outside gates.feat or gates.fix"
+bad_gates $'gates:\n  feat:\n    plan:\nhumanize: on\n      size: hard' "$err_line 5: size outside a gates phase"
 bad_gates $'gates:\nhumanize: on\n  feat:' "$err_line 3: feat outside gates"
 bad_gates $'tracker:\n  provider: github\nhumanize: on\n  project: https://github.com/users/alice/projects/2' "$err_line 4: project outside tracker"
 ok
@@ -775,7 +967,7 @@ gates feat <<<"tdd:
   command: make check
 $(cat "$fixtures/gates.yml")"
 expect_rc 0
-expect_out "tracker: gates feat.3=hard feat.4.small=hard feat.4.large=soft feat.6.large=soft"
+expect_out "$FX_FEAT"
 expect_no_calls
 ok
 

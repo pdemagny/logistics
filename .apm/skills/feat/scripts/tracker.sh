@@ -27,7 +27,8 @@ RE_REF_SHORT='^#([1-9][0-9]{0,9})$'
 RE_REF_FULL='^([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,9})$'
 RE_REPO='^([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})$'
 RE_ID='^[A-Za-z0-9_=-]{1,200}$'
-RE_KEY='^( *)([a-z0-9]+):(.*)$'
+RE_KEY='^( *)([a-z0-9][a-z0-9-]*):(.*)$'
+RE_NAME='^[a-z0-9][a-z0-9-]*$'
 RE_SKIP_LINE='^ *(#.*)?$'
 RE_ISSUE_URL='^https://github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})/issues/([1-9][0-9]{0,9})$'
 RE_AFTER_QUOTE='^ *(#.*)?$'
@@ -147,8 +148,14 @@ clean() (
 # statuses.<key> -> board option name (status_name <key> reads them)
 st_brief="" st_building="" st_review=""
 kind="" login="" number="" board_ref=""
-# The gates section's cells: " <skill>.<n>=<v> " or " <skill>.<n>.<size>=<v> ".
+# The gates section's cells: " <skill>.<n>[.<reason>][.<size>]=<v> " (the size
+# reason has no reason part).
 gcells=" "
+# The phases by name, per skill (<n>:<name>), and the code-review reasons in
+# their canonical order (criterion: feat only). The one copy of the names.
+PHASES_feat="2:specify 3:plan 4:design-review 5:tasks 6:implement 7:code-review"
+PHASES_fix="1:assess 2:fix 3:test 4:code-review"
+FINDING_REASONS="bugs spec standards security performance cuts readability prose disagree bug-skip judgement criterion"
 # 1 once parse_config has read a tracker section (board tracking on).
 has_tracker=0
 # The tdd section's values, as written (cmd_tdd gives them their meaning);
@@ -218,49 +225,64 @@ trim() {
   val="${val%"${val##*[! ]}"}"
 }
 
-# gate_value <text after "<n>:"> <line no> <skill> <n>: a phase's value, a
-# plain soft|hard|auto or a one-line { <size>: <value>, ... } mapping; adds
-# its non-auto cells to $gcells. Nothing from inside the value is echoed but
-# a size key that matched ^[a-z]+$.
+# gv_err <line no> <message>: gate_value's refusal; in render mode
+# (gv_mode=render) it returns 1 instead.
+gv_mode=add gv_cells="" gv_shown="" rv=""
+gv_err() {
+  if [ "$gv_mode" = render ]; then return 1; fi
+  cfg_err "$1" "$2"
+}
+
+# gate_value <text after "<key>:"> <line no> <key path> <token prefix>: one
+# reason's value, a plain soft|hard|auto or a one-line { <size>: <value>, ... }
+# mapping. Sets $gv_cells (its non-auto cells, "<prefix>[.<size>]=<v> ") and
+# $gv_shown (the value rendered from its parse: `hard`, `{ large: soft }`).
+# Nothing from inside the value is echoed but a size key that matched ^[a-z]+$.
 gate_value() {
-  local r="$1" ln="$2" p="gates.$3.$4" t="$3.$4" inner after pair k v sizes=" "
+  local r="$1" ln="$2" p="$3" t="$4" inner after pair k v sizes=" " shown=""
   local must="$p must be soft, hard, auto or { <size>: <value>, ... } on one line"
-  [ -z "$r" ] || [[ "$r" == " "* ]] || cfg_err "$ln" "no space after the colon"
+  gv_cells="" gv_shown=""
+  [ -z "$r" ] || [[ "$r" == " "* ]] || gv_err "$ln" "no space after the colon" || return 1
   trim "$r"
   r="$val"
   if [[ "$r" == "{"* ]]; then
-    [[ "$r" == *"}"* ]] || cfg_err "$ln" "$must"
+    [[ "$r" == *"}"* ]] || gv_err "$ln" "$must" || return 1
     inner="${r#\{}"
     inner="${inner%%\}*}"
     after="${r#*\}}"
-    [[ "$after" =~ $RE_AFTER_QUOTE ]] || cfg_err "$ln" "bad size mapping in $p"
+    [[ "$after" =~ $RE_AFTER_QUOTE ]] || gv_err "$ln" "bad size mapping in $p" || return 1
     trim "$inner"
-    [ -n "$val" ] || cfg_err "$ln" "empty size mapping in $p"
+    [ -n "$val" ] || gv_err "$ln" "empty size mapping in $p" || return 1
     inner="$val,"
     while [ -n "$inner" ]; do
       pair="${inner%%,*}"
       inner="${inner#*,}"
-      [[ "$pair" == *:* ]] || cfg_err "$ln" "bad size mapping in $p"
+      [[ "$pair" == *:* ]] || gv_err "$ln" "bad size mapping in $p" || return 1
       trim "${pair%%:*}"
       k="$val"
-      [[ "$k" =~ ^[a-z]+$ ]] || cfg_err "$ln" "bad size mapping in $p"
-      case "$k" in small | medium | large) ;; *) cfg_err "$ln" "unknown size $k in $p (small, medium or large)" ;; esac
-      [[ "$sizes" != *" $k "* ]] || cfg_err "$ln" "duplicate $p.$k"
+      [[ "$k" =~ ^[a-z]+$ ]] || gv_err "$ln" "bad size mapping in $p" || return 1
+      case "$k" in
+        small | medium | large) ;;
+        *) gv_err "$ln" "unknown size $k in $p (small, medium or large)" || return 1 ;;
+      esac
+      [[ "$sizes" != *" $k "* ]] || gv_err "$ln" "duplicate $p.$k" || return 1
       sizes="$sizes$k "
       trim "${pair#*:}"
       gate_word "$val"
       v="$val"
-      case "$v" in soft | hard | auto) ;; *) cfg_err "$ln" "$p.$k must be soft, hard or auto" ;; esac
-      [ "$v" = auto ] || gcells="$gcells$t.$k=$v "
+      case "$v" in soft | hard | auto) ;; *) gv_err "$ln" "$p.$k must be soft, hard or auto" || return 1 ;; esac
+      [ "$v" = auto ] || gv_cells="$gv_cells$t.$k=$v "
+      shown="$shown, $k: $v"
     done
+    gv_shown="{ ${shown#, } }"
     return 0
   fi
   case "$r" in
     \"* | \'*)
       inner="${r:1}"
-      [[ "$inner" == *"${r:0:1}"* ]] || cfg_err "$ln" "$must"
+      [[ "$inner" == *"${r:0:1}"* ]] || gv_err "$ln" "$must" || return 1
       after="${inner#*"${r:0:1}"}"
-      [[ "$after" =~ $RE_AFTER_QUOTE ]] || cfg_err "$ln" "$must"
+      [[ "$after" =~ $RE_AFTER_QUOTE ]] || gv_err "$ln" "$must" || return 1
       v="${inner%%"${r:0:1}"*}"
       ;;
     *)
@@ -268,8 +290,172 @@ gate_value() {
       v="${v%"${v##*[! ]}"}"
       ;;
   esac
-  case "$v" in soft | hard | auto) ;; *) cfg_err "$ln" "$must" ;; esac
-  [ "$v" = auto ] || gcells="$gcells$t=$v "
+  case "$v" in soft | hard | auto) ;; *) gv_err "$ln" "$must" || return 1 ;; esac
+  [ "$v" = auto ] || gv_cells="$t=$v "
+  gv_shown="$v"
+}
+
+# render_value <text after "<key>:">: $rv = the value rendered from its parse
+# (gate_value's $gv_shown), or `<value>` when it doesn't parse. Never exits.
+render_value() {
+  gv_mode=render
+  if gate_value "$1" 0 x x; then rv="$gv_shown"; else rv="<value>"; fi
+  gv_mode=add
+}
+
+# phase_name <skill> <n>: $pname = phase n's name; returns 1 when there is none.
+# phase_num <skill> <name>: $pnum = the phase's number; returns 1 when there is none.
+# phase_names <skill>: $names = the skill's phase names, comma-separated.
+pname="" pnum="" names="" reasons=""
+phase_list() { if [ "$1" = feat ]; then plist="$PHASES_feat"; else plist="$PHASES_fix"; fi; }
+phase_name() {
+  local e plist
+  phase_list "$1"
+  for e in $plist; do
+    if [ "${e%%:*}" = "$2" ]; then pname="${e#*:}"; return 0; fi
+  done
+  return 1
+}
+phase_num() {
+  local e plist
+  phase_list "$1"
+  for e in $plist; do
+    if [ "${e#*:}" = "$2" ]; then pnum="${e%%:*}"; return 0; fi
+  done
+  return 1
+}
+phase_names() {
+  local e plist
+  phase_list "$1"
+  names=""
+  for e in $plist; do names="$names, ${e#*:}"; done
+  names="${names#, }"
+}
+
+# is_finding_reason <key>: one of the code-review reasons (criterion included).
+is_finding_reason() { [[ " $FINDING_REASONS " == *" $1 "* ]]; }
+
+# phase_reasons <skill> <phase name>: $reasons = the phase's reasons in
+# canonical order, comma-separated.
+phase_reasons() {
+  local r
+  reasons="size"
+  [ "$2" = code-review ] || return 0
+  for r in $FINDING_REASONS; do
+    [ "$r" != criterion ] || [ "$1" = feat ] || continue
+    reasons="$reasons, $r"
+  done
+}
+
+# The gates lines below a skill key (parse_config's locals, read and set by
+# the three helpers): $skill, $phase and $pnum (the current phase), $pflow
+# (1 once it had a flow line), $seen (the key paths read).
+
+# gate_phase <key> <text after "key:"> <line no>: an indent-4 line under
+# gates.<skill>: a phase name with no value (its reasons below) or one flow
+# line of reasons. A number or a value of its own is refused with the line
+# to write instead.
+gate_phase() {
+  local k="$1" r="$2" ln="$3" p
+  if [[ "$k" =~ ^[0-9]+$ ]]; then
+    if phase_name "$skill" "$k"; then
+      render_value "$r"
+      cfg_err "$ln" "gates.$skill.$k: phases are keyed by name: write $pname: { size: $rv }"
+    fi
+    phase_names "$skill"
+    cfg_err "$ln" "gates.$skill.$k: phases are keyed by name ($skill: $names)"
+  fi
+  if ! phase_num "$skill" "$k"; then
+    phase_names "$skill"
+    cfg_err "$ln" "unknown phase $k in gates.$skill ($names)"
+  fi
+  p="gates.$skill.$k"
+  [[ "$seen" != *" $p "* ]] || cfg_err "$ln" "duplicate $p"
+  seen="$seen$p "
+  phase="$k" pflow=0
+  [ -z "$r" ] || [[ "$r" == " "* ]] || cfg_err "$ln" "no space after the colon"
+  trim "$r"
+  case "$val" in
+    "" | \#*) ;;
+    "{"*) pflow=1; gate_flow "$val" "$ln" ;;
+    *)
+      render_value "$r"
+      cfg_err "$ln" "$p takes reasons, not a value: write $k: { size: $rv }"
+      ;;
+  esac
+}
+
+# gate_flow <flow text> <line no>: a phase's `{ <reason>: <value>, ... }`
+# line, split at the commas outside braces, each pair read as a reason line.
+gate_flow() {
+  local r="$1" ln="$2" p="gates.$skill.$phase" i c depth=0 end=-1 inner cur="" allsz=1
+  local pairs=() keys=()
+  for ((i = 0; i < ${#r}; i++)); do
+    c="${r:i:1}"
+    if [ "$c" = "{" ]; then
+      depth=$((depth + 1))
+    elif [ "$c" = "}" ]; then
+      depth=$((depth - 1))
+      if [ "$depth" = 0 ]; then end=$i; break; fi
+    fi
+  done
+  [ "$end" -ge 0 ] || cfg_err "$ln" "bad reason mapping in $p"
+  [[ "${r:end+1}" =~ $RE_AFTER_QUOTE ]] || cfg_err "$ln" "bad reason mapping in $p"
+  trim "${r:1:end-1}"
+  [ -n "$val" ] || cfg_err "$ln" "empty reason mapping in $p"
+  inner="$val" depth=0
+  for ((i = 0; i < ${#inner}; i++)); do
+    c="${inner:i:1}"
+    case "$c" in
+      "{") depth=$((depth + 1)) ;;
+      "}") depth=$((depth - 1)) ;;
+      ",")
+        if [ "$depth" = 0 ]; then
+          pairs+=("$cur")
+          cur=""
+          continue
+        fi
+        ;;
+    esac
+    cur="$cur$c"
+  done
+  pairs+=("$cur")
+  for cur in "${pairs[@]}"; do
+    [[ "$cur" == *:* ]] || cfg_err "$ln" "bad reason mapping in $p"
+    trim "${cur%%:*}"
+    [[ "$val" =~ $RE_NAME ]] || cfg_err "$ln" "bad reason mapping in $p"
+    keys+=("$val")
+    case "$val" in small | medium | large) ;; *) allsz=0 ;; esac
+  done
+  if [ "$allsz" = 1 ]; then
+    render_value " ${r:0:end+1}"
+    cfg_err "$ln" "$p: sizes go under size: write $phase: { size: $rv }"
+  fi
+  for i in "${!pairs[@]}"; do
+    cur="${pairs[$i]}"
+    trim "${cur#*:}"
+    gate_reason "${keys[$i]}" " $val" "$ln"
+  done
+}
+
+# gate_reason <key> <text after "key:"> <line no>: one reason of the current
+# phase (an indent-6 line or a flow pair); adds its cells to $gcells.
+gate_reason() {
+  local k="$1" ln="$3" p="gates.$skill.$phase" tok
+  if [ "$k" != size ]; then
+    if is_finding_reason "$k" && { [ "$k" != criterion ] || [ "$skill" = feat ]; }; then
+      [ "$phase" = code-review ] || cfg_err "$ln" "$k is a code-review reason: $p takes size only"
+    else
+      phase_reasons "$skill" "$phase"
+      cfg_err "$ln" "unknown reason $k in $p ($reasons)"
+    fi
+  fi
+  [[ "$seen" != *" $p.$k "* ]] || cfg_err "$ln" "duplicate $p.$k"
+  seen="$seen$p.$k "
+  tok="$skill.$pnum"
+  [ "$k" = size ] || tok="$tok.$k"
+  gate_value "$2" "$ln" "$p.$k" "$tok"
+  gcells="$gcells$gv_cells"
 }
 
 # parse_config: reads $config (tracker, gates and tdd, each optional, any
@@ -278,6 +464,7 @@ gate_value() {
 # present), $gcells and the tdd values (their meaning only in cmd_tdd).
 parse_config() {
   local line n=0 indent key rest path top="" skill="" section="" seen=" " k
+  local phase="" pflow=0
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
     line="${line%$'\r'}"
@@ -285,11 +472,24 @@ parse_config() {
     [[ "$line" != *$'\t'* ]] || cfg_err "$n" "tab in a key line"
     [[ "$line" =~ $RE_KEY ]] || cfg_err "$n" "not a key: value line"
     indent="${#BASH_REMATCH[1]}" key="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[3]}"
-    case "$indent" in 0 | 2 | 4) ;; *) cfg_err "$n" "bad indentation (0, 2 or 4 spaces)" ;; esac
+    case "$indent" in 0 | 2 | 4 | 6) ;; *) cfg_err "$n" "bad indentation (0, 2, 4 or 6 spaces)" ;; esac
     # a top-level humanize: is preflight.sh's: skipped, its value not read,
     # repeats allowed; it closes the section above it, so a line indented
     # under it is refused, never read as that section's
-    [ "$indent:$key" != 0:humanize ] || { top="" skill="" section=""; continue; }
+    [ "$indent:$key" != 0:humanize ] || { top="" skill="" section="" phase=""; continue; }
+    # indent 6: a reason line of the gates phase above it
+    if [ "$indent" = 6 ]; then
+      [ "$top" = gates ] && [ -n "$phase" ] || cfg_err "$n" "$key outside a gates phase"
+      [ "$pflow" = 0 ] || cfg_err "$n" "gates.$skill.$phase has its reasons on one line already"
+      gate_reason "$key" "$rest" "$n"
+      continue
+    fi
+    phase="" pflow=0
+    # indent 4 under a gates skill: a phase (gate_phase reads the line)
+    if [ "$indent" = 4 ] && [ "$top" = gates ] && [ -n "$skill" ]; then
+      gate_phase "$key" "$rest" "$n"
+      continue
+    fi
     case "$indent:$key" in
       0:tracker | 0:gates) path="$key" top="$key" skill="" section="" ;;
       0:tdd) path=tdd top=tdd skill="" section="" has_tdd=1 ;;
@@ -311,21 +511,21 @@ parse_config() {
         [ "$top" = gates ] || cfg_err "$n" "$key outside gates"
         skill="$key"
         ;;
-      4:feat | 4:fix)
-        if [ "$top" = gates ]; then cfg_err "$n" "unknown key"; fi
-        cfg_err "$n" "$key outside gates"
+      4:*)
+        [[ ! "$key" =~ ^[0-9]+$ ]] || cfg_err "$n" "$key outside gates.feat or gates.fix"
+        case "$key" in
+          feat | fix)
+            if [ "$top" = gates ]; then cfg_err "$n" "unknown key"; fi
+            cfg_err "$n" "$key outside gates"
+            ;;
+        esac
+        cfg_err "$n" "unknown key"
         ;;
       0:feat | 0:fix) cfg_err "$n" "$key outside gates" ;;
-      2:* | 4:*)
+      2:*)
         if [[ "$key" =~ ^[0-9]+$ ]]; then
-          [ "$indent" = 4 ] && [ "$top" = gates ] && [ -n "$skill" ] ||
-            cfg_err "$n" "$key outside gates.feat or gates.fix"
-          case "$skill:$key" in
-            feat:[2-7] | fix:[1-4]) ;;
-            *) cfg_err "$n" "$skill.$key is not settable (feat 2-7, fix 1-4)" ;;
-          esac
-          path="gates.$skill.$key"
-        elif [ "$indent" = 2 ] && [ "$top" = gates ]; then
+          cfg_err "$n" "$key outside gates.feat or gates.fix"
+        elif [ "$top" = gates ]; then
           cfg_err "$n" "unknown skill $key (feat or fix)"
         else
           cfg_err "$n" "unknown key"
@@ -352,7 +552,6 @@ parse_config() {
       tracker.statuses.brief) parse_value "$rest" "$n" "$path"; st_brief="$val" ;;
       tracker.statuses.building) parse_value "$rest" "$n" "$path"; st_building="$val" ;;
       tracker.statuses.review) parse_value "$rest" "$n" "$path"; st_review="$val" ;;
-      gates.*) gate_value "$rest" "$n" "$skill" "$key" ;;
     esac
   done <"$config"
   [[ "$seen" == *" tracker "* ]] || return 0
@@ -366,19 +565,29 @@ parse_config() {
 }
 
 # cmd_gates <skill>: the skill's non-auto cells, canonical (phases
-# ascending; a plain token, or size tokens in small, medium, large order).
+# ascending; within a phase the size reason, then the finding reasons in
+# FINDING_REASONS order; each a plain token, or size tokens in small, medium,
+# large order), then ` | ` and the same cells by phase name.
 cmd_gates() {
-  local n t out="" s v
+  local n r z t out="" shown="" s v
   for n in 1 2 3 4 5 6 7; do
-    for t in "$1.$n" "$1.$n.small" "$1.$n.medium" "$1.$n.large"; do
-      [[ "$gcells" == *" $t="* ]] || continue
-      s="${gcells#*" $t="}"
-      v="${s%% *}"
-      out="$out $t=$v"
+    phase_name "$1" "$n" || continue
+    for r in "" $FINDING_REASONS; do
+      for z in "" small medium large; do
+        t="$1.$n${r:+.$r}${z:+.$z}"
+        [[ "$gcells" == *" $t="* ]] || continue
+        s="${gcells#*" $t="}"
+        v="${s%% *}"
+        out="$out $t=$v"
+        shown="$shown $pname.${r:-size}${z:+.$z}=$v"
+      done
     done
   done
-  [ -n "$out" ] || out=" none"
-  say "gates ${out# }"
+  if [ -z "$out" ]; then
+    say "gates none"
+  else
+    say "gates ${out# } | ${shown# }"
+  fi
 }
 
 # cmd_tdd: the tdd section's meaning. No section, or enabled off in any

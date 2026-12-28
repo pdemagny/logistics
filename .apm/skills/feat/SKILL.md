@@ -128,8 +128,9 @@ what you add to each prompt, and what each gate message shows.
    - `kind: brief`: say the brief's path (`brief:`). Keep for phase 2
      `brief:`, `brief in checkout:`, `title:`, `size:`, `short name:`,
      `map:`, `issue:`, `hooks allowed:`, the `skill` lines, `gates:`,
-     `humanize:` and `tdd:`; `board:`, `gates:`, `humanize:`, `tdd:` and
-     `default:` for step 4 (harness, Gates in force, Humanize, TDD).
+     `humanize:` and `tdd:`; `board:`, `gates:`, `gates shown:`,
+     `humanize:`, `tdd:` and `default:` for step 4 (harness, Gates in
+     force, Humanize, TDD).
    - `kind: resume`: run steps 2 and 3, then the harness's Resume.
    - `kind: rebase`: run steps 2 and 3 (no step 4: `rebase` makes no board
      moves), then read `<this skill's base dir>/references/rebase.md` and
@@ -155,7 +156,7 @@ what you add to each prompt, and what each gate message shows.
 4. **Board check** (see Board moves): step 1 ran `check` (a failure
    stopped there). A `board:` line other than `off`: show it and say this
    run's board moves go to that board. A `gates:` line other than `none`:
-   show it (harness, Gates in force); a `humanize: on` line too (harness,
+   show its `gates shown:` value (harness, Gates in force); a `humanize: on` line too (harness,
    Humanize), and a `tdd:` line as `TDD on: <command> (from
    origin/<default>:.logistics.yml)` (harness, TDD). Then the building move (phases 2–6;
    review from phase 7), its own `set-status` call. On resume, run `check`
@@ -336,9 +337,11 @@ Ship>`, with the fix-mode implementer `step.sh` prints (merge rule 1
 first: harness, Review findings).
 
 **Hard**: titled `Phase 7: Code review — needs your call`. What you should
-know: `step.sh`'s reasons and any `untested` criterion. Your call: every
-finding with its `rec` (with `large` or `gates: hard` too), `user` first, "ok" rule and
-follow-up and `S` publication notice per the harness (Review findings).
+know: `step.sh`'s reasons (`<ids> need their own answer`, `<ids> need
+you`, `<key>: hard (<ids>)`) and any `untested` criterion. Your call: every
+finding with its `rec` (with `large` or `gates: hard` too), in the
+harness's order, "ok" rule and follow-up and `S` publication notice per the
+harness (Review findings).
 Next: review fixes, then phase 8 Ship.
 
 **Review fixes**: `step.sh` retries failing checks once; a second failure,

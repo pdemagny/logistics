@@ -1,0 +1,12 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 Code review [hard] — S1, S2 need their own answer; B2, B4 need you
+    - B1 src/a.sh:10 — the cache is never cleared — rec: skip (the process is short-lived)
+    - B2 src/a.sh:8-12 — the lock file leaks on error — rec: user skip (the caller cleans up)
+    - B3 src/d.sh:4 — the footer is cut short — rec: skip (narrow terminals only)
+    - B4 src/d.sh:3-5 — the footer loses the page count — rec: user skip (nobody reads it)
+    - S1 src/c.sh — a token reaches the log
+    - S2 src/c.sh — a temp file is world-readable

@@ -185,7 +185,12 @@ new_case "init: Gates field"
 # Gates= takes none or the init skill's canonical tokens; without it, none.
 for c in "feat|none" "feat|feat.2=soft" "feat|feat.4.small=hard feat.4.large=soft" \
   "feat|feat.3=hard feat.4.small=hard feat.4.medium=soft feat.4.large=hard feat.7=soft" \
-  "fix|fix.1=soft fix.4.large=hard"; do
+  "fix|fix.1=soft fix.4.large=hard" \
+  "feat|feat.7=hard feat.7.prose=soft feat.7.disagree=hard" \
+  "feat|feat.3=hard feat.6.large=soft feat.7.bugs.small=soft feat.7.bugs.medium=soft feat.7.bugs.large=hard feat.7.readability=soft feat.7.prose=soft feat.7.disagree=hard" \
+  "feat|feat.7.small=hard feat.7.large=soft feat.7.bugs=hard feat.7.spec=soft feat.7.standards=soft feat.7.security=hard feat.7.performance.medium=soft feat.7.cuts=soft feat.7.readability.large=hard feat.7.prose=soft feat.7.disagree=soft feat.7.bug-skip=hard feat.7.judgement=soft feat.7.criterion.large=hard" \
+  "fix|fix.1=soft fix.4.security=hard" \
+  "fix|fix.4=hard fix.4.bugs.large=soft fix.4.judgement=hard"; do
   sk="${c%%|*}" val="${c#*|}"
   command rm -rf -- "$work/ig"
   if [ "$sk" = feat ]; then
@@ -208,7 +213,15 @@ for c in "feat|feat.3=maybe" "feat|fix.1=soft" "feat|feat.3=hard feat.3=hard" \
   "feat|feat.4=hard feat.4.large=soft" "feat|feat.4.large=soft feat.4=hard" \
   "feat|feat.8=hard" "feat|feat.1=soft" "fix|fix.5=hard" "feat|feat.3=auto" \
   "feat|feat.3.huge=soft" "feat|feat.3=hard  feat.4=soft" "feat| feat.3=hard" "feat|" \
-  "fix|feat.3=hard" "fix|fix.4.large=hard fix.4.large=hard"; do
+  "fix|feat.3=hard" "fix|fix.4.large=hard fix.4.large=hard" \
+  "feat|feat.7.disagree=hard feat.7.prose=soft" "feat|feat.7.prose=soft feat.7=hard" \
+  "feat|feat.7.bugs.large=hard feat.7.bugs.small=soft" \
+  "feat|feat.7.prose=soft feat.7.prose.large=hard" "feat|feat.7.prose.large=hard feat.7.prose=soft" \
+  "feat|feat.7.prose=soft feat.7.prose=soft" \
+  "fix|fix.4.criterion=soft" "fix|fix.4.criterion.large=hard" \
+  "feat|feat.3.prose=soft" "feat|feat.4.bugs=hard" "fix|fix.1.security=hard" "fix|fix.2.bugs.large=hard" \
+  "feat|feat.7.style=soft" "feat|feat.7.prose=auto" "feat|feat.7.prose.huge=soft" \
+  "feat|feat.7.large.prose=soft" "fix|feat.7.prose=soft"; do
   sk="${c%%|*}" val="${c#*|}"
   if [ "$sk" = feat ]; then
     run init feat "$work/ib/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' "Gates=$val"
@@ -773,6 +786,24 @@ printf '%s\n' '- [x] back to 7 — again' \
 run review-summary "$f" 7
 expect_rc 0
 expect_file "$ex/rs-tagged-dropped.txt"
+ok
+
+new_case "tagged: decided: sub-lines print once, in their own group, a reverted one marked"
+copy tagged-feat-old-big.md dc.md
+printf '%s\n' '- [x] back to 7 — again' \
+  '- [x] 7 Code review [soft] — auto-applied B1, S1, S2, W1; skipped R1 (reviewer: "churn")' \
+  '    - B1 src/a.sh:3 — off by one — rec: apply' \
+  '    - S1 src/b.sh — token logged' \
+  '    - S2 src/c.sh — secret in argv' \
+  '    - R1 src/d.sh:2 — rename — rec: user skip (churn)' \
+  '    - W1 docs/x.md:4 — "Seamlessly": filler — rec: user apply (the wording is the author'\''s voice)' \
+  '    - decided: S2 src/c.sh — secret in argv — fixed' \
+  '    - decided: R1 Readability — judgement — left — churn' \
+  '    - decided: W1 Prose — judgement — fixed — the wording is the author'\''s voice' \
+  '- [x] 7 review fixes — B1 → applied, S1 → applied, S2 → applied, W1 → reverted (breaks the heading anchor); checks: lint ok — not verified: none' >>"$f"
+run review-summary "$f" 7
+expect_rc 0
+expect_file "$ex/rs-tagged-decided.txt"
 ok
 
 new_case "tagged: answer: ship with partial is the shipped verdict"

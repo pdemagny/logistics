@@ -284,21 +284,35 @@ load_state() {
 # gate <n> is its cell for the size that applies; auto is 013's tables.
 
 # canon_gates <skill> <value>: the value is none or the skill's canonical
-# tokens (a copy of state.sh's check: scripts can't source each other)
+# tokens, `<skill>.<n>[.<reason>][.<size>]=<v>`, reasons only on feat.7 /
+# fix.4 and in GATE_REASONS order (a copy of state.sh's check: scripts can't
+# source each other)
+GATE_REASONS="bugs spec standards security performance cuts readability prose disagree bug-skip judgement criterion"
 canon_gates() {
-  local s=$1 v=$2 t n z rank prev=-1 pplain=0 pn=0
+  local s=$1 v=$2 t n r z ri x zr k rank prev=-1 pplain=0 pk=-1
+  local re="^([a-z]+)\.([0-9])(\.(${GATE_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
   [[ $v == none ]] && return 0
   [[ -n $v && $v != ' '* && $v != *' ' && $v != *'  '* ]] || return 1
   for t in $v; do
-    [[ $t =~ ^([a-z]+)\.([0-9])(\.(small|medium|large))?=(soft|hard)$ ]] || return 1
+    [[ $t =~ $re ]] || return 1
     [[ ${BASH_REMATCH[1]} == "$s" ]] || return 1
-    n=${BASH_REMATCH[2]} z=${BASH_REMATCH[4]}
+    n=${BASH_REMATCH[2]} r=${BASH_REMATCH[4]} z=${BASH_REMATCH[6]}
     case $s:$n in feat:[2-7] | fix:[1-4]) ;; *) return 1 ;; esac
-    case $z in '') rank=0 ;; small) rank=1 ;; medium) rank=2 ;; large) rank=3 ;; esac
-    rank=$((n * 4 + rank))
+    ri=0
+    if [[ -n $r ]]; then
+      case $s:$n in feat:7 | fix:4) ;; *) return 1 ;; esac
+      [[ $r != criterion || $s == feat ]] || return 1
+      for x in $GATE_REASONS; do
+        ri=$((ri + 1))
+        [[ $x != "$r" ]] || break
+      done
+    fi
+    case $z in '') zr=0 ;; small) zr=1 ;; medium) zr=2 ;; large) zr=3 ;; esac
+    k=$((n * 13 + ri))
+    rank=$((k * 4 + zr))
     (( rank > prev )) || return 1
-    if (( n == pn )) && { (( pplain )) || [[ -z $z ]]; }; then return 1; fi
-    pn=$n prev=$rank pplain=0
+    if (( k == pk )) && { (( pplain )) || [[ -z $z ]]; }; then return 1; fi
+    pk=$k prev=$rank pplain=0
     [[ -n $z ]] || pplain=1
   done
 }
@@ -2861,21 +2875,51 @@ id_ranges() {
 # report's index in the call), M_TITLE, M_AT (the `at:` text), M_FILE, M_A,
 # M_B (the spot: lines a-b, a = 0 for the whole file; M_FILE "" without
 # `at:`, a spot that matches no other), M_FIX, M_CONF, M_RAW (the rec as
-# written), M_REC (the final rec), M_KEEP (0 when rule 2 dropped it), M_ID.
-# ORD = the kept findings in print order; UNTESTED, NOTMET = the acceptance
-# criteria; PARA = the 4c `Paraphrase vs brief` value.
+# written), M_REC (the final rec), M_KEEP (0 when rule 2 dropped it), M_ID,
+# M_LEAN (apply, skip, or "" for no leaning), M_WHY (a decision's why:
+# disagree, bug-skip, judgement, criterion; "" for a plain finding), M_RWHY
+# (its record why), M_RES (resolve_code: own, hard, soft, stop, go), M_HK
+# (the written hard keys it matched, space-padded). ORD = the kept
+# findings in print order; UNTESTED, NOTMET = the acceptance criteria (NOTMET
+# as written, `<criterion> — not met (<why>)`); PARA = the 4c `Paraphrase vs
+# brief` value.
 
 LABEL_RE='^(at|fix|spec|standard|confidence|severity|measured|verify with|guard|why|kind|rec): (.*)$'
 REC_RE='^(apply|skip \(.+\)|user \(.+\))$'
+REC_CODE_RE='^(apply|skip \(.+\)|user (apply|skip) \(.+\))$'
 SPOT_RE='^(.+):([0-9]+)(-([0-9]+))?$'
 M_SEC=() M_LENS=() M_REP=() M_TITLE=() M_AT=() M_FILE=() M_A=() M_B=()
 M_FIX=() M_CONF=() M_RAW=() M_REC=() M_KEEP=() M_ID=() M_BODY=() ORD=()
+M_LEAN=() M_WHY=() M_RWHY=() M_RES=() M_HK=()
 UNTESTED=() NOTMET=() PARA=''
 
 mreset() {
   M_SEC=() M_LENS=() M_REP=() M_TITLE=() M_AT=() M_FILE=() M_A=() M_B=()
   M_FIX=() M_CONF=() M_RAW=() M_REC=() M_KEEP=() M_ID=() M_BODY=() ORD=()
+  M_LEAN=() M_WHY=() M_RWHY=() M_RES=()
   UNTESTED=() NOTMET=() PARA=''
+}
+
+# lean_of <rec> <design>: LO = the rec's leaning: apply (`apply`, a code
+# `user apply (…)`), skip (`skip (…)`, a code `user skip (…)`), or "" (a rec
+# outside the set, a design `user (…)`)
+lean_of() {
+  LO=
+  if (( $2 )); then
+    [[ $1 =~ $REC_RE ]] || return 0
+  else
+    [[ $1 =~ $REC_CODE_RE ]] || return 0
+  fi
+  case $1 in
+    apply | 'user apply ('*) LO=apply ;;
+    'skip ('* | 'user skip ('*) LO=skip ;;
+  esac
+}
+
+# rec_why <rec>: RW = the text in its parenthesis ("" without one)
+rec_why() {
+  RW=
+  if [[ $1 =~ \((.+)\)$ ]]; then RW=${BASH_REMATCH[1]}; fi
 }
 
 # fsplit <item>: FQ_TITLE, FQ_AT, FQ_FIX, FQ_CONF, FQ_REC of a finding line;
@@ -2931,6 +2975,7 @@ madd() {
   M_SEC+=("$1") M_LENS+=("$2") M_REP+=("$3") M_TITLE+=("$FQ_TITLE") M_AT+=("$FQ_AT")
   M_FILE+=("$file") M_A+=("$line_from") M_B+=("$line_to") M_FIX+=("$FQ_FIX") M_CONF+=("$FQ_CONF")
   M_RAW+=("$FQ_REC") M_REC+=('') M_KEEP+=(1) M_ID+=('') M_BODY+=("$body")
+  M_LEAN+=('') M_WHY+=('') M_RWHY+=('') M_RES+=('')
 }
 
 # same_spot <i> <j> <design>: code, the same file with overlapping lines (no
@@ -2943,9 +2988,11 @@ same_spot() {
   (( M_A[i] <= M_B[j] && M_A[j] <= M_B[i] ))
 }
 
-# merge_rules <design>: rules 2 and 3 (and, for code, 4 and 6), rule 5
+# merge_rules <design>: rules 2, 3 and 5 (and, for code, 4); M_LEAN, and for
+# code M_WHY and M_RWHY (contracts/review.md of gate-reasons, Merging)
 merge_rules() {
   local d=$1 n=${#M_SEC[@]} i j r
+  if (( ! d )); then merge_code_rules; return 0; fi
   for (( i = 0; i < n; i++ )); do
     for (( j = 0; j < i; j++ )); do
       (( M_KEEP[j] )) || continue
@@ -2971,25 +3018,109 @@ merge_rules() {
   for (( i = 0; i < n; i++ )); do
     (( M_KEEP[i] )) && [[ -z ${M_REC[i]} ]] || continue
     r=${M_RAW[i]}
-    if (( ! d )) && [[ ${M_SEC[i]} == Bugs && ${M_CONF[i]} == high && $r == skip* ]]; then
-      if [[ $r =~ ^skip\ \((.+)\)$ ]]; then M_REC[i]="user (${BASH_REMATCH[1]})"; else M_REC[i]='user (no valid recommendation)'; fi
-    elif ! [[ $r =~ $REC_RE ]]; then
+    if ! [[ $r =~ $REC_RE ]]; then
       M_REC[i]='user (no valid recommendation)'
-    elif (( ! d )) && [[ ${M_SEC[i]} == Security && $r =~ ^skip\ \((.+)\)$ ]]; then
-      M_REC[i]="user (${BASH_REMATCH[1]})"
     else
       M_REC[i]=$r
     fi
   done
+  for (( i = 0; i < n; i++ )); do lean_of "${M_REC[i]}" 1; M_LEAN[i]=$LO; done
 }
 
-# merge_ids <design>: D1… in report order; else B (Bugs and Spec), S, P, C,
-# R, W (Prose), [std], each numbered in collection order (lens, report,
-# line); ORD in that print order
+# merge_code_rules: the code rules. Rule 2 drops a later finding on the same
+# spot and section with the same rec and fix, or from another report or lens
+# with the same leaning (apply: the same fix too), never a high-confidence
+# Bugs skip under one that is not; rule 3 makes a leaning split, or two applies with other
+# fixes, from other reports or lenses a `disagree` decision (the earliest
+# apply-leaning finding of its pairs leans apply, the others skip); rule 4 a
+# high-confidence Bugs skip a `bug-skip` one; rule 5 a rec outside the set
+# `user (no valid recommendation)` (no leaning); a written `user apply|skip`
+# is a `judgement` decision
+merge_code_rules() {
+  local n=${#M_SEC[@]} i j p t r lr=() part=()
+  for (( i = 0; i < n; i++ )); do lean_of "${M_RAW[i]}" 0; lr+=("$LO"); part+=(' '); done
+  for (( i = 0; i < n; i++ )); do
+    for (( j = 0; j < i; j++ )); do
+      (( M_KEEP[j] )) || continue
+      [[ ${M_SEC[i]} == "${M_SEC[j]}" ]] || continue
+      # a bug-skip (rule 4) is never lost under a finding that is no bug-skip
+      if [[ ${M_SEC[i]} == Bugs && ${M_CONF[i]} == high && ${lr[i]} == skip && ${M_CONF[j]} != high ]]; then continue; fi
+      if [[ ${M_RAW[i]} == "${M_RAW[j]}" && ${M_FIX[i]} == "${M_FIX[j]}" ]] \
+        || { [[ ${M_REP[i]} != "${M_REP[j]}" || ${M_LENS[i]} != "${M_LENS[j]}" ]] \
+          && [[ -n ${lr[i]} && ${lr[i]} == "${lr[j]}" ]] && [[ ${lr[i]} == skip || ${M_FIX[i]} == "${M_FIX[j]}" ]]; }; then
+        if same_spot "$i" "$j" 0; then M_KEEP[i]=0; break; fi
+      fi
+    done
+  done
+  for (( i = 0; i < n; i++ )); do
+    (( M_KEEP[i] )) || continue
+    for (( j = i + 1; j < n; j++ )); do
+      (( M_KEEP[j] )) || continue
+      [[ ${M_SEC[i]} == "${M_SEC[j]}" ]] || continue
+      [[ ${M_REP[i]} != "${M_REP[j]}" || ${M_LENS[i]} != "${M_LENS[j]}" ]] || continue
+      [[ -n ${lr[i]} && -n ${lr[j]} ]] || continue
+      [[ ${lr[i]} != "${lr[j]}" ]] || [[ ${lr[i]} == apply && ${M_FIX[i]} != "${M_FIX[j]}" ]] || continue
+      same_spot "$i" "$j" 0 || continue
+      part[i]+="$j " part[j]+="$i "
+    done
+  done
+  # each disagreement's leaning and record why (research.md R9); a partner
+  # list is in collection order
+  for (( i = 0; i < n; i++ )); do
+    [[ ${part[i]} != ' ' ]] || continue
+    t=-1
+    for j in ${part[i]}; do
+      if [[ ${lr[j]} == apply ]]; then t=$j; break; fi
+    done
+    M_WHY[i]=disagree
+    if [[ ${lr[i]} == apply ]] && (( t < 0 || t > i )); then
+      M_REC[i]='user apply (reviewers disagree)'
+      p=${part[i]# }
+      p=${p%% *}
+      if [[ ${lr[p]} == skip ]]; then
+        rec_why "${M_RAW[p]}"
+        M_RWHY[i]="reviewers disagree: apply taken over ${M_LENS[p]}'s skip ($RW)"
+      else
+        M_RWHY[i]="reviewers disagree: ${M_LENS[i]}'s fix taken, ${M_LENS[p]}'s not"
+      fi
+    else
+      M_REC[i]='user skip (reviewers disagree)'
+      if [[ ${lr[i]} == skip ]]; then
+        rec_why "${M_RAW[i]}"
+        M_RWHY[i]="reviewers disagree: apply taken over ${M_LENS[i]}'s skip ($RW)"
+      else
+        M_RWHY[i]="reviewers disagree: ${M_LENS[t]}'s fix taken, ${M_LENS[i]}'s not"
+      fi
+    fi
+  done
+  for (( i = 0; i < n; i++ )); do
+    (( M_KEEP[i] )) && [[ -z ${M_REC[i]} ]] || continue
+    r=${M_RAW[i]}
+    if [[ ${M_SEC[i]} == Bugs && ${M_CONF[i]} == high && $r =~ ^skip\ \((.+)\)$ ]]; then
+      M_REC[i]="user skip (${BASH_REMATCH[1]})"
+      M_WHY[i]=bug-skip
+      M_RWHY[i]="bug-skip: reviewer's skip kept (${BASH_REMATCH[1]})"
+    elif ! [[ $r =~ $REC_CODE_RE ]]; then
+      M_REC[i]='user (no valid recommendation)'
+    elif [[ $r == user* ]]; then
+      M_REC[i]=$r
+      M_WHY[i]=judgement
+      rec_why "$r"
+      M_RWHY[i]=$RW
+    else
+      M_REC[i]=$r
+    fi
+  done
+  for (( i = 0; i < n; i++ )); do lean_of "${M_REC[i]}" 0; M_LEAN[i]=$LO; done
+}
+
+# merge_ids <design>: D1… in report order; else B (Bugs and Spec), S, A
+# (Acceptance), P, C, R, W (Prose), [std], each numbered in collection order
+# (lens, report, line); ORD in that print order
 merge_ids() {
   local d=$1 i g p c
   ORD=()
-  for g in B S P C R W std D; do
+  for g in B S A P C R W std D; do
     c=0
     for (( i = 0; i < ${#M_SEC[@]}; i++ )); do
       (( M_KEEP[i] )) || continue
@@ -2997,6 +3128,7 @@ merge_ids() {
         case ${M_SEC[i]} in
           Bugs | Spec) p=B ;;
           Security) p=S ;;
+          Acceptance) p=A ;;
           Performance) p=P ;;
           Cuts) p=C ;;
           Readability) p=R ;;
@@ -3021,7 +3153,9 @@ rp_ok() {
   [[ -n $S && $S == "${RP_HASH[$1]}" ]]
 }
 
-# merge_code: the code reviewers' findings (rules 2-6) and acceptance criteria
+# merge_code: the code reviewers' findings (rules 2-5) and acceptance
+# criteria; on /feat each criterion not met is an Acceptance finding A<n>,
+# added after the rules (`user apply (criterion not met)`, why criterion)
 merge_code() {
   local l r it sec secs lenses
   mreset
@@ -3051,13 +3185,22 @@ merge_code() {
         for it in ${IT[@]+"${IT[@]}"}; do
           case ${it##*' — '} in
             untested) UNTESTED+=("${it%' — '*}") ;;
-            'not met'*) NOTMET+=("${it%' — '*}") ;;
+            'not met'*) NOTMET+=("$it") ;;
           esac
         done
       fi
     done
   done
   merge_rules 0
+  if [[ $SKILL == feat ]]; then
+    for it in ${NOTMET[@]+"${NOTMET[@]}"}; do
+      M_SEC+=(Acceptance) M_LENS+=(7a) M_REP+=('') M_TITLE+=("${it%' — '*}") M_AT+=('')
+      M_FILE+=('') M_A+=(0) M_B+=(0) M_FIX+=('') M_CONF+=('')
+      M_RAW+=('user apply (criterion not met)') M_REC+=('user apply (criterion not met)')
+      M_KEEP+=(1) M_ID+=('') M_BODY+=("$it") M_LEAN+=(apply) M_WHY+=(criterion)
+      M_RWHY+=('criterion not met: sent to the implementer') M_RES+=('')
+    done
+  fi
   merge_ids 0
 }
 
@@ -3098,15 +3241,16 @@ fsub() {
   esac
 }
 
-# id_group <id>: IG = its group (B, S, [std], C, P, R, W, D)
+# id_group <id>: IG = its group (B, S, A, [std], C, P, R, W, D)
 id_group() { IG=${1%%[0-9]*}; }
 
-# apply_ord <index>...: AO = the indices in apply order (bugs and security,
-# standards, cuts, performance, readability, prose; design in its order)
+# apply_ord <index>...: AO = the indices in apply order (bugs, security and
+# acceptance, standards, cuts, performance, readability, prose; design in its
+# order)
 apply_ord() {
   local g i
   AO=()
-  for g in B S '[std]' C P R W D; do
+  for g in B S A '[std]' C P R W D; do
     for i in "$@"; do
       id_group "${M_ID[i]}"
       if [[ $IG == "$g" ]]; then AO+=("$i"); fi
@@ -3114,20 +3258,19 @@ apply_ord() {
   done
 }
 
-# mcount: MC_A, MC_S (apply, skip), MC_USER (ids), MC_SEC (S ids), MC_SECA,
-# MC_SECS ([sec] ids to apply, skipped), MC_APPLY (the apply indices, in
-# apply order)
+# mcount: MC_A, MC_S (apply-, skip-leaning), MC_USER (ids with no leaning),
+# MC_SECA, MC_SECS ([sec] ids to apply, skipped), MC_APPLY (the
+# apply-leaning indices, in apply order)
 mcount() {
   local i ap=()
-  MC_A=0 MC_S=0 MC_USER=() MC_SEC=() MC_SECA=() MC_SECS=() MC_APPLY=()
+  MC_A=0 MC_S=0 MC_USER=() MC_SECA=() MC_SECS=() MC_APPLY=()
   for i in ${ORD[@]+"${ORD[@]}"}; do
-    case ${M_REC[i]} in
+    case ${M_LEAN[i]} in
       apply) MC_A=$((MC_A + 1)); ap+=("$i") ;;
-      skip*) MC_S=$((MC_S + 1)) ;;
+      skip) MC_S=$((MC_S + 1)) ;;
       *) MC_USER+=("${M_ID[i]}") ;;
     esac
     case ${M_SEC[i]} in
-      Security) MC_SEC+=("${M_ID[i]}") ;;
       '[sec]')
         case ${M_REC[i]} in
           apply) MC_SECA+=("${M_ID[i]}") ;;
@@ -3161,13 +3304,34 @@ review_subs() {
   for i in ${ORD[@]+"${ORD[@]}"}; do fsub "$i"; qlog "$FS"; done
 }
 
-# soft_text: ST_TEXT = a soft review gate's line after its tag
+# decided_subs: a soft code-review gate's `decided:` sub-lines, one per
+# decision resolved soft, in print order (contracts/review.md of
+# gate-reasons, Lines printed and logged): `<id> <Section> — <why key> —
+# fixed|left — <record why>`, a Security one `<id> <file|-> — <title> —
+# fixed` as fsub writes it (no why: no exploit detail)
+decided_subs() {
+  local i act
+  for i in ${ORD[@]+"${ORD[@]}"}; do
+    [[ ${M_RES[i]-} == soft ]] || continue
+    if [[ ${M_SEC[i]} == Security ]]; then
+      qlog "    - decided: ${M_ID[i]} ${M_FILE[i]:--} — ${M_TITLE[i]} — fixed"
+      continue
+    fi
+    act=left
+    if [[ ${M_LEAN[i]} == apply ]]; then act=fixed; fi
+    qlog "    - decided: ${M_ID[i]} ${M_SEC[i]} — ${M_WHY[i]} — $act — ${M_RWHY[i]}"
+  done
+}
+
+# soft_text: ST_TEXT = a soft review gate's line after its tag; a skipped
+# finding's why is its rec's parenthesis (`skip (x)` and `user skip (x)`)
 soft_text() {
   local i a=() s=() w
   for i in ${ORD[@]+"${ORD[@]}"}; do
-    case ${M_REC[i]} in
+    # by leaning: a decision resolved soft is taken as it leans
+    case ${M_LEAN[i]} in
       apply) a+=("${M_ID[i]}") ;;
-      skip*) w=${M_REC[i]#skip (}; s+=("${M_ID[i]} (reviewer: \"${w%)}\")") ;;
+      skip) rec_why "${M_REC[i]}"; w=$RW; s+=("${M_ID[i]} (reviewer: \"$w\")") ;;
     esac
   done
   comma ${a[@]+"${a[@]}"}
@@ -3204,6 +3368,8 @@ sub_text() {
   SUBT=
   subs_of "$1"
   for j in ${SUBS[@]+"${SUBS[@]}"}; do
+    # a decided: sub-line records a finding, it is none
+    [[ ${LG[j]} != '    - decided: '* ]] || continue
     if [[ ${LG[j]} == "    - $2 "* ]]; then SUBT=${LG[j]#'    - '}; return 0; fi
   done
 }
@@ -3229,7 +3395,7 @@ log_apply() {
     if [[ ${LG[j]} == '    - dropped: '* ]]; then id=${LG[j]#'    - dropped: '}; d+="${id%% *} "; fi
   done
   [[ $ids != none ]] || ids=
-  for g2 in B S '[std]' C P R W D; do
+  for g2 in B S A '[std]' C P R W D; do
     for id in ${ids//,/ }; do
       id_group "$id"
       [[ $IG == "$g2" && $d != *" $id "* ]] || continue
@@ -3240,6 +3406,7 @@ log_apply() {
 }
 
 # log_ids <head>: MIDS = the finding ids of the latest such gate's sub-lines
+# (decided: sub-lines skipped)
 log_ids() {
   local j id
   MIDS=()
@@ -3247,9 +3414,10 @@ log_ids() {
   (( LGI >= 0 )) || return 0
   subs_of "$LGI"
   for j in ${SUBS[@]+"${SUBS[@]}"}; do
+    [[ ${LG[j]} != '    - decided: '* ]] || continue
     id=${LG[j]#'    - '}
     id=${id%% *}
-    if [[ $id =~ ^([BSPCRDW]|\[std\])[0-9]+$ ]]; then MIDS+=("$id"); fi
+    if [[ $id =~ ^([ABSPCRDW]|\[std\])[0-9]+$ ]]; then MIDS+=("$id"); fi
   done
 }
 
@@ -3306,7 +3474,9 @@ rj_items() {
   done
 }
 
-# rejected_lines: RJ = every finding skipped or rejected at a review gate so far
+# rejected_lines: RJ = every finding skipped or rejected at a review gate so
+# far (from the gate line and outcome: sub-lines; a decided: sub-line is no
+# finding, sub_text skips it)
 rejected_lines() {
   local i j t
   RJ=()
@@ -3485,6 +3655,89 @@ plan_rows() {
   fi
 }
 
+# own_finding <i>: 0 when merged finding i needs its own answer whatever the
+# configuration (no leaning, or a Security finding leaning skip)
+own_finding() {
+  [[ -z ${M_LEAN[$1]} ]] || [[ ${M_SEC[$1]} == Security && ${M_LEAN[$1]} == skip ]]
+}
+
+# reason_cell <reason>: RCL = the cell of a finding reason at the code-review
+# gate (7 /feat, 4 /fix) for Size's column: the size token, else the plain
+# one, else auto (as gate_cfg reads the size reason's)
+reason_cell() {
+  local g=" $F_GATES " t=$SKILL.7.$1
+  [[ $SKILL == feat ]] || t=$SKILL.4.$1
+  [[ -n ${SC-} ]] || size_col
+  RCL=auto
+  if [[ $g == *" $t.$SC="* ]]; then
+    RCL=${g#*" $t.$SC="}
+  elif [[ $g == *" $t="* ]]; then
+    RCL=${g#*" $t="}
+  else
+    return 0
+  fi
+  RCL=${RCL%% *}
+}
+
+# sec_key <section>: SECK = its section key (bugs … prose), "" for Acceptance
+sec_key() {
+  case $1 in
+    Bugs) SECK=bugs ;;
+    Spec) SECK=spec ;;
+    Standards) SECK=standards ;;
+    Security) SECK=security ;;
+    Performance) SECK=performance ;;
+    Cuts) SECK=cuts ;;
+    Readability) SECK=readability ;;
+    Prose) SECK=prose ;;
+    *) SECK= ;;
+  esac
+}
+
+# resolve_code: each code finding's M_RES (contracts/review.md of
+# gate-reasons, Resolution at the gate), first match wins: own (RC_OWN ids);
+# hard, a written hard cell of its section key (any finding) or its why key
+# (a decision), M_HK the keys; soft, a decision with a written soft cell of
+# either key (its leaning taken); stop, a decision the default stops (RC_YOU
+# ids); go, a plain finding (a Security apply among them is fixed and listed
+# in auto-applied). RC_HARD = the `<key>: hard (<ids>)` reasons, one per key
+# in GATE_REASONS order
+resolve_code() {
+  local i k sc wc ids
+  RC_OWN=() RC_YOU=() RC_HARD=() M_HK=()
+  for i in ${ORD[@]+"${ORD[@]}"}; do
+    M_HK[i]=' '
+    if own_finding "$i"; then
+      M_RES[i]=own
+      RC_OWN+=("${M_ID[i]}")
+      continue
+    fi
+    sec_key "${M_SEC[i]}"
+    sc=auto wc=auto
+    if [[ -n $SECK ]]; then reason_cell "$SECK"; sc=$RCL; fi
+    if [[ -n ${M_WHY[i]} ]]; then reason_cell "${M_WHY[i]}"; wc=$RCL; fi
+    if [[ $sc == hard ]]; then M_HK[i]+="$SECK "; fi
+    if [[ $wc == hard ]]; then M_HK[i]+="${M_WHY[i]} "; fi
+    if [[ ${M_HK[i]} != ' ' ]]; then
+      M_RES[i]=hard
+    elif [[ -n ${M_WHY[i]} ]] && [[ $sc == soft || $wc == soft ]]; then
+      M_RES[i]=soft
+    elif [[ -n ${M_WHY[i]} ]]; then
+      M_RES[i]=stop
+      RC_YOU+=("${M_ID[i]}")
+    else
+      M_RES[i]=go
+    fi
+  done
+  for k in $GATE_REASONS; do
+    ids=()
+    for i in ${ORD[@]+"${ORD[@]}"}; do
+      if [[ ${M_RES[i]} == hard && ${M_HK[i]} == *" $k "* ]]; then ids+=("${M_ID[i]}"); fi
+    done
+    if (( ${#ids[@]} )); then comma "${ids[@]}"; RC_HARD+=("$k: hard ($J)"); fi
+  done
+}
+
 # review_gate <token>: the merged list, its rows, the gate line and next
 review_gate() {
   local design=0 head i tk h g3
@@ -3507,18 +3760,21 @@ review_gate() {
   size_gate "${1%e}" "$h" large
   g3=1
   if (( design )) && ! g3_stop; then g3=0; fi
-  if [[ $SKILL == fix ]] || ! in_force "${1%e}" "$h"; then
-    if (( ${#MC_USER[@]} )); then comma "${MC_USER[@]}"; reason "$J need you"; fi
-    if (( design )); then
-      # gate 3 stopped: it evaluated plan3_rows
-      if (( g3 )); then plan_rows no3; else plan_rows all; fi
-    else
-      for i in ${MC_SEC[@]+"${MC_SEC[@]}"}; do reason "$i security"; done
-      if [[ $SKILL == feat ]]; then
-        for i in ${NOTMET[@]+"${NOTMET[@]}"}; do reason "criterion not met: $i"; done
-      fi
+  if (( ! design )); then
+    # own findings stop whatever the size reason; /feat lists a decision and
+    # a written hard key only while the size reason (size: hard, gates:
+    # hard, large) is not in force, /fix always (FR-015)
+    resolve_code
+    if (( ${#RC_OWN[@]} )); then comma "${RC_OWN[@]}"; reason "$J need their own answer"; fi
+    if [[ $SKILL == fix ]] || { ! in_force "${1%e}" "$h" && [[ $GC != hard ]]; }; then
+      if (( ${#RC_YOU[@]} )); then comma "${RC_YOU[@]}"; reason "$J need you"; fi
+      for i in ${RC_HARD[@]+"${RC_HARD[@]}"}; do reason "$i"; done
     fi
-  elif (( design && ! g3 )); then
+  elif ! in_force "${1%e}" "$h"; then
+    if (( ${#MC_USER[@]} )); then comma "${MC_USER[@]}"; reason "$J need you"; fi
+    # gate 3 stopped: it evaluated plan3_rows
+    if (( g3 )); then plan_rows no3; else plan_rows all; fi
+  elif (( ! g3 )); then
     # large in force after a gate 3 softened on large: its reasons here
     plan_rows only3
   fi
@@ -3541,6 +3797,7 @@ review_gate() {
   soft_mark
   qlog "- [x] $head [soft] — $ST_TEXT$SM"
   review_subs
+  if (( ! design )); then decided_subs; fi
   merged_apply ${MC_APPLY[@]+"${MC_APPLY[@]}"}
   if (( design )); then
     phase2_mode
@@ -3690,6 +3947,25 @@ fixes_pre() {
   fi
 }
 
+# sec_reverted <fixes value>: the S ids a soft code-review gate auto-applied
+# (no user saw them) that the Fixes (fix mode) value does not report as
+# `<id> → applied` (reverted, missing or any other status) add `<ids> need
+# their own answer` (contracts/review.md of gate-reasons, After the review
+# fixes)
+sec_reverted() {
+  local g fx=" ${1//[,;(]/ } " id ids=()
+  if [[ $SKILL == feat ]]; then latest_gate '7 Code review'; else latest_gate '4 Code review'; fi
+  g=$LGI
+  (( g >= 0 )) && [[ ${LT[g]} == soft ]] || return 0
+  ! has_sub "$g" '    - override: hard — ' || return 0
+  seg "${LG[g]#*' — '}" 'auto-applied ' || return 0
+  for id in ${SG//,/ }; do
+    [[ $id =~ ^S[0-9]+$ ]] || continue
+    if [[ $fx != *" $id → applied "* ]]; then ids+=("$id"); fi
+  done
+  if (( ${#ids[@]} )); then comma "${ids[@]}"; reason "$J need their own answer"; fi
+}
+
 # dec_fixes <token>: a fix-mode implementer's report (7-fixes, 4-fixes)
 dec_fixes() {
   local fx res nv=0
@@ -3723,6 +3999,7 @@ dec_fixes() {
         kr_reason ''
       fi
     fi
+    sec_reverted "$fx"
   fi
   if (( ${#REASONS[@]} )); then hard_gate "$PH"; answer_call "$1"; return 0; fi
   VERDICT=soft
@@ -3794,8 +4071,14 @@ review_answers() {
     done
   done
   case $MAIN in 'back to' | skip | stop) ;; *)
+    # a design `user` finding, or a code finding of its own (no leaning, a
+    # Security one leaning skip), needs fix or leave; "ok" takes the others'
     for i in ${ORD[@]+"${ORD[@]}"}; do
-      [[ ${M_REC[i]} == user* ]] || continue
+      if [[ $SKILL:$1 == feat:4 ]]; then
+        [[ ${M_REC[i]} == user* ]] || continue
+      else
+        own_finding "$i" || continue
+      fi
       id=${M_ID[i]}
       if [[ $RA_P != *" $id "* && $RA_L != *" $id "* ]]; then need+=("$id"); fi
     done
@@ -3817,7 +4100,7 @@ review_outcome() {
   for i in ${ORD[@]+"${ORD[@]}"}; do
     id=${M_ID[i]}
     [[ $d != *" $id "* ]] || continue
-    if [[ $RA_P == *" $id "* ]] || { (( all )) && [[ ${M_REC[i]} == apply && $RA_L != *" $id "* ]]; }; then
+    if [[ $RA_P == *" $id "* ]] || { (( all )) && [[ ${M_LEAN[i]} == apply && $RA_L != *" $id "* ]]; }; then
       PICKI+=("$i") pk+=("$id")
     elif [[ $RA_L == *" $id "* ]]; then
       w=
@@ -3825,7 +4108,7 @@ review_outcome() {
         if [[ ${A_KIND[k]} == "leave $id" ]]; then w=${A_WORDS[k]}; fi
       done
       rj+=("$id (user: \"$w\")")
-    elif (( all )) && [[ ${M_REC[i]} == skip* ]]; then
+    elif (( all )) && [[ ${M_LEAN[i]} == skip ]]; then
       rj+=("$id (as recommended)")
     fi
   done

@@ -50,8 +50,16 @@ spec, the assumptions it was written on and the checklist question, and
 together with the findings; going back to the spec (`back to N`, with
 the number its gate heading shows) is for a rewrite.
 
-The code review works the same way: plain findings are applied without
-asking, and it stops for a judgement call or a security finding.
+The code review works the same way: plain findings are applied or left
+without asking (a security finding with `apply` is fixed and listed in
+the PR), and it stops for a decision or a security finding left unfixed.
+A code review decision is `user apply` or `user skip`: it shows the way
+it leans, and "ok" takes it (`fix <id>` or `leave <id>` overrides one). A
+security finding left unfixed, and a finding with no recommendation, each
+need their own answer: `fix <id>` or `leave <id>`. A project can soften
+or harden the reasons a finding stops the run, by section or by why:
+[Configuring the gates](../configure/gates.md#finding-reasons-at-code-review).
+Each decision taken without you is listed in the PR body.
 
 ## What you can say
 

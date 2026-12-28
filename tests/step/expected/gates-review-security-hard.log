@@ -1,0 +1,9 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 Code review [hard] — security: hard (S1)
+    - B1 src/a.sh:3 — off-by-one on the last page — rec: apply
+    - S1 src/auth.sh — a token reaches the log
+    - [std]1 src/a.sh:1 — judgement: Mysterious name — rec: skip (one-letter loop names are the house style)
