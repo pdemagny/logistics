@@ -63,7 +63,7 @@ slot() {
     'brief in checkout') S=6 ;; title) S=7 ;; size) S=8 ;; 'size note') S=9 ;;
     'short name') S=10 ;; map) S=11 ;; issue) S=12 ;; behaviour) S=13 ;; acceptance) S=14 ;;
     github) S=15 ;; author) S=16 ;; install) S=17 ;; 'bug extension') S=18 ;; board) S=19 ;;
-    gates) S=20 ;; humanize) S=21 ;; tdd) S=22 ;; default) S=23 ;; fetch) S=24 ;; "hook won't run") S=25 ;;
+    gates | 'gates shown') S=20 ;; humanize) S=21 ;; tdd) S=22 ;; default) S=23 ;; fetch) S=24 ;; "hook won't run") S=25 ;;
     'hook would branch or commit') S=26 ;; 'hooks allowed') S=27 ;; 'skill '*) S=28 ;; slug) S=29 ;; pointer) S=30 ;;
     searched) S=31 ;; 'spawn note') S=32 ;; stop) S=99 ;;
     worktree) S=33 ;; branch) S=34 ;; flag) S=35 ;;
@@ -469,11 +469,13 @@ step_base() {
 # step_gates: the gates: section of .logistics.yml as committed on
 # origin/<default> (the tree the run's worktree gets), through tracker.sh's
 # parser (config on stdin, no gh). No file: `none`; a refused section stops
-# with the parser's line, its source named. CFG_TEXT = the file's text
-# (empty without a file), for step_humanize.
+# with the parser's line, its source named. The parser's `<tokens> | <shown>`
+# gives `gates: <tokens>` (for S init) and `gates shown: <shown>` (the cells by
+# phase name, for "Gates in force"); `none` gives no `gates shown:`.
+# CFG_TEXT = the file's text (empty without a file), for step_humanize.
 CFG_TEXT=""
 step_gates() {
-  local ref text o rc=0
+  local ref text o v rc=0
   ref="refs/remotes/origin/$DEF:.logistics.yml"
   CFG_TEXT=""
   if ! git -C "$top" cat-file -e "$ref" 2>/dev/null; then
@@ -488,7 +490,12 @@ step_gates() {
     stop "origin/$DEF:${L#tracker: error: }"
   fi
   case "$L" in
-    'tracker: gates '?*) emit gates "${L#tracker: gates }" ;;
+    'tracker: gates none') emit gates none ;;
+    'tracker: gates '?*' | '?*)
+      v="${L#tracker: gates }"
+      emit gates "${v%% | *}"
+      emit 'gates shown' "${v#* | }"
+      ;;
     *) stop "origin/$DEF:.logistics.yml: tracker.sh gates printed no gates line" ;;
   esac
 }

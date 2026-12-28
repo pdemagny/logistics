@@ -1,0 +1,7 @@
+- Size: large
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 Code review [hard] — bugs: hard (B1)
+    - B1 src/a.sh:3 — off-by-one on the last page — rec: apply

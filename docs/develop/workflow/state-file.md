@@ -30,6 +30,12 @@ nothing. `state.sh init` writes it once at setup and `set` refuses it, so
 the run keeps the gates it started with; like `Size:`, it is trusted as
 written: nothing guards it against an edit of the state file. A run
 started before the field existed has none, and every gate is the size's.
+Its tokens keep phase numbers, as `step.sh` reads them: `<skill>.<n>=<v>`
+or `<skill>.<n>.<size>=<v>` for the size reason (`feat.3=hard`,
+`feat.6.large=soft`), and, at code review only (`feat.7`, `fix.4`),
+`<skill>.<n>.<reason>=<v>` or `<skill>.<n>.<reason>.<size>=<v>` for a
+finding reason (`feat.7.prose=soft`, `feat.7.bugs.large=hard`;
+`criterion` only on `feat.7`), in one canonical order.
 
 The `TDD:` header field holds the `tdd.command` of a repository that turned
 TDD on ([Writing tests first](../../use/configure/write-tests-first.md)),
@@ -64,7 +70,13 @@ name, and its sub-lines say what happened at it:
 - `outcome:` is what the answer led to, when it is more than the answer
   says (the findings picked and rejected, a size change);
 - `override: hard — <reason>` is the coordinator turning a soft verdict
-  into a hard gate, written just before the boundary call.
+  into a hard gate, written just before the boundary call;
+- `decided: <id> <Section> — <why> — <fixed | left> — <reviewer's why>`,
+  under a soft code review line only, records a decision the repository's
+  gates let through on its leaning (a security one reads `decided: <id>
+  <file> — <title> — fixed`, with no why); the PR body lists them under
+  **Decided without asking**, and the readers of finding sub-lines skip
+  them.
 
 `resume` reads the tags and the `answer:` lines, so an answered gate is
 never asked again and an amend it led to is not redone. A gate the user

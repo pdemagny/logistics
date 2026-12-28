@@ -833,7 +833,7 @@ ok
 
 new_case "board: off for a tracker: off check line (no tracker: key)"
 issue7
-printf '%s\n' 'gates:' '  feat:' '    3: hard' >"$top/.logistics.yml"
+printf '%s\n' 'gates:' '  feat:' '    plan: { size: hard }' >"$top/.logistics.yml"
 printf 'tracker: off (no tracker: in .logistics.yml)\n' >"$PF_CASE/board-line"
 pre feat x
 expect_exit 0
@@ -931,28 +931,31 @@ ok
 
 # --- gates ---------------------------------------------------------------------------
 
-GATES_YML=('gates:' '  feat:' '    3: hard' '  fix:' '    4: { large: soft }')
+GATES_YML=('gates:' '  feat:' '    plan:' '      size: hard' '  fix:' '    code-review: { size: { large: soft } }')
 
 new_case "gates: origin's file through tracker.sh gates <skill>, not the checkout's (brief, issue, symptom)"
 issue7
 on_origin .logistics.yml "${GATES_YML[@]}"
-printf '%s\n' 'gates:' '  feat:' '    6: soft' >"$top/.logistics.yml"
-printf 'tracker: gates feat.3=hard\n' >"$PF_CASE/gates-line"
+printf '%s\n' 'gates:' '  feat:' '    implement: { size: soft }' >"$top/.logistics.yml"
+printf 'tracker: gates feat.3=hard | plan.size=hard\n' >"$PF_CASE/gates-line"
 git -C "$top" show refs/remotes/origin/main:.logistics.yml >/dev/null 2>&1 && fail "origin/main already has the file"
 pre feat x
 expect_exit 0
 expect_line 'gates: feat.3=hard'
+expect_line 'gates shown: plan.size=hard'
 [ "$(cat "$PF_CASE/gates-args")" = 'gates feat' ] || fail "tracker arguments: $(cat "$PF_CASE/gates-args")"
 [ "$(cat "$PF_CASE/gates-stdin")" = "$(printf '%s\n' "${GATES_YML[@]}")" ] || fail "tracker stdin is not origin's blob"
-# the slot: right after board, before default
-[[ "$out" == *$'\nboard: '*$'\ngates: feat.3=hard\ndefault: main\n'* ]] || fail "gates: not between board: and default:"
+# the slot: right after board, before default; gates shown: right after gates:
+[[ "$out" == *$'\nboard: '*$'\ngates: feat.3=hard\ngates shown: plan.size=hard\ndefault: main\n'* ]] ||
+  fail "gates: and gates shown: not between board: and default:"
 command rm -f -- "$PF_CASE/gates-args" "$PF_CASE/gates-stdin"
-printf 'tracker: gates fix.4.large=soft\n' >"$PF_CASE/gates-line"
+printf 'tracker: gates fix.4.large=soft fix.4.prose=soft | code-review.size.large=soft code-review.prose=soft\n' >"$PF_CASE/gates-line"
 for args in "fix #7" 'fix button-crashes slug=button'; do
   # shellcheck disable=SC2086 # the words are the arguments
   pre $args
   expect_exit 0
-  expect_line 'gates: fix.4.large=soft'
+  expect_line 'gates: fix.4.large=soft fix.4.prose=soft'
+  expect_line 'gates shown: code-review.size.large=soft code-review.prose=soft'
   [ "$(tail -n 1 "$PF_CASE/gates-args")" = 'gates fix' ] || fail "tracker arguments: $(cat "$PF_CASE/gates-args")"
   [ "$(cat "$PF_CASE/gates-stdin")" = "$(printf '%s\n' "${GATES_YML[@]}")" ] || fail "tracker stdin is not origin's blob"
 done
@@ -960,49 +963,107 @@ ok
 
 new_case "gates: no file on origin gives none, tracker.sh not called; a checkout-only file is not read"
 issue7
-printf '%s\n' 'gates:' '  feat:' '    3: hard' >"$top/.logistics.yml"
+printf '%s\n' 'gates:' '  feat:' '    plan: { size: hard }' >"$top/.logistics.yml"
 for args in 'feat x' "fix #7" 'fix button-crashes slug=button'; do
   # shellcheck disable=SC2086 # the words are the arguments
   pre $args
   expect_exit 0
   expect_line 'gates: none'
+  expect_no_key 'gates shown'
 done
 [ ! -e "$PF_CASE/gates-args" ] || fail "tracker.sh gates called with no file on origin"
+# a file whose gates are all auto: none, and no gates shown:
+on_origin .logistics.yml 'gates:' '  feat:' '    plan: { size: auto }'
+printf 'tracker: gates none\n' >"$PF_CASE/gates-line"
+pre feat x
+expect_exit 0
+expect_line 'gates: none'
+expect_no_key 'gates shown'
 ok
 
 new_case "gates: the parser's error stops with origin's name (exit 1)"
 issue7
-on_origin .logistics.yml 'gates:' '  feat:' '    8: soft'
-printf 'tracker: error: .logistics.yml line 3: feat.8 is not settable (feat 2-7, fix 1-4)\n' >"$PF_CASE/gates-line"
+on_origin .logistics.yml 'gates:' '  feat:' '    7: hard'
+printf 'tracker: error: .logistics.yml line 3: gates.feat.7: phases are keyed by name: write code-review: { size: hard }\n' >"$PF_CASE/gates-line"
 printf '1\n' >"$PF_CASE/gates-exit"
 pre feat x
 expect_exit 1
-expect_last 'stop: origin/main:.logistics.yml line 3: feat.8 is not settable (feat 2-7, fix 1-4)'
+expect_last 'stop: origin/main:.logistics.yml line 3: gates.feat.7: phases are keyed by name: write code-review: { size: hard }'
 expect_no_key gates
+expect_no_key 'gates shown'
 expect_no_key 'hooks allowed'
 pre fix '#7'
 expect_exit 1
-expect_last 'stop: origin/main:.logistics.yml line 3: feat.8 is not settable (feat 2-7, fix 1-4)'
+expect_last 'stop: origin/main:.logistics.yml line 3: gates.feat.7: phases are keyed by name: write code-review: { size: hard }'
 expect_no_key slug
 ok
 
 new_case "gates: the real tracker.sh parses origin's section"
 issue7
 cp "$src/tracker.sh" "$src/secret-scan.sh" "$c/base/.claude/skills/feat/scripts/"
-on_origin .logistics.yml '# repo gates' 'gates:' '  feat:' '    3: hard' '    6: { large: soft, small: hard }  # note' \
-  '  fix:' '    4: { large: soft }'
+on_origin .logistics.yml '# repo gates' 'gates:' '  feat:' '    plan:' '      size: hard' \
+  '    implement: { size: { large: soft, small: hard } }  # note' '    code-review:' '      prose: soft' \
+  '  fix:' '    code-review: { size: { large: soft }, bugs: hard }'
 pre feat x
 expect_exit 0
-expect_line 'gates: feat.3=hard feat.6.small=hard feat.6.large=soft'
+expect_line 'gates: feat.3=hard feat.6.small=hard feat.6.large=soft feat.7.prose=soft'
+expect_line 'gates shown: plan.size=hard implement.size.small=hard implement.size.large=soft code-review.prose=soft'
 pre fix '#7'
 expect_exit 0
-expect_line 'gates: fix.4.large=soft'
+expect_line 'gates: fix.4.large=soft fix.4.bugs=hard'
+expect_line 'gates shown: code-review.size.large=soft code-review.bugs=hard'
 # quickstart step 3.4: a malformed origin blob stops setup with its line
 on_origin .logistics.yml 'gates:' '  feat:' '    8: soft'
 pre feat x
 expect_exit 1
-expect_last 'stop: origin/main:.logistics.yml line 3: feat.8 is not settable (feat 2-7, fix 1-4)'
+expect_last 'stop: origin/main:.logistics.yml line 3: gates.feat.8: phases are keyed by name (feat: specify, plan, design-review, tasks, implement, code-review)'
 golden gates-malformed
+ok
+
+# Each refused form of FR-018 stops setup with its line, through the real
+# tracker.sh, before any gates: line; for both skills (the other skill's
+# section is parsed too).
+new_case "gates: every refused form stops setup (real tracker.sh)"
+issue7
+cp "$src/tracker.sh" "$src/secret-scan.sh" "$c/base/.claude/skills/feat/scripts/"
+FEAT_NAMES='specify, plan, design-review, tasks, implement, code-review'
+CR_REASONS='size, bugs, spec, standards, security, performance, cuts, readability, prose, disagree, bug-skip, judgement'
+# refused <want message> <line>...: origin's file of those lines stops both skills
+refused() {
+  local want="$1" args
+  shift
+  on_origin .logistics.yml "$@"
+  for args in 'feat x' "fix #7"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    pre $args
+    expect_exit 1
+    expect_last "stop: origin/main:.logistics.yml $want"
+    expect_no_key gates
+    expect_no_key 'gates shown'
+  done
+}
+refused 'line 3: gates.feat.7: phases are keyed by name: write code-review: { size: hard }' \
+  'gates:' '  feat:' '    7: hard'
+refused 'line 3: gates.fix.4: phases are keyed by name: write code-review: { size: hard }' \
+  'gates:' '  fix:' '    4: hard'
+refused 'line 3: gates.feat.4: phases are keyed by name: write design-review: { size: hard }' \
+  'gates:' '  feat:' '    4: hard'
+refused 'line 3: gates.feat.6: phases are keyed by name: write implement: { size: { large: soft } }' \
+  'gates:' '  feat:' '    6: { large: soft }'
+refused 'line 3: gates.feat.plan takes reasons, not a value: write plan: { size: hard }' \
+  'gates:' '  feat:' '    plan: hard'
+refused 'line 3: gates.feat.implement: sizes go under size: write implement: { size: { large: soft } }' \
+  'gates:' '  feat:' '    implement: { large: soft }'
+refused 'line 4: prose is a code-review reason: gates.feat.design-review takes size only' \
+  'gates:' '  feat:' '    design-review:' '      prose: soft'
+refused "line 4: unknown reason criterion in gates.fix.code-review ($CR_REASONS)" \
+  'gates:' '  fix:' '    code-review:' '      criterion: soft'
+refused "line 4: unknown reason style in gates.feat.code-review ($CR_REASONS, criterion)" \
+  'gates:' '  feat:' '    code-review:' '      style: soft'
+refused "line 3: unknown phase review in gates.feat ($FEAT_NAMES)" \
+  'gates:' '  feat:' '    review:'
+refused 'line 4: gates.feat.code-review.prose must be soft, hard, auto or { <size>: <value>, ... } on one line' \
+  'gates:' '  feat:' '    code-review:' '      prose: maybe'
 ok
 
 new_case "gates: resume and rebase print no gates: line"
@@ -1729,7 +1790,7 @@ expect_no_key flag
 ok
 
 new_case "worktree: the flag line when the worktree's .logistics.yml has no tracker: key"
-printf '%s\n' '# tracker: off here' 'gates:' '  feat:' '    3: hard' >"$top/.logistics.yml"
+printf '%s\n' '# tracker: off here' 'gates:' '  feat:' '    plan: { size: hard }' >"$top/.logistics.yml"
 pre fix worktree 12-save on
 expect_exit 0
 expect_line 'flag: - [!] tracker: .logistics.yml in the worktree has no tracker: key; commit and push it (board moves skipped)'

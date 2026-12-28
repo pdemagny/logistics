@@ -1,5 +1,5 @@
 hard:
-- B1, B2, B3 need you
+- B1, B2, B3 need their own answer
 counts: 4 findings, 1 to apply, 0 skipped
 finding: B1 Bugs — a typo in the error message — at: src/a.sh:7 — fix: spell it — confidence: medium — rec: user (no valid recommendation)
 finding: B2 Bugs — the exit code is lost — at: src/a.sh:8 — fix: keep the status — confidence: medium — rec: user (no valid recommendation)

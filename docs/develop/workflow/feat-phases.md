@@ -315,27 +315,38 @@ Reviewers verify their findings and list what they dismissed, in their
 report file. You get one
 list (`B` bugs and spec mismatches, `S` security, `P` performance, `C` cuts,
 `R` readability and `[std]` standards), each ending with the reviewer's
-recommendation: `apply`, `skip (<why>)` or `user (<why>)`. `step.sh`
-merges them by fixed rules and decides the gate (cut code drops its performance and readability
-findings; the same spot with different advice, a high-confidence bug the
-reviewer would skip, or a security finding the reviewer would skip, becomes
-`user`; a missing recommendation becomes `user`).
+recommendation: `apply`, `skip (<why>)`, or, for a call the reviewer
+leaves to you, `user apply (<why>)` or `user skip (<why>)` (the way it
+leans). `step.sh` merges them by fixed rules and decides the gate (cut
+code drops its performance and readability findings; the same spot with
+the same leaning is one finding; two reviewers who disagree on one spot
+make a decision that leans to the apply, or to the earlier lens's fix; a
+high-confidence bug the reviewer would skip becomes `user skip`; a missing
+or invalid recommendation becomes `user (no valid recommendation)`, with
+no leaning; each acceptance criterion not met becomes a finding `A<n>`,
+`user apply`, sent to the implementer as a fix).
 
-On small and medium the gate is soft, and the `apply` findings are
-fixed unasked, unless a finding needs your call (`user`), is a security
-finding (`S`) or an acceptance criterion is not met; criteria that are
-`untested` are listed in the report and the PR but never stop the run. The
-hard gate lists the `user` findings first, as fix or leave; "ok" fixes every
-`apply` and leaves every `skip`, but not a `user` finding, which gets one
-follow-up. Large stops by default, with every finding shown with
-its recommendation.
+On small and medium the gate is soft, and the findings are taken as they
+lean, unasked (a security `apply` is fixed and listed in the PR), unless a
+finding is a decision (`user`), a security finding left unfixed, or has
+no leaning; criteria that are `untested` are listed in the report and the
+PR but never stop the run. A project's [finding
+reasons](../../use/configure/gates.md#finding-reasons-at-code-review) can
+let decisions through by section or by why, or stop on more. The hard gate
+lists first the findings that need their own answer (a security finding
+left unfixed, a finding with no leaning), as fix or leave, then the `user`
+findings with the way they lean; "ok" takes every leaning, the
+own-answer findings aside, which get one follow-up. Large stops by
+default, with every finding shown with its recommendation.
 
 An `S` finding left unfixed is published in the PR body and
-the state file as id, file and title only. If the fixes fail their checks
-twice, or a path on the report's `Wrote:` line is not on disk, or it has no
-`Not verified:` line, the run stops before ship. The PR body groups the
-findings as applied without asking, picked by you, and not applied (with the
-reason).
+the state file as id, file and title only. A security fix taken with no
+stop that the fixes revert stops the run before ship, as does a failed
+check twice, a path on the report's `Wrote:` line that is not on disk, or
+no `Not verified:` line. The PR body groups the findings as applied
+without asking, decided without asking (each decision a project's
+`soft` let through, with what was done and why), picked by you, and not
+applied (with the reason).
 
 `feat-implementer` in fix mode applies the fixes: bugs and security, then
 cuts, then performance (each measured before and after, kept only if it beats

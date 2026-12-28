@@ -69,7 +69,7 @@ holds a size table or a gate table: `step.sh` applies them.
 | 4 | Design review | `feat-design-reviewer` ×1 (small) or ×3, then `feat-planner` writes accepted findings | `security-and-hardening` (cost and design checklists in the agent) | a paraphrase, findings D1… with recommendations | one gate with 3: hard only on a finding that needs you (`user`), a user-call assumption, a constitution violation, a blocker, a size increase, a paraphrase that contradicts the brief or an unchecked checklist item after a soft phase 2, else soft and the `apply` findings are applied (hard for large by default) |
 | 5 | Tasks         | `feat-tasker`                                                                         | `speckit-tasks`, `speckit-analyze`                                 | `tasks.md`, analysis clean                    | hard on CRITICAL/HIGH, analyze not run, a size increase, an unanswered checklist item or tasks.md not matching the tasker's report (`story.sh`); for large by default         |
 | 6 | Implement     | `feat-implementer` ×1 per user story, in turn                                         | `speckit-implement`                                                | the code, tasks ticked when their checks ran, a Not verified list | soft (hard per story for large by default; hard on a design problem or a failed guard)                                     |
-| 7 | Code review   | `feat-code-reviewer` ×2 (small) or ×5, then `feat-implementer` applies the fixes         | `security-and-hardening`, `performance-optimization`               | findings B, S, P, C, R with recommendations; fixes applied | small/medium: **hard** on a finding that needs you (`user`), an `S` finding or an unmet criterion, else soft; large: **hard** by default |
+| 7 | Code review   | `feat-code-reviewer` ×2 (small) or ×5, then `feat-implementer` applies the fixes         | `security-and-hardening`, `performance-optimization`               | findings B, S, P, C, R with recommendations; fixes applied | small/medium: **hard** on a decision (`user`), a security finding left unfixed or a finding with no leaning, else soft (a security `apply` is fixed and listed); large: **hard** by default |
 | 8 | Ship          | `feat-shipper`                                                                        | —                                                                  | docs updated, commits, push, PR               | none                                                                                                                       |
 
 **Hard gate**: Claude stops and waits for your answer. **Soft gate**: Claude
@@ -235,50 +235,62 @@ gets its own brief and size column.
 The size picks the gates by default; a repository can change that with a
 `gates:` section in `.logistics.yml` at its root, beside a `tracker:`
 section or without one (the file with only `gates:` turns no board
-tracking on). Each phase takes one line under `feat:` or `fix:`, in one of
-two forms:
+tracking on). Phases are keyed by name under `feat:` or `fix:`, each a
+mapping of reasons, on the lines below it or on one flow line:
 
 ```yaml
 gates:
   feat:
-    3: hard                          # every size: always stop after the plan
-    6: { large: soft }               # large only: no stop between stories
-    4: { small: hard, large: soft }  # two sizes; medium stays auto
+    plan:
+      size: hard                     # every size: always stop after the plan
+    implement:
+      size: { large: soft }          # large only: no stop between stories
+    design-review: { size: { small: hard, large: soft } }  # medium stays auto
+    code-review:
+      prose: soft                    # prose decisions taken as they lean
+      disagree: hard
   fix:
-    1: "soft"
+    assess:
+      size: "soft"
 ```
 
-- **A plain value** sets the gate for every size; **a one-line mapping**
-  `{ <size>: <value>, … }` sets the sizes it names (`small`, `medium`,
-  `large`), and a size it doesn't name stays `auto`. A block mapping of
-  sizes is not accepted.
-- **The values**: `auto` (the default: the gate as the size makes it),
-  `soft` (the size no longer makes it stop; every other reason still does)
-  and `hard` (it stops even when nothing else would, with the reason
-  `gates: hard`).
-- Settable: `/feat` 2–7 and `/fix` 1–4. Ship never is, and no setting
-  removes a safety reason (the last column below). Comments and quoted
-  values are fine; anything else is refused at setup with its line
-  (`tracker: error: .logistics.yml line <n>: <why>`), before anything
-  runs.
+- **Reasons.** `size` (every phase) is "this run is this size"; at
+  `code-review` the finding reasons also apply: the sections `bugs`,
+  `spec`, `standards`, `security`, `performance`, `cuts`, `readability`,
+  `prose`, and the whys `disagree`, `bug-skip`, `judgement` and (`/feat`
+  only) `criterion`.
+- **Values.** Each reason takes `auto` (the default), `soft`, `hard`, or a
+  one-line mapping `{ <size>: <value>, … }` naming some of `small`,
+  `medium`, `large` (a size it doesn't name stays `auto`). `size: soft`:
+  the size no longer makes the gate stop, every other reason still does;
+  `size: hard`: it stops even when nothing else would, with the reason
+  `gates: hard`.
+- **Phase names.** `/feat`: `specify`, `plan`, `design-review`, `tasks`,
+  `implement`, `code-review` (2–7); `/fix`: `assess`, `fix`, `test`,
+  `code-review` (1–4). Ship is never settable, and no setting removes a
+  safety reason (the last column below). Comments and quoted values are
+  fine; a phase number, a value on a phase, a finding reason outside
+  `code-review` or anything else is refused at setup with its line and the
+  replacement (`tracker: error: .logistics.yml line <n>: <why>`), before
+  anything runs.
 
-Each settable gate takes one value for every size or a value per size;
+Each `size` reason takes one value for every size or a value per size;
 each cell below applies only to runs of that size.
 
-| Gate | Default small · medium · large | `soft` changes | `hard` changes | Always hard |
+| Gate | Default small · medium · large | `size: soft` changes | `size: hard` changes | Always hard |
 |---|---|---|---|---|
-| `feat.2` Specify | soft · soft · soft | nothing (no size reason) | stops after the spec | open markers, blocker, size remark, no spec |
-| `feat.3` Plan | none (merged with 4) · none · **hard** `large` | large: no gate 3, merged with 4 like small; its reasons are checked at gate 4. Small, medium: nothing | small, medium: the large gate 3, reason `gates: hard`; large: reasons `large; gates: hard`. Gate 4 then skips what gate 3 approved | when gate 3 stops: assumption needs you, constitution, blocker, checklist item (with no gate 3, these are checked at gate 4) |
-| `feat.4` Design review | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | `rec: user`, assumption needs you, constitution, blocker, size increase, paraphrase contradicts, checklist item, fact missing |
-| `feat.5` Tasks | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | CRITICAL/HIGH, analyze not run, `story.sh` mismatch, unanswered checklist, size increase, fact missing |
-| `feat.6` Implement (per story) | soft* · soft* · **hard** `large` after each story | large: no stop between stories. Small, medium: nothing | stops after each story | Not verified line missing, checks fail after retry, design problem, failed guard (TDD on), known red (once per base) |
-| `feat.7` Code review | soft* · soft* · **hard** `large` | large: soft* (applies `apply` recommendations). Small, medium: nothing | stops (after 7e on medium and large) | `rec: user`, `S` finding, criterion not met, empty diff |
-| `feat.8` Ship | not settable | — | — | ship blocked |
-| `fix.1` Assess (by proposed size) | soft* · **hard** `proposed size` · **hard** `proposed size` | medium, large: soft*. Small: nothing | stops | every other row: untrusted author, needs approval, security risk area, issue to create, needs reproduction, open questions, several bugs, confidence, reproduction, remediations, public behaviour change, sections, slug |
-| `fix.2` Fix | soft* · soft* · soft* | nothing | stops after the fix | `scope:` deviations (size increase), check fails, known red (once per base), status, Not verified line missing |
-| `fix.3` Test | soft* · soft* · soft* | nothing | stops once per test report (verified, or before the one retry) | partial, failed after retry, unaccounted items |
-| `fix.4` Code review | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | security risk area, `rec: user`, `S` finding |
-| `fix.5` Ship | not settable | — | — | ship blocked |
+| `feat` `specify` | soft · soft · soft | nothing (no size reason) | stops after the spec | open markers, blocker, size remark, no spec |
+| `feat` `plan` | none (merged with 4) · none · **hard** `large` | large: no gate 3, merged with 4 like small; its reasons are checked at gate 4. Small, medium: nothing | small, medium: the large gate 3, reason `gates: hard`; large: reasons `large; gates: hard`. Gate 4 then skips what gate 3 approved | when gate 3 stops: assumption needs you, constitution, blocker, checklist item (with no gate 3, these are checked at gate 4) |
+| `feat` `design-review` | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | `rec: user`, assumption needs you, constitution, blocker, size increase, paraphrase contradicts, checklist item, fact missing |
+| `feat` `tasks` | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | CRITICAL/HIGH, analyze not run, `story.sh` mismatch, unanswered checklist, size increase, fact missing |
+| `feat` `implement` (per story) | soft* · soft* · **hard** `large` after each story | large: no stop between stories. Small, medium: nothing | stops after each story | Not verified line missing, checks fail after retry, design problem, failed guard (TDD on), known red (once per base) |
+| `feat` `code-review` | soft* · soft* · **hard** `large` | large: soft* (takes each finding's leaning). Small, medium: nothing | stops (after 7e on medium and large) | a security finding left unfixed, a finding with no leaning, empty diff; by default (finding reasons can change it): a decision (`user`, reviewers disagree, a high-confidence bug skipped, criterion not met). A security `apply` is fixed and listed, no stop |
+| `feat` ship | not settable | — | — | ship blocked |
+| `fix` `assess` (by proposed size) | soft* · **hard** `proposed size` · **hard** `proposed size` | medium, large: soft*. Small: nothing | stops | every other row: untrusted author, needs approval, security risk area, issue to create, needs reproduction, open questions, several bugs, confidence, reproduction, remediations, public behaviour change, sections, slug |
+| `fix` `fix` | soft* · soft* · soft* | nothing | stops after the fix | `scope:` deviations (size increase), check fails, known red (once per base), status, Not verified line missing |
+| `fix` `test` | soft* · soft* · soft* | nothing | stops once per test report (verified, or before the one retry) | partial, failed after retry, unaccounted items |
+| `fix` `code-review` | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | security risk area, a security finding left unfixed, a finding with no leaning; by default (finding reasons can change it): a decision, listed even on large |
+| `fix` ship | not settable | — | — | ship blocked |
 
 \* soft only when nothing in the last column applies. On every gate, a
 failed report check, an unparsable report or files changed outside the
@@ -301,6 +313,24 @@ size.
   among its reasons (`US<n>: gates: hard` after a story); a gate that
   `soft` let pass when its size would have stopped it ends its line with
   `; gates: soft`.
+
+**Finding reasons at code review.** A finding is plain (`apply`, `skip`)
+or a decision with a why; each leans `apply` or `skip`. A key written
+`hard` stops on what it matches (a section key every finding of its
+section, a why key its decisions), with the reason `<key>: hard (<ids>)`;
+else a key written `soft` takes a decision's leaning with no stop (a
+section key covers its section's decisions only, a why key that why in
+any section); else a decision stops (`<ids> need you`) and a plain finding
+doesn't. Written `hard` beats written `soft`. A security finding left
+unfixed and a finding with no leaning always stop (`<ids> need their own
+answer`), and so does a security fix taken with no stop that the review
+fixes revert. On `/feat` the finding reasons aren't listed while the size
+reason holds; `/fix` always lists them. Each decision taken without the
+user gets a `decided:` sub-line under the soft code review line (id,
+section, why, fixed or left, the reviewer's why; a security one only id,
+file and title), and the PR body lists them under **Decided without
+asking**. The notation in full: [Configuring the
+gates](../../use/configure/gates.md).
 
 The rules behind each row, and the `tests/step` cases that pin them, are in
 the [contract](https://github.com/pdemagny/logistics/blob/main/specs/configurable-gates/contracts/gates.md).

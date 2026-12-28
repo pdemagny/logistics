@@ -1,0 +1,9 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 Code review [soft] — auto-applied B1, S1; skipped [std]1 (reviewer: "one-letter loop names are the house style")
+    - B1 src/a.sh:3 — off-by-one on the last page — rec: apply
+    - S1 src/auth.sh — a token reaches the log
+    - [std]1 src/a.sh:1 — judgement: Mysterious name — rec: skip (one-letter loop names are the house style)

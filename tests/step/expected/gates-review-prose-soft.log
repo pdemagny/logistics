@@ -1,0 +1,9 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 Code review [soft] — auto-applied R1, W1
+    - R1 src/a.sh:11 — rename p to page — rec: apply
+    - W1 docs/x.md:4 — "Seamlessly": filler — rec: user apply (the wording is the author's voice)
+    - decided: W1 Prose — judgement — fixed — the wording is the author's voice

@@ -1,0 +1,11 @@
+**Applied without asking (reviewer's recommendation)**
+- B1 src/a.sh:3 — off by one
+- S1 src/b.sh — token logged
+**Decided without asking**
+- S2 src/c.sh — secret in argv — fixed
+- R1 Readability — judgement — left — churn
+- W1 Prose — judgement — reverted (breaks the heading anchor) — the wording is the author's voice
+**Picked by the user**
+- none
+**Not applied**
+- none

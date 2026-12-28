@@ -1,0 +1,8 @@
+hard:
+- W1 need you
+- disagree: hard (R1, R2)
+counts: 3 findings, 2 to apply, 1 skipped
+finding: R1 Readability — rename p to page — at: src/a.sh:11 — fix: rename it — why: says what it holds — rec: user apply (reviewers disagree)
+finding: R2 Readability — p is fine as it is — at: src/a.sh:11 — fix: keep the name — why: a local name — rec: user skip (reviewers disagree)
+finding: W1 Prose — "Seamlessly": filler — at: docs/x.md:4 — fix: drop the word — rec: user apply (the wording is the author's voice)
+answer call:	7	@TOP@/specs/x/reports/7-7a+7b.md	@TOP@/specs/x/reports/7-7c+7d+7e+7f.md	@TOP@/specs/x/reports/7-7e.md	sum=7-7a+7b.md:@SUM@	sum=7-7c+7d+7e+7f.md:@SUM@	sum=7-7e.md:@SUM@

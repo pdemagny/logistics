@@ -78,7 +78,8 @@ Paste the `/feat` line. From here the run works in its own worktree under
 - **The code review gate, if a finding needs you.** The code is written
   one story at a time and reviewed for correctness, security, performance,
   over-engineering and readability. Findings that are plain are applied
-  without asking; a judgement call or a security finding stops for you.
+  without asking; a judgement call or a security finding left unfixed
+  stops for you.
 
 ## 4. The pull request
 

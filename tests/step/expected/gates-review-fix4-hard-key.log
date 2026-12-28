@@ -1,0 +1,8 @@
+- Size: large
+- Agents: none (every spawn is fresh)
+- Current phase: 4 Code review
+# /fix state: a reported bug
+--
+- [x] 4 Code review [hard] — large; gates: hard; judgement: hard (B2)
+    - B1 src/a.sh:3 — off-by-one on the last page — rec: apply
+    - B2 src/a.sh:40-44 — scope creep: a --verbose flag — rec: user apply (the user may want it)

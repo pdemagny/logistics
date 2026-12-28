@@ -1,0 +1,10 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 Code review [hard] — B2, B3 need you
+    - B1 src/a.sh:3 — off-by-one on the last page — rec: apply
+    - B2 src/b.sh:7 — the header repeats on every page — rec: user apply (reviewers disagree)
+    - B3 src/b.sh:6-8 — the header is printed twice — rec: user skip (reviewers disagree)
+    - [std]1 src/a.sh:1 — judgement: Mysterious name — rec: skip (one-letter loop names are the house style)

@@ -1,0 +1,7 @@
+hard:
+- security: hard (S1)
+counts: 3 findings, 2 to apply, 1 skipped
+finding: B1 Bugs — off-by-one on the last page — at: src/a.sh:3 — fix: use <= — confidence: high — rec: apply
+finding: S1 Security — a token reaches the log — at: src/auth.sh:12 — fix: drop the log line — severity: high — rec: apply
+finding: [std]1 Standards — judgement: Mysterious name — standard: smell baseline — at: src/a.sh:1 — fix: rename n to count — rec: skip (one-letter loop names are the house style)
+answer call:	7	@TOP@/specs/x/reports/7-7a+7b.md	@TOP@/specs/x/reports/7-7c+7d+7e+7f.md	sum=7-7a+7b.md:@SUM@	sum=7-7c+7d+7e+7f.md:@SUM@

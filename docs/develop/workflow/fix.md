@@ -90,7 +90,7 @@ Not verified items, and the shipper gets only the counts, as one
 | 1 | Assess      | `feat-bug-assessor` (assess mode)               | `assessment.md`, the proposed size                | **stop** if not a bug; **hard** by default; soft only when nothing needs your call (below)   |
 | 2 | Fix         | `feat-implementer` (bug mode)                   | the code, `fix.md`                                | soft unless a scope deviation from the assessment, a failing check or a status other than `applied` |
 | 3 | Test        | `feat-bug-assessor` (test mode), always fresh   | `test.md` with `verified`, `partial` or `failed`  | soft on `verified`; **hard** on `partial` or an item left unaccounted; `failed` back to 2 once, then **hard**              |
-| 4 | Code review | `feat-code-reviewer` ×1 (small, medium) or ×2–3 | findings B, S, P, C with recommendations; fixes applied, then 3 again | **hard** on a security risk area, `Size: large` (by default), or a `user` or `S` finding; else soft |
+| 4 | Code review | `feat-code-reviewer` ×1 (small, medium) or ×2–3 | findings B, S, P, C with recommendations; fixes applied, then 3 again | **hard** on a security risk area, `Size: large` (by default), a decision (`user`), a security finding left unfixed or a finding with no leaning; else soft |
 | 5 | Ship        | `feat-shipper` (fix mode)                       | one `fix(<scope>)` commit, push, PR               | none                                                                                         |
 
 From phase 2 on (once the assess gate has set the size), each phase starts
@@ -138,10 +138,16 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   offered. A verdict other than `verified` reaches ship only on your
   explicit words, logged and copied into the PR body.
 - **Code review**, in this order: a security bug is hard (the go-ahead
-  to ship is asked here); `Size: large` is hard by default; a `user` or `S` finding is
-  hard; otherwise soft, and the reviewers' `apply` findings are fixed
-  unasked. Fixes go to the implementer in fix mode, then a fresh test
-  (`after review fixes`) must say `verified` again.
+  to ship is asked here); `Size: large` is hard by default; a decision
+  (`user`), a security finding left unfixed or a finding with no leaning is
+  hard (a project's [finding
+  reasons](../../use/configure/gates.md#finding-reasons-at-code-review)
+  can let decisions through or stop on more, and are listed even on
+  large); otherwise soft, and the findings are taken as they lean, unasked
+  (a security `apply` is fixed and listed in the PR). Fixes go to the
+  implementer in fix mode, then a fresh test (`after review fixes`) must
+  say `verified` again; a security fix taken with no stop that the
+  implementer reverts stops the run there.
 - At every phase, a failed check of the agent's `Wrote:` line (assessment.md,
   fix.md or test.md must be on it) makes the gate hard before any other
   rule, as in `/feat`.

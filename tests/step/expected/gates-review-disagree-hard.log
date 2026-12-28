@@ -1,0 +1,9 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 Code review [hard] — W1 need you; disagree: hard (R1, R2)
+    - R1 src/a.sh:11 — rename p to page — rec: user apply (reviewers disagree)
+    - R2 src/a.sh:11 — p is fine as it is — rec: user skip (reviewers disagree)
+    - W1 docs/x.md:4 — "Seamlessly": filler — rec: user apply (the wording is the author's voice)
