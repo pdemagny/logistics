@@ -1391,7 +1391,7 @@ ok
 new_case "secret-scan usage"
 paths extra <<<''
 expect_rc 2
-[[ "$out" == 'tracker: error: usage: tracker.sh check '*' | secret-scan' ]] || fail "not the usage line"
+[[ "$out" == 'tracker: error: usage: tracker.sh check '*' | secret-scan | tool-rewrites' ]] || fail "not the usage line"
 ok
 
 # 19. Bash 3.2: tracker.sh uses none of the constructs bash 3.2 lacks (the
