@@ -252,11 +252,15 @@ gates:
       disagree: hard
   fix:
     assess:
-      size: "soft"
+      size: { medium: "hard" }       # a medium bug stops too
+      behaviour-change: soft
 ```
 
 - **Reasons.** `size` (every phase) is "this run is this size"; at
   `/feat`'s `implement`, `design-note` is "this story has a note"; at
+  `/fix`'s `assess`, `remediations`, `behaviour-change`, `question` and
+  `assumptions` are what the assessment holds ([matches and
+  defaults](../../use/configure/gates.md#assessment-reasons-at-assess)); at
   `code-review` the finding reasons also apply: the sections `bugs`,
   `spec`, `standards`, `security`, `performance`, `cuts`, `readability`,
   `prose`, and the whys `disagree`, `bug-skip`, `judgement` and (`/feat`
@@ -268,14 +272,17 @@ gates:
   `size: hard`: it stops even when nothing else would, with the reason
   `gates: hard`. `design-note: hard`: it stops after each story that has a
   note, with the reason `US<n>: design-note: hard`; `soft` changes nothing.
+  An assessment key written `hard` stops with its own reason too, `<key>:
+  hard`; `question: soft` takes each recommended answer.
 - **Phase names.** `/feat`: `specify`, `plan`, `design-review`, `tasks`,
   `implement`, `code-review` (2–7); `/fix`: `assess`, `fix`, `test`,
   `code-review` (1–4). Ship is never settable, and no setting removes a
   safety reason (the last column below). Comments and quoted values are
   fine; a phase number, a value on a phase, a finding reason outside
-  `code-review`, `design-note` outside `/feat`'s `implement` or anything
-  else is refused at setup with its line and the replacement (`tracker:
-  error: .logistics.yml line <n>: <why>`), before anything runs.
+  `code-review`, `design-note` outside `/feat`'s `implement`, an assessment
+  key outside `/fix`'s `assess` or anything else is refused at setup with
+  its line and the replacement (`tracker: error: .logistics.yml line <n>:
+  <why>`), before anything runs.
 
 Each `size` reason takes one value for every size or a value per size;
 each cell below applies only to runs of that size.
@@ -289,7 +296,7 @@ each cell below applies only to runs of that size.
 | `feat` `implement` (per story) | soft* · soft* · **hard** `large` after each story | large: no stop between stories. Small, medium: nothing | stops after each story | Not verified line missing, checks fail after retry, a blocker (`design problem`; `guard failed` for a failed guard with TDD on), known red (once per base). A note stops only under `design-note: hard` |
 | `feat` `code-review` | soft* · soft* · **hard** `large` | large: soft* (takes each finding's leaning). Small, medium: nothing | stops (after 7e on medium and large) | a security finding left unfixed, a finding with no leaning, empty diff; by default (finding reasons can change it): a decision (`user`, reviewers disagree, a high-confidence bug skipped, criterion not met). A security `apply` is fixed and listed, no stop |
 | `feat` ship | not settable | — | — | ship blocked (`changed` rewrites the files when the secret scan stopped on one); after that rewrite, a blocker (`design problem`), checks fail after retry, Not verified line missing, known red |
-| `fix` `assess` (by proposed size) | soft* · **hard** `proposed size` · **hard** `proposed size` | medium, large: soft*. Small: nothing | stops | every other row: untrusted author, needs approval, security risk area, issue to create, needs reproduction, open questions, several bugs, confidence, reproduction, remediations, public behaviour change, sections, slug |
+| `fix` `assess` (by proposed size) | soft* · soft* · **hard** `proposed size` | large: soft*. Small, medium: nothing | stops | untrusted author, needs approval, security risk area, a reproduction test kept for a security bug, issue to create, needs reproduction, several bugs, confidence, reproduction, a question with no recommended answer, no remediation or none recommended, sections, slug; by default (assessment reasons can change it): open questions, public behaviour change |
 | `fix` `fix` | soft* · soft* · soft* | nothing | stops after the fix | `scope:` deviations (size increase), check fails, known red (once per base), status, Not verified line missing |
 | `fix` `test` | soft* · soft* · soft* | nothing | stops once per test report (verified, or before the one retry) | partial, failed after retry, unaccounted items |
 | `fix` `code-review` | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | security risk area, a security finding left unfixed, a finding with no leaning; by default (finding reasons can change it): a decision, listed even on large |
@@ -315,9 +322,10 @@ size.
 - **In the Log.** A gate that stops because of `hard` names `gates: hard`
   among its reasons (`US<n>: gates: hard` after a story); a gate that
   `soft` let pass when its size would have stopped it ends its line with
-  `; gates: soft`. Notes that passed get a `- [x] <N> notes — <source>: <n>`
-  entry, those a gate showed a `note shown:` sub-line ([The state
-  file](state-file.md)).
+  `; gates: soft` (a size's mark only: `question: soft` or
+  `behaviour-change: soft` adds none). Notes that passed, and what a passed
+  assessment decided, get a `- [x] <N> notes — <source>: <n>` entry, those
+  a gate showed a `note shown:` sub-line ([The state file](state-file.md)).
 
 **Blockers and notes.** In a story's, the review fixes' and the ship fixes' report, each
 `Design problems:` item starts with `blocks:` or `note:`; anything else

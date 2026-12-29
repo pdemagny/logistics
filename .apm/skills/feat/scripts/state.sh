@@ -6,8 +6,9 @@
 #   state.sh init fix <state file> <title> <report> [<Field>=<value>]...
 #   state.sh set <state file> <field> <value>       one header field, or title
 #   state.sh log <state file> <line>...             append Log lines
-#   state.sh redact-notes <state file>              the text of the Log's note: and
-#                                                   note shown: lines removed
+#   state.sh redact-notes <state file>              the text of the Log's notes, assumptions
+#                                                   and answers removed, with the user's
+#                                                   words that can hold it
 #   state.sh let-through <state file> [<file>:<line>: <rule>]...
 #                                                   the secret scan's listing, replaced; dropped with no hit
 #   state.sh restore-phase <state file>             Current phase: back to HEAD's
@@ -103,14 +104,16 @@ valid_size() { case $1 in small | medium | large | 'not set') return 0 ;; esac; 
 # canon_gates <skill> <value>: the value is `none` or the skill's canonical
 # gate tokens: `<skill>.<n>[.<reason>][.<size>]=<v>` (n settable, a finding
 # reason only on the code-review gate feat.7 / fix.4, criterion only on
-# feat.7, design-note only on feat.6, v soft or hard), phases ascending, within a phase the size reason (no reason
-# part) then the reasons in GATE_REASONS order, each one plain token or size
-# tokens in small, medium, large order, never both, each once, one space
-# between. (step.sh holds a copy of this check.)
+# feat.7, design-note only on feat.6, the assessment's reasons only on fix.1,
+# v soft or hard), phases ascending, within a phase the size reason (no reason
+# part) then the reasons in GATE_REASONS or ASSESS_REASONS order, each one
+# plain token or size tokens in small, medium, large order, never both, each
+# once, one space between. (step.sh holds a copy of this check.)
 GATE_REASONS="bugs spec standards security performance cuts readability prose disagree bug-skip judgement criterion"
+ASSESS_REASONS="remediations behaviour-change question assumptions"
 canon_gates() {
   local s=$1 v=$2 t n r z ri x zr k rank prev=-1 pplain=0 pk=-1
-  local re="^([a-z]+)\.([0-9])(\.(design-note|${GATE_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
+  local re="^([a-z]+)\.([0-9])(\.(design-note|${GATE_REASONS// /|}|${ASSESS_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
   [[ $v == none ]] && return 0
   [[ -n $v && $v != ' '* && $v != *' ' && $v != *'  '* ]] || return 1
   for t in $v; do
@@ -122,6 +125,12 @@ canon_gates() {
     if [[ $r == design-note ]]; then
       [[ $s:$n == feat:6 ]] || return 1
       ri=1
+    elif [[ -n $r && " $ASSESS_REASONS " == *" $r "* ]]; then
+      [[ $s:$n == fix:1 ]] || return 1
+      for x in $ASSESS_REASONS; do
+        ri=$((ri + 1))
+        [[ $x != "$r" ]] || break
+      done
     elif [[ -n $r ]]; then
       case $s:$n in feat:7 | fix:4) ;; *) return 1 ;; esac
       [[ $r != criterion || $s == feat ]] || return 1
@@ -474,23 +483,54 @@ cmd_log() {
   write_file "$f"
 }
 
-# redact-notes: a /fix bug found to be a security one keeps no note's text in
-# its committed state file (step.sh calls it); the entries and counts stay
+# assess_subs <end>: ASUBS = the sub-lines of the `1 Assess` gates, both
+# before entry <end>, as ` <index> <index> … `
+assess_subs() {
+  local i j
+  ASUBS=' '
+  for (( i = 0; i < $1; i++ )); do
+    [[ ${G[i]} == '- [x] 1 Assess — '* && -n ${GT[i]} ]] || continue
+    sub_lines "$i"
+    for j in ${SUBS[@]+"${SUBS[@]}"}; do
+      if (( j < $1 )); then ASUBS+="$j "; fi
+    done
+  done
+}
+
+# redact-notes: a /fix bug found to be a security one keeps in its committed
+# state file (step.sh calls it) no text of a note, an assumption or an answer,
+# nor the user's words where they can hold one: at a `1 Assess` gate, in a
+# "back to 1" from any gate, with "no issue". Each line keeps its head, so
+# the entries, the counts and what the gates answer read as before
 NOTE_GONE='(security bug: text removed)'
 cmd_redact_notes() {
   (( $# == 1 )) || usage 'state.sh redact-notes <state file>'
-  local f=$1 i p hit=0
+  local f=$1 i k l p q hit=0 user='(user: "'
   no_symlink "$f"
   load "$f"
-  bounds
+  log_lines
   (( LI >= 0 )) || die "$f has no ## Log"
-  for (( i = LI + 1; i < ${#L[@]}; i++ )); do
-    case ${L[i]} in
+  assess_subs "${#G[@]}"
+  # p, q = what stays of the line, before and after the text
+  for (( i = 0; i < ${#G[@]}; i++ )); do
+    k=$((LI + 1 + i))
+    l=${L[k]} q=
+    case $l in
       '    - note: '*) p='    - note: ' ;;
       '    - note shown: '*) p='    - note shown: ' ;;
+      '- [x] 1 Assess — assumption: '*) p='- [x] 1 Assess — assumption: ' ;;
+      '- [x] 1 Assess — answer: '*) p='- [x] 1 Assess — answer: ' ;;
+      '- [x] back to 1 — '*) p='- [x] back to 1 — ' ;;
+      '    - override: hard — '*)
+        [[ $ASUBS == *" $i "* ]] || continue
+        p='    - override: hard — ' ;;
+      '    - answer: '*"$user"*)
+        [[ $l == "    - answer: back to 1 $user"* || $ASUBS == *" $i "* ]] || continue
+        p=${l%%"$user"*}$user q='")' ;;
+      "- [x] 1 Assess — no issue $user"*) p="- [x] 1 Assess — no issue $user" q='")' ;;
       *) continue ;;
     esac
-    if [[ ${L[i]} != "$p$NOTE_GONE" ]]; then L[i]=$p$NOTE_GONE hit=1; fi
+    if [[ $l != "$p$NOTE_GONE$q" ]]; then L[k]=$p$NOTE_GONE$q hit=1; fi
   done
   if (( hit )); then write_file "$f"; fi
 }
@@ -753,25 +793,36 @@ in_list() {
   return 1
 }
 
-# passed_notes: NTS = the PR's lines for the design notes no gate showed, in
-# Log order: every notes entry's `note:` texts, an identical one once, minus
-# the `note shown:` ones; whatever `back to` follows, as it discards no code.
-# A text is printed as a code span, its backticks as ', so that nothing in it
-# is live Markdown. An entry without its text (a security bug) gives its count
+# passed_notes: NTS = the PR's lines for the notes no gate showed, in Log
+# order: every notes entry's `note:` texts, an identical one once, minus the
+# `note shown:` ones; whatever `back to` follows, as it discards no code. Only
+# the assessment runs again after a "back to 1": before the latest one, the
+# entries of phase 1 are left out, and what a `1 Assess` gate showed counts as
+# not shown. A text is printed as a code span, its backticks as ', so that
+# nothing in it is live Markdown; a phase 1 one after its kind. An entry
+# without its text (a security bug) gives its count
 passed_notes() {
-  local line src='' t at=0 n=0 bt='`' sq="'" seen_txt=()
-  local head_re='^- \[x\] [0-9]+ notes — ([^:]+): ([1-9][0-9]*)( \(security bug: text not logged\))?$'
+  local i line src='' ph=0 kind t at=0 n=0 b1=-1 bt='`' sq="'" seen_txt=()
+  local head_re='^- \[x\] ([0-9]+) notes — ([^:]+): ([1-9][0-9]*)( \(security bug: text not logged\))?$'
+  local kind_re='^(assumption|question|remediation|behaviour change): (.+)$'
   NTS=()
-  for line in ${G[@]+"${G[@]}"}; do
-    if [[ $line == '    - note shown: '* ]]; then seen_txt+=("${line#'    - note shown: '}"); fi
+  for (( i = 0; i < ${#G[@]}; i++ )); do
+    if [[ ${G[i]} == '- [x] back to 1 '* ]]; then b1=$i; fi
   done
-  for line in ${G[@]+"${G[@]}"}; do
+  assess_subs "$b1"
+  for (( i = 0; i < ${#G[@]}; i++ )); do
+    if [[ ${G[i]} == '    - note shown: '* && $ASUBS != *" $i "* ]]; then seen_txt+=("${G[i]#'    - note shown: '}"); fi
+  done
+  for (( i = 0; i < ${#G[@]}; i++ )); do
+    line=${G[i]}
     case $line in
       '- '*)
         src='' n=0
         if [[ $line =~ $head_re ]]; then
-          src=${BASH_REMATCH[1]}
-          if [[ -n ${BASH_REMATCH[3]} ]]; then notes_count "${#NTS[@]}" "$src" "${BASH_REMATCH[2]}"; fi
+          ph=${BASH_REMATCH[1]}
+          if (( ph == 1 && i < b1 )); then continue; fi
+          src=${BASH_REMATCH[2]}
+          if [[ -n ${BASH_REMATCH[4]} ]]; then notes_count "${#NTS[@]}" "$src" "${BASH_REMATCH[3]}"; fi
         fi ;;
       '    - note: '?*)
         [[ -n $src ]] || continue
@@ -783,7 +834,9 @@ passed_notes() {
           notes_count "$at" "$src" "$n"
         elif ! in_list "$t" ${seen_txt[@]+"${seen_txt[@]}"}; then
           seen_txt+=("$t")
-          NTS+=("- $src — note: $bt${t//"$bt"/$sq}$bt")
+          kind=note
+          if (( ph == 1 )) && [[ $t =~ $kind_re ]]; then kind=${BASH_REMATCH[1]} t=${BASH_REMATCH[2]}; fi
+          NTS+=("- $src — $kind: $bt${t//"$bt"/$sq}$bt")
         fi ;;
     esac
   done

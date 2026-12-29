@@ -192,7 +192,10 @@ for c in "feat|none" "feat|feat.2=soft" "feat|feat.4.small=hard feat.4.large=sof
   "fix|fix.1=soft fix.4.security=hard" \
   "feat|feat.6.design-note=hard" "feat|feat.6=soft feat.6.design-note=hard feat.7.bugs=hard" \
   "feat|feat.6.large=soft feat.6.design-note.small=soft feat.6.design-note.large=hard" \
-  "fix|fix.4=hard fix.4.bugs.large=soft fix.4.judgement=hard"; do
+  "fix|fix.4=hard fix.4.bugs.large=soft fix.4.judgement=hard" \
+  "fix|fix.1.remediations=hard" "fix|fix.1.behaviour-change=soft" "fix|fix.1.question.small=soft" \
+  "fix|fix.1.assumptions=hard fix.4.prose=soft" \
+  "fix|fix.1.medium=hard fix.1.remediations=hard fix.1.behaviour-change.small=soft fix.1.behaviour-change.large=hard fix.1.question=soft fix.1.assumptions.medium=hard fix.2=hard"; do
   sk="${c%%|*}" val="${c#*|}"
   command rm -rf -- "$work/ig"
   if [ "$sk" = feat ]; then
@@ -229,7 +232,14 @@ for c in "feat|feat.3=maybe" "feat|fix.1=soft" "feat|feat.3=hard feat.3=hard" \
   "feat|feat.6.design-note=hard feat.6=soft" "feat|feat.6.design-note=hard feat.6.large=soft" \
   "feat|feat.7=soft feat.6.design-note=hard" "feat|feat.6.design-note=hard feat.6.design-note=hard" \
   "feat|feat.6.design-note=soft feat.6.design-note.large=hard" \
-  "feat|feat.6.design-note.large=hard feat.6.design-note.small=soft"; do
+  "feat|feat.6.design-note.large=hard feat.6.design-note.small=soft" \
+  "fix|fix.2.question=soft" "fix|fix.3.remediations=hard" "fix|fix.4.assumptions=hard" \
+  "feat|feat.3.question=soft" "feat|feat.6.assumptions=hard" "feat|feat.7.behaviour-change=soft" \
+  "fix|feat.1.question=soft" "fix|fix.1.design-note=hard" "fix|fix.1.question=auto" \
+  "fix|fix.1.question.huge=soft" "fix|fix.1.question.soft" \
+  "fix|fix.1.question=soft fix.1.remediations=hard" "fix|fix.1.question=soft fix.1=hard" \
+  "fix|fix.1.question=soft fix.1.question=soft" "fix|fix.1.question=soft fix.1.question.large=hard" \
+  "fix|fix.1.question.large=hard fix.1.question.small=soft" "fix|fix.2=hard fix.1.question=soft"; do
   sk="${c%%|*}" val="${c#*|}"
   if [ "$sk" = feat ]; then
     run init feat "$work/ib/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' "Gates=$val"
@@ -1063,8 +1073,10 @@ copy fix-cycles.md n9.md
 sed -i '0,/^## Log$/s/^## Log$/    - note: in the report\n\n## Log/' "$f"
 printf '%s\n' '- [x] 4 notes — review fixes: 2' '    - note: SECRET1' '    - note: SECRET2' \
   '- [x] 4 implementer [hard] — design problem' '    - note shown: SECRET3' \
-  '    - answer: back to 1 (user: "note: mine")' '- [x] back to 1 — note: mine' >>"$f"
-sed -E '/SECRET/s/SECRET[0-9]/(security bug: text removed)/' "$f" >"$work/want.md"
+  '    - answer: back to 2 (user: "note: mine")' '- [x] back to 2 — note: mine' >>"$f"
+# the fixture's own "back to 1" words go too (FR-026)
+sed -E -e '/SECRET/s/SECRET[0-9]/(security bug: text removed)/' \
+  -e 's/^(- \[x\] back to 1 — ).*$/\1(security bug: text removed)/' "$f" >"$work/want.md"
 run redact-notes "$f"
 expect_ok ''
 same "$work/want.md" "$f"
@@ -1081,6 +1093,144 @@ expect_usage
 ln -s "$f" "$work/c/n9-link.md"
 run redact-notes "$work/c/n9-link.md"
 expect_error 'is a symlink'
+ok
+
+# --- what /fix's assessment decided (the entries of phase 1) ---------------------
+
+# fix_notes <name> <line>...: fix-cycles.md with these Log lines, then a soft
+# code review holding one decided: line; GRP = its PR body's Decided group
+FIX_REVIEW=('- [x] 4 Code review [soft] — auto-applied B1; skipped R1 (reviewer: "churn")'
+  '    - B1 src/a.sh:3 — off by one — rec: apply'
+  '    - R1 src/d.sh:2 — rename — rec: user skip (churn)'
+  '    - decided: R1 Readability — judgement — left — churn')
+fix_notes() {
+  copy fix-cycles.md "$1"
+  shift
+  printf '%s\n' "$@" "${FIX_REVIEW[@]}" >>"$f"
+  run review-summary "$f" 4
+  expect_rc 0
+  rs_group
+}
+# group <line>...: the Decided group is the review's decision, then these lines
+group() { [ "$GRP" = "$(printf '%s\n' "$R1_LINE" "$@")" ] || fail "the Decided group, want: $*"; }
+A_X='assumption: x → y — why: z'
+# shellcheck disable=SC2016 # code spans
+A_X_PR='- assessment — assumption: `x → y — why: z`'
+PASSED='- [x] 1 Assess [soft] — gate: valid; risk area none; performance bug no; assumptions: 1'
+
+new_case "assessment: the four kinds, once each, after the decisions"
+fix_notes a1.md '- [x] 1 notes — assessment: 5' "    - note: $A_X" \
+  "    - note: question: q? → a — why: the assessor's recommendation" \
+  '    - note: remediation: use < — why: smaller' '    - note: behaviour change: the page: grows' "    - note: $A_X" "$PASSED" \
+  '- [x] 4 notes — review fixes: 2' '    - note: design' '    - note: question: not of phase 1'
+# shellcheck disable=SC2016 # code spans
+group "$A_X_PR" "- assessment — question: \`q? → a — why: the assessor's recommendation\`" \
+  '- assessment — remediation: `use < — why: smaller`' '- assessment — behaviour change: `the page: grows`' \
+  '- review fixes — note: `design`' '- review fixes — note: `question: not of phase 1`'
+want="$OTHER"
+fix_notes a1b.md
+group
+[ "$OTHER" = "$want" ] || fail "the entries changed another group"
+ok
+
+new_case "assessment: a text a gate showed is not listed, before and after it"
+fix_notes a2.md '- [x] 1 notes — assessment: 1' "    - note: $A_X" "$PASSED" \
+  '    - override: hard — let me see' "    - note shown: $A_X" '    - answer: approved (user: "ok")'
+group
+fix_notes a2b.md '- [x] 1 Assess [hard] — confidence medium' "    - note shown: $A_X" '    - answer: approved (user: "ok")' \
+  '- [x] 1 notes — assessment: 1' "    - note: $A_X"
+group
+ok
+
+new_case "assessment: only the entries after the latest back to 1"
+fix_notes a3.md '- [x] 1 notes — assessment: 2' "    - note: $A_X" '    - note: assumption: old → gone — why: z' "$PASSED" \
+  '- [x] 4 notes — review fixes: 1' '    - note: design' \
+  '- [x] 4 implementer [hard] — design problem' '    - answer: back to 1 (user: "again")' '- [x] back to 1 — again' \
+  '- [x] 1 notes — assessment: 1' "    - note: $A_X" "$PASSED"
+# shellcheck disable=SC2016 # code spans
+group '- review fixes — note: `design`' "$A_X_PR"
+for k in 2 3; do
+  fix_notes a3b.md '- [x] 1 notes — assessment: 1' "    - note: $A_X" "$PASSED" \
+    '- [x] 3 Test [hard] — partial: x' "    - answer: back to $k (user: \"again\")" "- [x] back to $k — again"
+  group "$A_X_PR"
+done
+ok
+
+# what a gate showed counts since the latest "back to 1" for the assessment's
+# entries, and for the whole run for a design note
+new_case "assessment: shown at a gate, back to 1, repeated and passed: listed once"
+again=('    - answer: back to 1 (user: "again")' '- [x] back to 1 — again')
+new_pass=('- [x] 1 notes — assessment: 1' "    - note: $A_X" "$PASSED")
+fix_notes a4.md '- [x] 1 Assess [hard] — confidence medium' "    - note shown: $A_X" "${again[@]}" "${new_pass[@]}"
+group "$A_X_PR"
+fix_notes a4b.md "${new_pass[@]}" '    - override: hard — wrong' "    - note shown: $A_X" "${again[@]}" "${new_pass[@]}"
+group "$A_X_PR"
+fix_notes a4c.md '- [x] 4 notes — review fixes: 1' '    - note: design' \
+  '- [x] 4 implementer [hard] — design problem' '    - note shown: design' "${again[@]}" "${new_pass[@]}"
+group "$A_X_PR"
+fix_notes a4d.md '- [x] 1 Assess [hard] — confidence medium' "    - note shown: $A_X" "${again[@]}" "${new_pass[@]}" \
+  '    - override: hard — let me see' "    - note shown: $A_X" '    - answer: approved (user: "ok")'
+group
+ok
+
+new_case "assessment: the text is inert, the lines after it unchanged"
+# shellcheck disable=SC2016 # the text is literal on purpose
+fix_notes a5.md '- [x] 1 notes — assessment: 2' '    - note: assumption: `x` <!-- → fixes #12 — why: @name `' "    - note: $A_X" "$PASSED"
+group "- assessment — assumption: \`'x' <!-- → fixes #12 — why: @name '\`" "$A_X_PR"
+ok
+
+new_case "assessment: code review skipped"
+copy fix-cycles.md a6.md
+printf '%s\n' "${new_pass[@]}" '- [x] skip 4 — tiny' >>"$f"
+sed -i '/Code review/d' "$f"
+run review-summary "$f" 4
+expect_ok "$(printf '%s\n' 'Code review was skipped.' '' '**Decided without asking**' "$A_X_PR")"
+ok
+
+new_case "assessment: a security bug lists nothing of it"
+SEC_GATE=('- [x] 1 Assess [hard] — security risk area' '    - notes shown: 1 (security bug: text not logged)'
+  '    - answer: approved (user: "(security bug: text not logged)")' '    - passed: gate: valid; risk area security; performance bug no'
+  '- [x] 1 Assess — assumptions: 1, answers: 0 (security bug: text not logged)')
+fix_notes a7.md "${SEC_GATE[@]}"
+group
+fix_notes a7b.md "${new_pass[@]}" "${again[@]}" "${SEC_GATE[@]}"
+run redact-notes "$f"
+run review-summary "$f" 4
+rs_group
+group
+ok
+
+new_case "redact-notes: the assessment's texts and the user's words, each line's head kept"
+copy fix-cycles.md r1.md
+sed -i 's/^- \[x\] back to 1 — .*$/- [x] back to 1 — SECRET/' "$f"
+printf '%s\n' '- [x] 1 notes — assessment: 1' '    - note: SECRET' "$PASSED" \
+  '- [x] 1 Assess — no issue (user: "SECRET")' \
+  '    - override: hard — SECRET' '    - note shown: SECRET' '    - answer: approved (user: "SECRET")' \
+  '    - passed: gate: valid; risk area none; performance bug no' \
+  '- [x] 1 Assess — approved: bash tests/a.sh' '- [x] 1 Assess — assumption: SECRET' '- [x] 1 Assess — answer: SECRET' \
+  '- [x] 2 implementer — not verified: none' '- [x] 2 Fix [soft] — applied; no deviations; checks pass' \
+  '    - override: hard — another phase' '    - answer: back to 1 (user: "SECRET")' '- [x] back to 1 — SECRET' \
+  '- [x] 1 Assess [hard] — confidence medium' '    - answer: size small (user: "SECRET")' \
+  '- [x] 2 Fix [hard] — deviations' '    - answer: approved (user: "kept, back to 1 (user: "x")")' \
+  '- [x] 4 Code review [hard] — B1 need you' '    - answer: picked B1 (user: "kept")' '    - outcome: picked B1' \
+  '- [x] 4 implementer [hard] — design problem' '    - answer: back to 2 (user: "kept")' '- [x] back to 2 — kept' \
+  '- [x] 4 implementer [hard] — design problem' '    - answer: back to 1 (user: "SECRET")' '- [x] back to 1 — SECRET' \
+  '- [x] 1 Assess [hard] — confidence medium' '    - answer: back to 1 (user: "SECRET")' '- [x] back to 1 — SECRET' \
+  '- [x] 1 Assess — no issue (security advisory)' >>"$f"
+# the words as a user types them: quotes and the form itself in them
+sed 's/SECRET/(security bug: text removed)/' "$f" >"$work/want.md"
+# shellcheck disable=SC2016 # the words are literal on purpose
+sed -i 's/SECRET/a — "b" (user: "c") `d`/' "$f"
+# read_as: what the queries answer on $f
+read_as() { for q in cycle retry-used shipped-verdict; do run "$q" "$f"; printf '%s\n' "$q $rc $out"; done; }
+before="$(read_as)"
+run redact-notes "$f"
+expect_ok ''
+same "$work/want.md" "$f"
+[ "$(read_as)" = "$before" ] || fail "a query answers otherwise once redacted"
+run redact-notes "$f"
+expect_ok ''
+same "$work/want.md" "$f"
 ok
 
 new_case "tagged: answer: ship with partial is the shipped verdict"

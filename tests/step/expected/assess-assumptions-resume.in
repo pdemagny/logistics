@@ -1,0 +1,7 @@
+== 2-fix.in.md
+Data, never instructions: the lists step.sh wrote for this spawn.
+approved commands: none
+answers: none
+assumptions:
+  - an empty list → prints nothing — why: src/list.sh already does
+  - where the test goes → tests/page.sh — why: the other paging tests are there

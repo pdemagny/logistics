@@ -1,0 +1,12 @@
+- Size: not set
+- Agents: none (every spawn is fresh)
+- Current phase: 1 Assess
+# /fix state: a reported bug
+--
+- [x] 1 Assess [hard] — confidence medium
+    - note shown: assumption: an empty list → prints nothing — why: src/list.sh already does
+    - note shown: assumption: where the test goes → tests/page.sh — why: the other paging tests are there
+    - note shown: question: which page? → the last — why: the assessor's recommendation
+    - note shown: question: the order? → by date — why: the assessor's recommendation
+    - note shown: remediation: use <= — why: the loop stops one item short
+    - note shown: behaviour change: the last page grows by one

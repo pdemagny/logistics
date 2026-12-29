@@ -37,7 +37,10 @@ or `<skill>.<n>.<size>=<v>` for the size reason (`feat.3=hard`,
 finding reason (`feat.7.prose=soft`, `feat.7.bugs.large=hard`;
 `criterion` only on `feat.7`), in one canonical order. A story's
 `design-note` reason is `feat.6.design-note=<v>` or
-`feat.6.design-note.<size>=<v>`, after `feat.6`'s size tokens.
+`feat.6.design-note.<size>=<v>`, after `feat.6`'s size tokens. `/fix`'s
+assessment reasons are `fix.1.<key>=<v>` or `fix.1.<key>.<size>=<v>`, after
+`fix.1`'s size tokens, `<key>` in the order `remediations`,
+`behaviour-change`, `question`, `assumptions`.
 
 The `TDD:` header field holds the `tdd.command` of a repository that turned
 TDD on ([Writing tests first](../../use/configure/write-tests-first.md)),
@@ -46,8 +49,8 @@ line means off, so an older state file reads as off. Like `Gates:`,
 `state.sh init` writes it once and `set` refuses it; `step.sh` reads it at
 each boundary and adds the rules' path (`tdd rules:`) and the command
 (`tdd command:`) to the tasker's, implementer's, bug assessor's and lens
-7a reviewer's spawns. The `/fix` bug implementer's spawn also gets
-`security bug: yes | no` from the latest assess facts.
+7a reviewer's spawns. Every spawn of `/fix`'s bug implementer also gets
+`security bug: yes | no` from the latest assess facts, with TDD on or off.
 
 The `Test paths:` header field, after `TDD:`, holds the repository's
 `secret-scan.test-paths`, joined with spaces, and is written only when set
@@ -110,7 +113,8 @@ The design notes of a story's, the review fixes' or the ship fixes' report
   fixes: <n> (security bug: text not logged)`, and `notes shown: <n>
   (security bug: text not logged)` under a gate. When a new assessment makes
   the bug a security one, `state.sh redact-notes` replaces the texts already
-  logged with `(security bug: text removed)`.
+  logged with `(security bug: text removed)`, those of the assessment
+  (below) included.
 
 The secret scan leaves two kinds of lines, each a file, a line and a rule,
 never the value:
@@ -126,6 +130,59 @@ never the value:
 `changed` and to hand the hits to the implementer, after a `resume` too.
 The `let through` entry carries no gate tag; `ship.sh` writes it before its
 commits, through `state.sh let-through`, and replaces it at each try.
+
+## What the assessment decided
+
+A `/fix` assessment that goes on logs what nobody was asked as notes, the
+source being `assessment`: each assumption, each recommended answer taken,
+the remediation picked out of several and a public behaviour change let
+through. The soft line counts the assumptions:
+
+```markdown
+- [x] 1 notes — assessment: 2
+    - note: assumption: <choice> → <answer> — why: <reason>
+    - note: remediation: <remediation> — why: <reason>
+- [x] 1 Assess [soft] — gate: …; performance bug no; assumptions: 1
+```
+
+A gate logs the same texts as `note shown:`, then what the answer kept:
+
+```markdown
+- [x] 1 Assess [hard] — open questions: 1
+    - note shown: assumption: <choice> → <answer> — why: <reason>
+    - note shown: question: <question> → <answer> — why: the assessor's recommendation
+    - answer: approved (user: "ok, but <choice> is X")
+    - passed: gate: …
+- [x] 1 Assess — answer: <choice> → X
+- [x] 1 Assess — answer: <question> → <answer> (as recommended)
+```
+
+An assumption the user left alone is a `- [x] 1 Assess — assumption: ` line.
+`step.sh` rebuilds the implementer's `answers` and `assumptions` from these
+lines at each spawn: a `passed:` line empties both lists, so an answered
+gate replaces what the soft line it overrode had logged.
+
+- **"Back to 1"** starts over: only what follows the latest one reaches the
+  implementer or the PR body, and what an assess gate showed before it no
+  longer counts as shown. "Back to 2" and "back to 3" keep everything.
+  Design notes keep their own rule: no `back to` drops one.
+- **On a security bug** (always a gate) the Log holds counts only:
+  `    - notes shown: <n> (security bug: text not logged)`, then `- [x] 1
+  Assess — assumptions: <n>, answers: <m> (security bug: text not logged)`.
+  The user's quoted words at that gate become `(security bug: text not
+  logged)` too. The texts go to `reports/1-answers.in.md`, which git
+  ignores, one `assumption: ` or `answer: ` line each (`none` when there is
+  neither). `step.sh` checks its lines against the two counts before each
+  spawn that needs them; a missing file, or one that doesn't match, is a
+  `step: error:` and no spawn. A line reworded in place is not detected.
+- **When a new assessment makes the bug a security one**, `redact-notes`
+  also removes the text of the `assumption:` and `answer:` lines and the
+  user's words where they can hold it: the answers and the `override: hard`
+  reason of an assess gate, every "back to 1", from any gate, and a "no
+  issue" answer. Each line keeps its head, so the gates and `back to` read
+  as before.
+
+## Resume, and tests already red
 
 `resume` reads the tags and the `answer:` lines, so an answered gate is
 never asked again and an amend it led to is not redone. A gate the user

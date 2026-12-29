@@ -13,7 +13,7 @@ Confidence: high
 Severity: medium
 Files in scope: src/page.sh
 Remediations: 1
-Preferred remediation: use <=
+Preferred remediation: use <= — why: the loop stops one item short
 Alternatives: none
 Reproduction: reproduced
 Reproduction detail: bash tests/page.sh
@@ -22,6 +22,7 @@ Public behaviour change: no
 Risk area: none
 Performance bug: maybe
 Open questions: none
+Assumptions: none
 Proposed size: small — one line, high confidence, no risk area
 Sections: ok
 Skipped hooks: none

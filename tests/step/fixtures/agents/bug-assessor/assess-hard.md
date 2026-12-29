@@ -13,7 +13,7 @@ Confidence: medium
 Severity: high
 Files in scope: src/auth.sh
 Remediations: 2
-Preferred remediation: drop the line
+Preferred remediation: drop the line — why: nothing reads it
 Alternatives: mask it
 Reproduction: not reproduced
 Reproduction detail: no credentials here
@@ -23,6 +23,7 @@ Risk area: security, data
 Performance bug: yes
 Open questions:
 - keep the debug flag? — recommended: no
+Assumptions: none
 Proposed size: medium — security
 Sections: ok
 Skipped hooks: none

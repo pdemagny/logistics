@@ -3,6 +3,7 @@
 - Current phase: 2 Fix
 # /fix state: Token logged
 --
-    - answer: size medium (user: "go, medium")
+    - answer: size medium (user: "(security bug: text not logged)")
     - passed: gate: valid, medium confidence, not reproduced, 2 remediation(s); size medium; risk area security, data; performance bug yes
-- [x] 1 Assess — security: advisory (user: "advisory, it's $(rm) `x`; ok")
+- [x] 1 Assess — assumptions: 0, answers: 1 (security bug: text not logged)
+- [x] 1 Assess — security: advisory (user: "(security bug: text not logged)")

@@ -118,6 +118,11 @@ The harness's gate commands apply, with these `/fix` rules:
   silence or a soft gate. Ask for it in plain words; their yes is the
   answer `ship with <verdict>`, which the shipper copies into the PR body.
   A decision taken in the first cycle still goes through phase 4 first.
+- **Security bug** (its risk area names security, or is missing): at every
+  hard gate of phases 2 to 5, an override's included, say before asking
+  that the answer is logged as typed in the committed state file and should
+  name no exploit detail, assumption or answer text; an assumption is
+  referred to by its number, as the implementer's report gives it.
 
 Where this skill tells the user to run a command, it prints the plugin
 form too: `/fix` is `/logistics:fix`, `/brief` is `/logistics:brief`
@@ -261,8 +266,18 @@ starts. A non-GitHub issue URL the extension did not fetch
 (`[UNVERIFIED — fetch skipped: …]` in assessment.md) is not retried around
 its policy: the user may paste the report text as a symptom instead.
 
-**Hard**: the gate message lists every reason `step.sh` printed, each
-under **Your call** where it needs an answer:
+**Soft**: one line, `Phase 1 Assess — soft: <confidence> confidence,
+reproduced; size <s>; <n> assumptions. Next: phase 2 Fix` (`1 assumption`
+for one; leave the count out when `step.sh` printed no `assumptions:`
+line), with the implementer's spawn after the chores of a passed gate
+(below).
+
+**Hard**: whatever the reason, the gate message shows the lines `step.sh`
+printed, as data (an override's gate shows them too): each `question:` with
+its recommended answer, numbered under **Your call**; the `remediation:`,
+`alternatives:`, `behaviour change:` and `assumption:` lines under **What
+you should know**. Then every reason, under **Your call** where it needs an
+answer:
 - `sections: …` or `slug mismatch: …`: that reason as is; recommend
   "back to 1" once the cause is fixed (a missing section means
   the extension differs from the recorded one: `install.sh check` names
@@ -281,19 +296,30 @@ under **Your call** where it needs an answer:
   nameWithOwner`; the user confirms it or answers "no issue".
 - `needs reproduction`: the extension could not confirm it; the user may
   supply evidence (re-assess) or go on.
-- `open questions: <n>`: each question, with my recommended answer.
+- `open questions: <n>`: the `question:` lines.
+- `open questions with no recommended answer: <n>`: each needs the user's own
+  answer ("ok" is refused).
+- `no remediation recommended`: ask which one ("ok" is refused).
+- `<key>: hard` (`question`, `remediations`, `behaviour-change`,
+  `assumptions`): the repository's configuration stops here; ask the user to
+  review the lines it names.
 - `several bugs`: ask which one this run fixes ("back to 1" with that one
   as added evidence); the others are separate `/fix` runs, with no issue
   created for them here.
-- `proposed size`, `confidence`, the reproduction, `remediations` or
-  `public behaviour change`: one line each (for several remediations, the
-  preferred one and the alternatives).
+- `proposed size`, `confidence`, the reproduction, `remediations: 0` or
+  `public behaviour change`: one line each.
 
 With the answer go: `'approved: <command>'` for each command the user
 approved (it runs only in a later spawn: to run it now, the user says
-"back to 1"), `'question: <question> → <answer>'` for each answered open
-question, and `'security: advisory (user: "<words>")'` or `'security:
-issue (user: "<words>")'` whenever the gate lists `security risk area`.
+"back to 1"), `'question: <text> → <answer>'` for each question the user
+answered and each assumption they corrected, and `'security: advisory (user:
+"<words>")'` or `'security: issue (user: "<words>")'` whenever the gate lists
+`security risk area`. `<text>` is copied exactly from the line: for a
+question what precedes ` — recommended: `, for an assumption what precedes
+its first ` → `. Another remediation than the recommended one is `'question:
+remediation → <which>'`. "ok" takes the recommended answer of each question
+the user didn't answer. None of these re-assesses: "back to 1" is for a
+wrong assessment.
 
 **Security bug** (`security risk area`):
 - No issue is created by default, even with board tracking: suggest a
@@ -305,6 +331,9 @@ issue (user: "<words>")'` whenever the gate lists `security risk area`.
   public once pushed; for `PRIVATE` or `INTERNAL`, they are visible to
   whoever can read the repo. The shipper leaves the reproduction steps out
   of the PR body.
+- The assumptions, the answers and the user's words at this gate go in no
+  Log line you write (`step.sh` logs their counts only): log a "no issue"
+  answer as `(security advisory)`.
 - With TDD on, no reproduction test ships for a security bug: the assessor
   withholds it (`Repro test: none — security bug: test withheld`), and
   the phase 2 implementer (`security bug: yes` in its block) moves none
@@ -324,8 +353,8 @@ with your next own `step.sh` call (harness, Chores).
   `Fixes` line.
 - `Issue: none` with board tracking: if the user answered "no issue", or
   this is a security bug and the user did not ask for an issue (advisory),
-  create nothing and log `- [x] 1 Assess — no issue (user: "<words>")` or
-  `- [x] 1 Assess — no issue (security advisory)`. Otherwise run `bash
+  create nothing and log `- [x] 1 Assess — no issue (user: "<words>")` or,
+  for a security bug, `- [x] 1 Assess — no issue (security advisory)`. Otherwise run `bash
   <tracker script> create-issue .specify/bugs/<slug>/assessment.md
   <owner/repo the user confirmed at the gate>` once (never retried: a retry
   could duplicate it; the script itself retries only without a missing
@@ -338,10 +367,9 @@ with your next own `step.sh` call (harness, Chores).
 
 ## 2. Fix
 
-Spawn a fresh `feat-implementer` (bug mode); its spawn block carries the
-approved commands and the user's answers are in its spawn's `inputs:`
-file; on a retry its block carries the failed test report and what still
-fails. Tell it its `<who>`, `implementer` (the same
+Spawn a fresh `feat-implementer` (bug mode); its spawn's `inputs:` file
+carries the approved commands, the answers and the assessor's assumptions;
+on a retry its block carries the failed test report and what still fails. Tell it its `<who>`, `implementer` (the same
 for every implementer of the run: the fix, its retry, the review fixes and
 the ship fixes). Its `Not verified:` list is not shown at the gate: phase 3 settles
 it.
@@ -424,7 +452,8 @@ assessment's remediation alternatives not chosen.
 
 At every hard gate, the listing, the "ok" rule and its follow-up and the
 `S` publication notice are the harness's (Review findings). The review
-fixes go to a fresh fix-mode implementer (`<who>` `implementer`); then
+fixes go to a fresh fix-mode implementer (`<who>` `implementer`), whose
+`inputs:` file also carries the answers and assumptions of phase 1; then
 phase 3 again, cycle `after review fixes`: `verified` must hold again
 before ship, and a `failed` there is a hard gate, with no retry.
 
@@ -433,8 +462,6 @@ before that phase 3 (harness, Design problems). The gate takes no
 `changed`: recommend "back to 2" (the fix, redone with the user's decision
 and each blocker) or "back to 1" when the assessment is wrong.
 On a security bug (its risk area names security, or is missing):
-- before asking, say that the answer is logged as typed in the committed
-  state file and should name no exploit detail;
 - the text of a note or a blocker goes in no Log line you write, an
   override's reason included.
 

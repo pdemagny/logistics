@@ -1,0 +1,17 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 2 Fix
+# /fix state: Off-by-one on the last page
+--
+    - note shown: assumption: an empty list → prints nothing — why: src/list.sh already does
+    - note shown: assumption: where the test goes → tests/page.sh — why: the other paging tests are there
+    - note shown: question: which page? → the last — why: the assessor's recommendation
+    - note shown: question: the order? → by date — why: the assessor's recommendation
+    - note shown: remediation: use <= — why: the loop stops one item short
+    - note shown: behaviour change: the last page grows by one
+    - answer: approved (user: "ok")
+    - passed: gate: valid, high confidence, reproduced, 2 remediation(s); size medium; risk area none; performance bug no
+- [x] 1 Assess — assumption: an empty list → prints nothing — why: src/list.sh already does
+- [x] 1 Assess — answer: where the test goes → tests/new.sh
+- [x] 1 Assess — answer: which page? → the last (as recommended)
+- [x] 1 Assess — answer: the order? → by date (as recommended)

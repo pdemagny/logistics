@@ -1,0 +1,11 @@
+- Size: large
+- Agents: none (every spawn is fresh)
+- Current phase: 2 Fix
+# /fix state: Off-by-one on the last page
+--
+- [x] 1 notes — assessment: 4
+    - note: assumption: an empty list → prints nothing — why: src/list.sh does
+    - note: question: which page? → the last — why: the assessor's recommendation
+    - note: remediation: use <= — why: the loop stops one item short
+    - note: behaviour change: the last page grows by one
+- [x] 1 Assess [soft] — gate: valid, high confidence, reproduced, 2 remediation(s); size large; risk area none; performance bug no; assumptions: 1; gates: soft

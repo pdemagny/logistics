@@ -1,0 +1,12 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 2 Fix
+# /fix state: Off-by-one on the last page
+--
+    - answer: approved (user: "ok")
+    - passed: gate: valid, high confidence, reproduced, 2 remediation(s); size medium; risk area none; performance bug no
+- [x] 1 Assess — approved: bash tests/page.sh
+- [x] 1 Assess — assumption: an empty list → prints nothing — why: src/list.sh already does
+- [x] 1 Assess — answer: which page? → the first
+- [x] 1 Assess — answer: where the test goes → tests/new.sh
+- [x] 1 Assess — answer: the order? → by date (as recommended)

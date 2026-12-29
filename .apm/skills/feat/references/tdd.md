@@ -160,8 +160,8 @@ the bug dir only this way, the one copy of this check. Use one plain `rm -f
 - it equals the path the `## Reproduction test` section names.
 
 Otherwise delete nothing and name the refused path: the implementer on a
-`Design problems:` line, the assessor as an `Open questions:` item
-(recommended: delete it by hand).
+`Design problems:` line, the assessor as an `Assumptions:` item (`<path> →
+left in place — why: <the condition that failed>`).
 
 ## Bug assessor
 

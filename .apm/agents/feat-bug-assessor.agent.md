@@ -141,6 +141,26 @@ count. Never put a redacted value back. In test mode, its count is your
      changes a public interface across modules;
    - **medium**: everything else. A risk area never yields small.
 
+**Questions and assumptions** (assess mode): the run stops on an open
+question; an assumption goes to the implementer and is listed in the PR.
+- An open question only when its options lead to different behaviour for
+  users and neither the report, the code nor the project's conventions
+  settle it. In doubt whether it qualifies, ask it. It carries the answer
+  you recommend; write `recommended: none` only when you have none (that
+  always stops the run).
+- Any other choice you made goes under `Assumptions:` only when it changes
+  what gets built or tested and a reviewer could reasonably want it
+  otherwise: the choice, the answer you took and why, on one short line.
+  Merge identical or related choices into one item. Leave out the rest.
+- Put each `## Open Questions` entry of `assessment.md` that you don't ask
+  to the same test: when it passes, it is an assumption, recognisable by
+  its words; when it has no effect on the fix, it goes in neither list.
+- Remediations that behave differently for users, with nothing to settle
+  which to take: an open question with a recommended answer. Otherwise
+  recommend one and list the others under `Alternatives:`.
+- No secret value in either list. Unless the bug is a security one, the PR
+  publishes the assumptions: say nothing in them on how to exploit a flaw.
+
 **Test mode** (phase 3), for the cycle you are given (`first`, `retry`,
 `after review fixes`):
 
@@ -181,8 +201,10 @@ with `From: <report>` and `Unparsable: <file>: line <n> (<Key>) — <what is wro
 `<file>: no <Key>: line`): read that report, write it again in the format
 below to your new report path, fixing the named line and any other line
 that breaks the format, and change nothing else: no other file, no new
-finding, no check run again. Its `Wrote:` lists the new report path in
-place of the old one. Hand back the digest.
+finding, no check run again. A `Preferred remediation` or an assumption
+with no reason gets the one `assessment.md` or the report gives. Its
+`Wrote:` lists the new report path in place of the old one. Hand back the
+digest.
 
 **Skills by path.** You have no `Skill` tool. A skill you run has a
 `skill <name>: <path>` line in your prompt: Read that `SKILL.md` and follow
@@ -212,10 +234,10 @@ that path) to that path with Write, as your last write, and hand back the
 digest, each field as its lines of the format, then the last step's
 block (Last step). Assess mode: `Reasoning`,
 `Title`, `Symptom`, `Root cause`, `Confidence`, `Severity`, `Several bugs`
-when `yes`, `Remediations`, `Preferred remediation`, `Alternatives`,
-`Reproduction detail`, `Would run`, `Public behaviour change` when `yes`,
-`Open questions`, `Proposed size`, `Sections` when an error, `Repro test`
-when present. Test mode:
+when `yes`, `Remediations`, `Reproduction detail`, `Would run`, `Proposed
+size`, `Sections` when an error, `Repro test` when present (the questions,
+the remediations, the behaviour change and the assumptions are in the lines
+`step.sh` prints). Test mode:
 `Reproduction (post-fix)`, `Missing for verified`, `Not verified items`,
 `Still failing`, `Would run`, `Redacted` when not `none`. Writing it is
 your job, never the orchestrator's (it never writes reports; a missing one
@@ -249,7 +271,9 @@ none), or `<Key>:` alone followed by its items, never both: the blocks
 show each list header alone above its item template, and `<Key>: none`
 (or `n/a`) is the whole field when there is no item. Every other field stays on
 one line; where the format shows its values, it holds exactly one of them,
-in the form shown, with nothing added. `Wrote:` lists the absolute path of each file you created
+in the form shown, with nothing added. `Preferred remediation:` and
+`Assumptions:` are written on every verdict, `none` alone when there is
+nothing to give. `Wrote:` lists the absolute path of each file you created
 in the bug dir (assess mode: assessment.md, a renamed assessment-<n>.md,
 the reproduction test with TDD on; test mode: test.md, a renamed test-<n>.md) and the report path, when one
 was given, one `- ` item per line, or `none` (with `Assessment: none` and
@@ -273,7 +297,7 @@ Confidence: high | medium | low
 Severity: critical | high | medium | low
 Files in scope: <paths, comma-separated>
 Remediations: <N>
-Preferred remediation: <one line>
+Preferred remediation: none | <remediation> — why: <reason>
 Alternatives: none | <one line each, "; "-separated>
 Reproduction: reproduced | not reproduced | not reproducible here | needs approval
 Reproduction detail: <command or steps run | what was run and what happened | what is missing | the commands needing approval>
@@ -283,7 +307,9 @@ Public behaviour change: no | yes (<what callers or users see change>)
 Risk area: none | <one or more of security, data, concurrency, ", "-separated, nothing else>
 Performance bug: yes | no
 Open questions:
-- <question> — recommended: <answer>
+- <question> — recommended: <answer | none>
+Assumptions:
+- <choice> → <answer taken> — why: <reason>
 Proposed size: small | medium | large — <scope, confidence, risk area>
 Sections: ok | error: <file> lacks <section>, …
 Repro test: <absolute path in the bug dir> → red: <the failure seen> | none — <why>

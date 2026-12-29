@@ -12,7 +12,8 @@ large feature stops after the plan, the design review, the tasks, each
 story and the code review), and code review stops on a decision it can't
 make. A `gates:` section in `.logistics.yml` at the repo root, with or
 without `tracker:`, changes that per phase, for every size or per size,
-and, at code review, per reason a finding would stop the run.
+and, after `/fix`'s assessment and at code review, per reason that would
+stop the run.
 
 ```yaml
 gates:
@@ -28,7 +29,8 @@ gates:
       disagree: hard                      # reviewers who disagree always stop
   fix:
     assess:
-      size: soft
+      size: { medium: hard }              # stop on a medium bug too
+      question: { small: soft }           # small: take the recommended answers
     code-review: { prose: soft }          # the same, on one line
 ```
 
@@ -56,7 +58,7 @@ gates:
 
 | `/fix` phase | Gate after | Reasons |
 |---|---|---|
-| `assess` | the assessment | `size` |
+| `assess` | the assessment | `size`, `remediations`, `behaviour-change`, `question`, `assumptions` |
 | `fix` | the fix | `size` |
 | `test` | the test | `size` |
 | `code-review` | the code review | `size` and the finding reasons below but `criterion` |
@@ -96,6 +98,39 @@ The gate's reason is `US<n>: design-note: hard`. A note from an attempt
 whose checks failed counts after its automatic retry. The key covers
 stories only: notes from the review or ship fixes never stop the run, and `/fix`
 has no such key.
+
+### Assessment reasons at `assess`
+
+`/fix` stops after the assessment when there is something for you to
+decide. These keys set what counts; a value per size uses the size the
+assessment proposes:
+
+| Key | Matches | Default |
+|---|---|---|
+| `size` | the proposed size | small and medium `soft`, large `hard` |
+| `remediations` | more than one way to fix it, one of them recommended | `soft` |
+| `behaviour-change` | a change in public behaviour, even one the report asks for | `hard` |
+| `question` | an open question; `soft` takes its recommended answer | `hard` |
+| `assumptions` | at least one choice made without asking you ([what an assumption is](../run/fix-a-bug.md#questions-and-assumptions)) | `soft` |
+
+A key written `hard` stops the run with its own reason (`assumptions:
+hard`), and the gate shows what it matched. A medium size does not stop the
+run by default; to stop there:
+
+```yaml
+gates:
+  fix:
+    assess:
+      size: { medium: hard }
+```
+
+With `question: soft` or `behaviour-change: soft`, you first see the answer
+taken or the change in the PR body, under **Decided without asking**. A
+question with no recommended answer still stops.
+
+Set one of the four new keys (all but `size`) only once every installed
+logistics that runs on the repo knows it: an older version refuses the
+whole `.logistics.yml`.
 
 ### Finding reasons at `code-review`
 
@@ -141,8 +176,21 @@ disagree there. A security item shows only its id, file and title.
 
 ### Never configurable
 
-No key reaches these; each always stops and needs its own answer (`fix
-<id>` or `leave <id>`):
+No key reaches these. After `/fix`'s assessment, each always stops:
+
+- several bugs in one report;
+- a confidence that isn't high;
+- a bug not reproduced, not reproducible here, or needing reproduction;
+- a security risk, or a reproduction test kept for a security bug;
+- a report from someone who is not an owner, member or collaborator, or
+  whose author is unknown;
+- a command that needs your approval, an issue to create;
+- a question with no recommended answer;
+- no way to fix it, or none recommended;
+- an assessment with a section missing or for another bug.
+
+At code review, each always stops and needs its own answer (`fix <id>` or
+`leave <id>`):
 
 - a security finding that would be left unfixed;
 - a finding with no valid recommendation (it has no leaning to take);
@@ -184,6 +232,8 @@ Setup stops with `stop: origin/<default>:.logistics.yml line <n>:
   `size:`);
 - a finding reason outside `code-review` (`design-review` included);
 - `design-note` anywhere but `/feat`'s `implement`;
+- `remediations`, `behaviour-change`, `question` or `assumptions` anywhere
+  but `/fix`'s `assess`;
 - `criterion` under `fix`, an unknown phase, reason or value;
 - a reason twice, a malformed or empty flow line, reasons both on a flow
   line and below it, bad indentation.
