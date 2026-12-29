@@ -153,7 +153,9 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   rule, as in `/feat`.
 - "skip 1", "skip 2" and "skip 3" are refused; "skip 4" on a security bug
   still asks for the go-ahead to ship; every "back to N" is logged and
-  starts a new test cycle.
+  starts a new test cycle. Only "back to 1" drops what the assess gate
+  recorded (the assessment's facts, the approved commands and the
+  answers), since the assessment runs again.
 
 The size matrix, with the phase 4 reviewer groups, is on the overview: [/fix size matrix](_index.md#fix-size-matrix).
 

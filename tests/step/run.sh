@@ -1944,6 +1944,86 @@ put code-reviewer/7a+7b+7d-zero 4-7a+7b+7d
 run fix "$sf" "${CALL[@]}"
 check fix4-risk-missing 0
 
+# Only "back to 1" drops the assessment's facts and lists: a later "back to"
+# keeps them, since the assessment does not run again.
+
+# out_has <line>...: out holds each whole line
+out_has() {
+  local l
+  for l in "$@"; do grep -qxF -- "$l" <<<"$out" || fail "missing line: $l"; done
+}
+
+fix_at "fix: back to 2 answered at the test gate keeps the assessment" '3 Test'
+put bug-assessor/test-partial 3-test
+run fix "$sf" 3 "$R"
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: back to 2 (user: "redo the fix")'
+grep -q '^- \[x\] back to 2 — ' "$sf" || fail "back to 2 not logged"
+run resume "$sf"
+out_has 'assess gate: passed'
+
+for to in 2 3; do
+  review_case "fix 4 small: back to $to keeps the risk area" fix small '4 Code review' \
+    "$A1_PASS" "- [x] back to $to — back to $to (user: \"x\")"
+  out_has 'assess gate: passed'
+  put code-reviewer/7a+7b+7d-zero 4-7a+7b+7d
+  run fix "$sf" "${CALL[@]}"
+  [ "$(sed -n 1p <<<"$out")" = soft ] || fail "not soft"
+  out_has '  security bug: no'
+
+  review_case "fix 4 medium: back to $to keeps the performance flag" fix medium '4 Code review' \
+    "$A1_PASS" "- [x] back to $to — back to $to (user: \"x\")"
+  out_has '  lenses: 7a+7b'
+done
+
+review_case "fix 4: back to 2 keeps a security risk area" fix small '4 Code review' \
+  "${A1_PASS/risk area none/risk area security}" '- [x] back to 2 — back to 2 (user: "x")'
+put code-reviewer/7a+7b+7d-zero 4-7a+7b+7d
+run fix "$sf" "${CALL[@]}"
+out_has '- security risk area'
+grep -q 'fact missing' <<<"$out" && fail "a fact reported missing"
+
+review_case "fix 4: back to 2 does not hide a risk area that is really missing" fix small '4 Code review' \
+  '- [x] 1 Assess [soft] — gate: valid, high confidence, reproduced, 1 remediation(s); size small' \
+  '- [x] back to 2 — back to 2 (user: "x")'
+put code-reviewer/7a+7b+7d-zero 4-7a+7b+7d
+run fix "$sf" "${CALL[@]}"
+out_has '- fact missing: risk area' '- security risk area'
+
+fix_at "fix: back to 1 drops the assessment's facts" '1 Assess'
+S log '- [x] back to 1 — back to 1 (user: "x")'
+run resume "$sf"
+out_has 'assess gate: open'
+
+for later in '' 2; do
+  more=()
+  if [ -n "$later" ]; then more=("- [x] back to $later — back to $later (user: \"x\")"); fi
+  review_case "fix 4: the assessment after back to 1 wins${later:+, and back to $later keeps it}" fix small '4 Code review' \
+    "$A1_PASS" '- [x] back to 1 — back to 1 (user: "x")' \
+    "${A1_PASS/risk area none/risk area security}" ${more[@]+"${more[@]}"}
+  out_has 'assess gate: passed'
+  put code-reviewer/7a+7b+7d-zero 4-7a+7b+7d
+  run fix "$sf" "${CALL[@]}"
+  out_has '- security risk area'
+  grep -q 'fact missing' <<<"$out" && fail "a fact reported missing"
+done
+
+# approved commands and answers follow the same cut
+for to in 2 1; do
+  fix_at "fix 2: the approved commands and answers after back to $to" '2 Fix'
+  S log '- [x] 1 Assess — approved: bash tests/page.sh' '- [x] 1 Assess — answer: which page? → the last' \
+    "- [x] back to $to — back to $to (user: \"x\")"
+  run resume "$sf"
+  lists="$(cat "$rd"/*.in.md 2>/dev/null || true)"
+  if [ "$to" = 2 ]; then
+    for want in '  - bash tests/page.sh' '  - which page? → the last'; do
+      grep -qxF -- "$want" <<<"$lists" || fail "back to 2 lost a list: $lists"
+    done
+  else
+    grep -qE 'page' <<<"$lists" && fail "back to 1 kept a list: $lists"
+  fi
+done
+
 fix_at "fix: skip 4 on a security bug" '3 Test'
 S log "${A1_PASS/risk area none/risk area security}" '- [x] 2 implementer — not verified: none' '- [x] 2 Fix [soft] — applied; no deviations; checks pass'
 put bug-assessor/test-partial 3-test
