@@ -814,13 +814,14 @@ has_sub() {
   return 1
 }
 
-# back_cut: R0 = the first index after the latest `- [x] back to ` entry (/fix)
+# back_cut [<phase>]: R0 = the first index after the latest `- [x] back to `
+# entry (/fix); with a phase, only the entries going back to it count
 back_cut() {
-  local i
+  local i want="- [x] back to ${1:+$1 }"
   R0=0
   if [[ $SKILL != fix ]]; then return 0; fi
   for (( i = 0; i < ${#LG[@]}; i++ )); do
-    if [[ ${LG[i]} == '- [x] back to '* ]]; then R0=$((i + 1)); fi
+    if [[ ${LG[i]} == "$want"* ]]; then R0=$((i + 1)); fi
   done
 }
 
@@ -992,11 +993,12 @@ plan_facts() {
 }
 
 # assess_facts: AF_RISK, AF_PERF, AF_SIZE from the latest 1 Assess pass text
-# since the latest back to; AF_HAS_RISK and AF_HAS_PERF (0 when missing)
+# since the latest back to 1 (a later phase keeps the assessment);
+# AF_HAS_RISK and AF_HAS_PERF (0 when missing)
 assess_facts() {
   local i text=
   AF_RISK='' AF_PERF='' AF_HAS_RISK=0 AF_HAS_PERF=0
-  back_cut
+  back_cut 1
   for (( i = R0; i < ${#LG[@]}; i++ )); do
     case ${LG[i]} in
       '- [x] 1 Assess — gate: '*) text=${LG[i]#'- [x] 1 Assess — gate: '} ;;
@@ -1007,10 +1009,10 @@ assess_facts() {
   if seg "$text" 'performance bug '; then AF_PERF=$SG; AF_HAS_PERF=1; fi
 }
 
-# assess_passed: 0 when a 1 Assess pass text follows the latest back to
+# assess_passed: 0 when a 1 Assess pass text follows the latest back to 1
 assess_passed() {
   local i
-  back_cut
+  back_cut 1
   for (( i = R0; i < ${#LG[@]}; i++ )); do
     case ${LG[i]} in
       '- [x] 1 Assess — gate: '* | '    - passed: '*) return 0 ;;
@@ -2246,11 +2248,11 @@ enter_ship() {
 }
 
 # fix_lists: FA_CMDS, FA_ANS = the approved commands and answers since the
-# latest back to
+# latest back to 1
 fix_lists() {
   local i
   FA_CMDS=() FA_ANS=()
-  back_cut
+  back_cut 1
   for (( i = R0; i < ${#LG[@]}; i++ )); do
     case ${LG[i]} in
       '- [x] 1 Assess — approved: '*) FA_CMDS+=("${LG[i]#'- [x] 1 Assess — approved: '}") ;;
