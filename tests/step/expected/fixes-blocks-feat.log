@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 review fixes — B1 → reverted (it changes the page size); checks: bash tests/a.sh → pass; not verified:
+    - n/a → live run → no credentials
+- [x] 7 review fixes [hard] — design problem

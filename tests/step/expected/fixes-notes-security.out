@@ -1,0 +1,16 @@
+soft
+base: same
+design notes: 1
+design problem: note: the plan gives the pager no default — it takes the spec's page size — B1's fix needs one
+spawn: feat-bug-assessor
+  row: 3
+  mode: test
+  model: sonnet
+  effort: low
+  report: @TOP@/specs/x/reports/3-test.md
+  continue: fresh
+  cycle: after review fixes
+  trail script: @SKILL@/scripts/trail.sh
+  step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
+  boundary:	3	@TOP@/specs/x/reports/3-test.md
+boundary:	3	@TOP@/specs/x/reports/3-test.md

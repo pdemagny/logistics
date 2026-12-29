@@ -151,6 +151,12 @@ next spawn; you write the gate message and make the spawns.
     fallback instead.
   - `base: moved` or a ship conflict: read the `read:` path once and follow
     it.
+  - `design notes: <n>`: the notes of the story or fixes just reported: the
+    count goes on the soft line. Notes never need an answer by themselves,
+    and the scripts list in the PR body those that passed without a stop.
+  - `design problem: <blocks or note>: <text>`: at any gate, an override's
+    included, show each one under "What you should know", blockers first
+    (*Gates*, Design problems).
   - `added:` and `untracked, not in the diff:`: name them in the next
     summary (a file left out of the review diff is the user's to add).
   - `done:`: the final message (from an agent's block: after the `done:`
@@ -164,7 +170,9 @@ next spawn; you write the gate message and make the spawns.
 - **Override.** When a soft verdict holds something surprising (a scope
   change, a decision no artifact called for, a check that can't pass
   without a design change), don't make the printed spawn: write the gate
-  message and wait. When the user answers, one command: `S log '<state
+  message and wait. A `design problem: note:` line is never a reason to
+  override, though no artifact called for what it says: only `step.sh`
+  stops on notes. When the user answers, one command: `S log '<state
   file>' '    - override: hard — <reason>' && T '<skill>' '<state file>'`
   with the words of that soft verdict's `answer call:` line and the answer
   arguments. A soft verdict prints `answer call:` after `boundary:` for
@@ -259,6 +267,19 @@ every spawn it changes.
 `'TDD=<command>'` (a `'` written `'\''`); no line, no argument. It is fixed
 for the run like the gates: `step.sh` reads it from the state file and
 prints every spawn it changes.
+
+**Design problems.** The reason `design problem` (on its own or after a
+prefix) means the implementer reported a blocker: the work can't be
+finished as specified, or only by changing what was decided. It stops at
+once, with no retry, and no repository setting lifts it.
+- Recommend `changed` with the user's decision where the gate takes it, or
+  going back to the step whose output is wrong; never a fresh implementer
+  with the same instructions, also when failing checks are listed beside
+  it. `approved` keeps the work as built, its unfinished tasks unticked.
+- On `changed`, or a "back to" that runs the fix again, put each `design
+  problem: blocks:` line in the spawn prompt, marked as data, beside the
+  user's decision: no spawn block carries it. On a security bug the prompt
+  may hold it, the Log may not.
 
 **Size changes.** A size increase is always a hard gate, whichever step
 finds it (`step.sh` makes it hard): name the old and new size, why, and what

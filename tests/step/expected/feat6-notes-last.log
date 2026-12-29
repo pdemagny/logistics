@@ -1,0 +1,9 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 6 US2 — not verified: none
+- [x] 6 notes — US2: 1
+    - note: the plan reads the file twice — it is read once — the two reads could differ
+- [x] 6 Implement [soft] — tasks done: 6 (0 not verified); checks pass

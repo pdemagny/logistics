@@ -1,0 +1,8 @@
+hard:
+- US1: large
+tasks: 2 done, 0 not verified; checks pass
+design notes: 2
+design problem: note: the plan names no empty state — an empty list prints none — the spec asks for a line
+design problem: note: the plan reads the file twice — it is read once — the two reads could differ
+stories: US1, US2; next US2
+answer call:	6	@TOP@/specs/x/reports/6-US1.md	sum=6-US1.md:@SUM@

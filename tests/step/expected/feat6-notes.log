@@ -1,0 +1,9 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 6 Implement
+# /feat state: Test feature
+--
+- [x] 6 US1 — not verified: none
+- [x] 6 notes — US1: 2
+    - note: the plan names no empty state — an empty list prints none — the spec asks for a line
+    - note: the plan reads the file twice — it is read once — the two reads could differ

@@ -1012,6 +1012,12 @@ pre fix '#7'
 expect_exit 0
 expect_line 'gates: fix.4.large=soft fix.4.bugs=hard'
 expect_line 'gates shown: code-review.size.large=soft code-review.bugs=hard'
+# design-note, implement's own reason
+on_origin .logistics.yml 'gates:' '  feat:' '    implement:' '      design-note: hard'
+pre feat x
+expect_exit 0
+expect_line 'gates: feat.6.design-note=hard'
+expect_line 'gates shown: implement.design-note=hard'
 # quickstart step 3.4: a malformed origin blob stops setup with its line
 on_origin .logistics.yml 'gates:' '  feat:' '    8: soft'
 pre feat x
@@ -1056,6 +1062,8 @@ refused 'line 3: gates.feat.implement: sizes go under size: write implement: { s
   'gates:' '  feat:' '    implement: { large: soft }'
 refused 'line 4: prose is a code-review reason: gates.feat.design-review takes size only' \
   'gates:' '  feat:' '    design-review:' '      prose: soft'
+refused 'line 4: design-note is a gates.feat.implement reason: gates.feat.plan does not take it' \
+  'gates:' '  feat:' '    plan:' '      design-note: hard'
 refused "line 4: unknown reason criterion in gates.fix.code-review ($CR_REASONS)" \
   'gates:' '  fix:' '    code-review:' '      criterion: soft'
 refused "line 4: unknown reason style in gates.feat.code-review ($CR_REASONS, criterion)" \

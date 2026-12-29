@@ -5,4 +5,4 @@
 --
 - [x] 6 US1 — not verified: none
     - wrote: src/new.sh
-- [x] 6 US1 [soft] — checks failed (retry 1 of 1): bash tests/a.sh
+- [x] 6 Implement [hard] — US1: design problem; US1: checks fail: bash tests/a.sh

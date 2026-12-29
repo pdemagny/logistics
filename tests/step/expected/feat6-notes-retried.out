@@ -1,0 +1,20 @@
+soft
+tasks: 2 done, 0 not verified; checks pass
+design notes: 3
+design problem: note: the plan names no empty state — an empty list prints none — the spec asks for a line
+design problem: note: the plan reads the file twice — it is read once — the two reads could differ
+design problem: note: the plan names no exit code — it exits 1 — the callers test it
+stories: US1, US2; next US2
+spawn: feat-implementer
+  row: 6
+  mode: story
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/6-US2.md
+  continue: fresh
+  who: US2
+  story: US2
+  inputs: @TOP@/specs/x/reports/6-US2.in.md
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	6	@TOP@/specs/x/reports/6-US2.md
+boundary:	6	@TOP@/specs/x/reports/6-US2.md

@@ -1,0 +1,14 @@
+reformat
+unparsable line: 6-US1.md: - the plan's parser cannot read nested lists
+spawn: feat-implementer
+  row: 6
+  mode: reformat
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/6-US1-2.md
+  continue: fresh
+  from: @TOP@/specs/x/reports/6-US1.md
+  unparsable: 6-US1.md: line 6 (Design problems) — a problem with neither note: nor blocks: (write blocks:)
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	6	@TOP@/specs/x/reports/6-US1-2.md
+boundary:	6	@TOP@/specs/x/reports/6-US1-2.md

@@ -1,0 +1,6 @@
+hard:
+- design problem
+- checks fail: bash tests/a.sh
+design problem: blocks: B1's fix drops the page size the spec sets — the spec and the finding disagree
+design problem: blocks: the pager has no owner in the plan — nobody can say which count wins
+answer call:	7-fixes	@TOP@/specs/x/reports/7-fixes.md	sum=7-fixes.md:@SUM@

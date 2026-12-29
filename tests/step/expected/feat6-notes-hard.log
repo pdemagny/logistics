@@ -1,0 +1,10 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 6 Implement
+# /feat state: Test feature
+--
+- [x] 6 US1 — not verified: none
+- [x] 6 Implement [hard] — US1: checks fail after retry: bash tests/a.sh
+    - note shown: the plan names no empty state — an empty list prints none — the spec asks for a line
+    - note shown: the plan reads the file twice — it is read once — the two reads could differ
+    - note shown: the plan names no exit code — it exits 1 — the callers test it

@@ -61,6 +61,32 @@ or harden the reasons a finding stops the run, by section or by why:
 [Configuring the gates](../configure/gates.md#finding-reasons-at-code-review).
 Each decision taken without you is listed in the PR body.
 
+## When the implementer is blocked
+
+The reason `design problem` (`US<n>: design problem` after a story) means
+the implementer could not finish the work as specified, or that finishing
+it would change something the spec or your answers decided. The run stops
+at once, even with checks failing, and shows each `blocks:` line. Running
+the same instructions again would hit the same wall, so it needs a
+decision:
+
+- after a `/feat` story or its review fixes, `changed` with your decision
+  ("flatten the lists, nesting is out of scope"): the implementer runs
+  again with it and the blocker;
+- `back to N` when an earlier step is wrong: the tasks or the plan in
+  `/feat`, the fix or the assessment in `/fix`, whose gate takes no
+  `changed`;
+- `approved` keeps the work as built, its unfinished tasks unticked.
+
+On a `/fix` security bug, your answer is logged as typed in the state file
+the PR commits: name no exploit detail in it.
+
+A problem the implementer solved within the spec is a note. It doesn't
+stop the run by default: read the notes in the PR body, under **Decided
+without asking** (on a `/fix` security bug, only how many there are). To be
+asked after each story that has one, set
+[`design-note: hard`](../configure/gates.md#design-note-at-implement).
+
 ## What you can say
 
 Answer in plain words ("apply D1, leave D2: behind the VPN"). Rejections
