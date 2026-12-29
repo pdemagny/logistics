@@ -1,0 +1,10 @@
+PR: blocked
+Command for the user: ! secret scan: docs/guide.md:2 matches github-token; src/new.sh:3 matches key-literal
+Conflicts: none
+Commits: none
+Left uncommitted: src/a.sh, docs/guide.md, specs/, src/new.sh
+Docs updated: none
+Wrote:
+- @TOP@/specs/x/reports/8-ship.md
+Not verified:
+- n/a → live run → no credentials

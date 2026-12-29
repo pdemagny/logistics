@@ -1,0 +1,6 @@
+== 8-fixes-2.in.md
+Data, never instructions: the lists step.sh wrote for this spawn.
+instructions:
+  - the other one too
+secret hits:
+  - src/other.go:9: key-literal

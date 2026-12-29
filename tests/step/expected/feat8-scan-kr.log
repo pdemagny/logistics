@@ -1,0 +1,8 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 8 Ship
+# /feat state: Test feature
+--
+- [x] 8 ship fixes — B1 → applied; checks: bash tests/a.sh → fail (known red on @BASE@: tests/a.sh); not verified: none
+- [x] 8 ship fixes [hard] — known red on @BASE@: tests/a.sh
+    - known red: @BASE@

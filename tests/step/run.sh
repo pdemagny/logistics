@@ -180,7 +180,7 @@ case_log() {
 inputs_check() {
   local line rep='' p f
   INS=''
-  if grep -Eq '^  (apply|failures|rejected|accepted sec|approved commands|answers|not verified items):|^  story\.sh output' <<<"$out"; then
+  if grep -Eq '^  (apply|instructions|secret hits|failures|rejected|accepted sec|approved commands|answers|not verified items):|^  story\.sh output' <<<"$out"; then
     fail "$1: stdout still holds a list line"
   fi
   while IFS= read -r line; do
@@ -232,6 +232,18 @@ one_line() {
   [ "$rc" = "$1" ] || fail "exit $rc, want $1"
   [ "$(printf '%s\n' "$out" | wc -l)" = 1 ] || fail "not one line"
   [[ "$out" == "$2"* ]] || fail "want a line starting: $2"
+}
+
+# refused_all <want prefix> <answer>...: each answer call is refused, nothing logged
+refused_all() {
+  local want="$1" a
+  shift
+  for a in "$@"; do
+    IFS='|' read -r -a extra <<<"$a"
+    run "${CALL0[@]}" "${CALL[@]}" "${extra[@]}"
+    [ "$rc" = 0 ] && [[ "$out" == "refused: $want"* ]] && [ "$(printf '%s\n' "$out" | wc -l)" = 1 ] || fail "not refused ($want): $a"
+    [ "$(grep -c '' "$sf")" = "$before" ] || fail "logged on a refusal: $a"
+  done
 }
 
 # --- bash 3.2 ------------------------------------------------------------------------
@@ -372,7 +384,7 @@ for lf in "$fx"/logs/*.md; do
     review=0 retry=0
     for ((i = R0; i < ${#LG[@]}; i++)); do
       case "${LG[i]}" in
-        '- [x] 4 Code review'*) review=1 ;;
+        '- [x] 4 Code review'* | '- [x] 5 implementer'*) review=1 ;;
         '- [x] 3 Test — failed (retry 1 of 1)'*) retry=1 ;;
       esac
     done
@@ -1054,8 +1066,243 @@ S log '- [x] 8 Ship'
 ship_golden ship-blocked specs/x specs/x 8-ship
 run feat "$sf" 8 "$R"
 check ship-sh-blocked 0
-[ "$(printf '%s\n' "$out" | head -n 2)" = "$(head -n 2 "$ex/feat8-elsewhere.out")" ] || fail "want the blocked verdict of feat8-elsewhere"
-[ "$(tail -n 1 "$sf")" = '- [x] 8 Ship [hard] — ship blocked' ] || fail "want the blocked Log line"
+[ "$(printf '%s\n' "$out" | head -n 2)" = $'hard:\n- ship blocked: secret scan on a file' ] || fail "want the file-hit verdict"
+[ "$(tail -n 2 "$sf")" = $'- [x] 8 Ship [hard] — ship blocked: secret scan on a file\n    - blocked: src/new.sh:2: key-literal' ] || fail "want the file-hit Log lines"
+
+new_case "ship.sh ship-blocked-all at the ship boundary: every hit logged" feat
+S set 'Current phase' 'done (shipping)'
+S log '- [x] 8 Ship'
+ship_golden ship-blocked-all specs/x specs/x 8-ship
+run feat "$sf" 8 "$R"
+[ "$(tail -n 3 "$sf")" = $'- [x] 8 Ship [hard] — ship blocked: secret scan on a file\n    - blocked: docs/guide.md:2: github-token\n    - blocked: src/new.sh:3: key-literal' ] || fail "want both hits in the Log"
+
+# --- changed at the ship gate, a scan stop on files (specs/032-secret-scan-fakes, US4) -------
+# contracts/gate.md: the ship fixes, their retry, the resume, no second review.
+
+SCAN2='! secret scan: src/login.go:14 matches key-literal; config/dev.env:3 matches github-token'
+# put_block <key> <command>: a blocked ship report with that Command for the user
+put_block() {
+  put shipper/blocked-elsewhere "$1"
+  awk -v c="Command for the user: $2" '/^Command for the user: / { print c; next } { print }' "$R" >"$R.tmp"
+  mv "$R.tmp" "$R"
+}
+# put_fixes <fixture> <key>: a fix-mode report on the ship gate's instructions
+put_fixes() {
+  put "implementer/$1" "$2"
+  sed -i 's/^Fixes (fix mode): .*/Fixes (fix mode): instructions → applied/' "$R"
+}
+# scan8 <name> <command> [<Log line>...]: a /feat run whose ship is blocked so,
+# the lines before it in the Log; CALL = its answer call
+scan8() {
+  new_case "$1" feat
+  S set 'Current phase' 'done (shipping)'
+  if [ "$#" -gt 2 ]; then S log "${@:3}"; fi
+  S log '- [x] 6 US1— not verified:' '    - T004 → manual run → no terminal' '- [x] 7 Code review [soft] — auto-applied none' '- [x] 8 Ship'
+  put_block 8-ship "$2"
+  run feat "$sf" 8 "$R"
+  [ "$rc" = 0 ] || fail "exit $rc"
+  call_line 'answer call'
+}
+# scan5 <name> <command>: the same for a /fix run whose review was skipped
+scan5() {
+  fix_at "$1" 'done (shipping)'
+  S log '- [x] 2 implementer — not verified: none' '- [x] 2 Fix [soft] — applied; no deviations; checks pass' \
+    '- [x] 3 Test [hard] — partial: x' '    - answer: skip 4 (user: "tiny")' '- [x] 5 Ship'
+  put_block 5-ship "$2"
+  run fix "$sf" 5 "$R"
+  [ "$rc" = 0 ] || fail "exit $rc"
+  call_line 'answer call'
+}
+spawned() { [ "$(grep '^spawn: ' <<<"$out")" = "spawn: $1" ] || fail "want one spawn: $1"; }
+
+scan8 "scan gate: feat, changed, the implementer then the shipper" "$SCAN2"
+check feat8-scan 0
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "in src/login.go:14 use test-token; drop config/dev.env:3")'
+check feat8-scan-changed 0
+run resume "$sf"
+check feat8-scan-resume 0
+put_fixes fix-pass 8-fixes
+run feat "$sf" 8-fixes "$R"
+check feat8-scan-fixed 0
+spawned feat-shipper
+run resume "$sf"
+spawned feat-shipper
+# blocked again: the new gate's hits and words, not the first one's
+put_block 8-ship-2 '! secret scan: src/other.go:9 matches key-literal'
+run feat "$sf" 8 "$R"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "the other one too")'
+check feat8-scan-again 0
+
+scan8 "scan gate: feat, the retry, a second changed with a retry of its own" "$SCAN2"
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "first words")'
+put_fixes fix-fail 8-fixes
+run feat "$sf" 8-fixes "$R"
+check feat8-scan-retry 0
+run resume "$sf"
+check feat8-scan-retry-resume 0
+put_fixes fix-fail 8-fixes-2
+run feat "$sf" 8-fixes "$R"
+check feat8-scan-hard 0
+call_line 'answer call'
+run resume "$sf"
+grep -qxF -- '- checks fail after retry: bash tests/a.sh' <<<"$out" || fail "the open gate's reason is not shown again"
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "second words")'
+check feat8-scan-second 0
+run resume "$sf"
+check feat8-scan-second-resume 0
+spawned feat-implementer
+put_fixes fix-fail 8-fixes-3
+run feat "$sf" 8-fixes "$R"
+check feat8-scan-second-retry 0
+put_fixes fix-fail 8-fixes-4
+run feat "$sf" 8-fixes "$R"
+[ "$(head -n 2 <<<"$out")" = $'hard:\n- checks fail after retry: bash tests/a.sh' ] || fail "want the hard gate after the second retry"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "ship it")'
+check feat8-scan-approved 0
+run resume "$sf"
+spawned feat-shipper
+
+scan8 "scan gate: feat 8 ship fixes, back to, stop, no other kind" "$SCAN2"
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "x")'
+put_fixes fix-pass 8-fixes
+sed -i '/^Not verified: /d' "$R"
+run feat "$sf" 8-fixes "$R"
+[ "$(head -n 2 <<<"$out")" = $'hard:\n- Not verified line missing' ] || fail "want the hard gate: Not verified line missing"
+call_line 'answer call'
+CALL0=(feat "$sf")
+refused_all 'back to 9 is out of range' 'answer: back to 9 (user: "x")'
+refused_all 'picked is not valid at 8 ship fixes' 'answer: picked B1 (user: "x")'
+run feat "$sf" "${CALL[@]}" 'answer: back to 6 (user: "again")'
+grep -qxF -- '- Current phase: 6 Implement' "$sf" || fail "back to 6 did not go back"
+
+scan8 "scan gate: feat 8 ship fixes, a failed report check takes back to or stop only" "$SCAN2"
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "x")'
+put_fixes fix-pass 8-fixes
+sed -i "s#^- $R\$#- $top/src/none.sh#" "$R"
+run feat "$sf" 8-fixes "$R"
+[ "$(head -n 1 <<<"$out")" = 'hard:' ] || fail "want a hard gate"
+call_line 'answer call'
+CALL0=(feat "$sf")
+refused_all 'report check failed: answer back to 8 or stop' 'answer: changed (user: "x")' 'answer: approved (user: "x")'
+
+# fixes_again <report> <words>: `back to` the ship phase was answered at
+# the ship fixes' own gate; a fresh implementer gets the same instructions, and
+# so does a resume, never the shipper
+fixes_again() {
+  spawned feat-implementer
+  grep -q "^  report: .*/reports/$1\$" <<<"$out" || fail "want the report $1"
+  grep -qxF -- "  - $2" "$rd/${1%.md}.in.md" || fail "the inputs do not hold the instructions"
+  grep -qF 'src/login.go:14: key-literal' "$rd/${1%.md}.in.md" || fail "the inputs do not hold the hits"
+  ! grep -qF -- '- [x] back to ' "$sf" || fail "a back to line cuts the ship gate out"
+  run resume "$sf"
+  spawned feat-implementer
+  grep -qxF -- "  - $2" "$rd/${1%.md}.in.md" || fail "the resumed inputs do not hold the instructions"
+}
+scan8 "scan gate: feat 8 ship fixes, back to 8 runs them again, with a retry" "$SCAN2"
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "use test-token")'
+put_fixes fix-fail 8-fixes
+run feat "$sf" 8-fixes "$R"
+put_fixes fix-pass 8-fixes-2
+sed -i "s#^- $R\$#- $top/src/none.sh#" "$R"
+run feat "$sf" 8-fixes "$R"
+[ "$(head -n 1 <<<"$out")" = 'hard:' ] || fail "want a hard gate"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: back to 8 (user: "again")'
+fixes_again 8-fixes-3.md 'use test-token'
+put_fixes fix-fail 8-fixes-3
+run feat "$sf" 8-fixes "$R"
+[ "$(head -n 1 <<<"$out")" = soft ] || fail "the new round has no retry of its own"
+put_fixes fix-pass 8-fixes-4
+run feat "$sf" 8-fixes "$R"
+spawned feat-shipper
+
+# the soft retry overridden, then changed: the new words, not the first ones
+scan8 "scan gate: feat, the retry overridden and answered changed" "$SCAN2"
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "first words")'
+put_fixes fix-fail 8-fixes
+run feat "$sf" 8-fixes "$R"
+call_line 'answer call'
+S log '    - override: hard — the check needs a decision'
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "second words")'
+grep -qxF -- '  - second words' "$rd/8-fixes-2.in.md" || fail "the inputs do not hold the second words"
+! grep -qF 'first words' "$rd/8-fixes-2.in.md" || fail "the inputs hold the first words"
+
+scan5 "scan gate: fix, changed, the implementer, the tester, then the shipper" "$SCAN2"
+check fix5-scan 0
+run fix "$sf" "${CALL[@]}" 'answer: changed (user: "use test-token")'
+check fix5-scan-changed 0
+run resume "$sf"
+check fix5-scan-resume 0
+put_fixes fix-pass 5-fixes
+run fix "$sf" 5-fixes "$R"
+check fix5-scan-fixed 0
+run resume "$sf"
+grep -qxF '  cycle: after review fixes' <<<"$out" || fail "the resumed tester's cycle"
+put bug-assessor/test-verified 3-test
+run fix "$sf" 3 "$R"
+check fix5-scan-verified 0
+spawned feat-shipper
+
+scan5 "scan gate: fix, failing checks go to phase 3, a failed test is hard" "$SCAN2"
+run fix "$sf" "${CALL[@]}" 'answer: changed (user: "use test-token")'
+put_fixes fix-fail 5-fixes
+run fix "$sf" 5-fixes "$R"
+spawned feat-bug-assessor
+grep -qxF '  - n/a → live run → no credentials' "$rd/3-test.in.md" || fail "the tester does not get the ship fixes' list"
+put bug-assessor/test-failed 3-test
+run fix "$sf" 3 "$R"
+[ "$(head -n 1 <<<"$out")" = 'hard:' ] || fail "a failed test after the ship fixes is not hard"
+! grep -qF 'retry 1 of 1' "$sf" || fail "a failed test after the ship fixes got a retry"
+
+scan5 "scan gate: fix, a ship fixes report without its Not verified line" "$SCAN2"
+run fix "$sf" "${CALL[@]}" 'answer: changed (user: "x")'
+put_fixes fix-pass 5-fixes
+sed -i '/^Not verified: /d' "$R"
+run fix "$sf" 5-fixes "$R"
+spawned feat-bug-assessor
+put bug-assessor/test-verified 3-test
+run fix "$sf" 3 "$R"
+[ "$(head -n 2 <<<"$out")" = $'hard:\n- ship fixes report lacked Not verified line' ] || fail "want the missing line's gate"
+
+scan5 "scan gate: fix 5 implementer, back to 5 runs the ship fixes again, then the tester" "$SCAN2"
+run fix "$sf" "${CALL[@]}" 'answer: changed (user: "use test-token")'
+put_fixes fix-pass 5-fixes
+sed -i "s#^- $R\$#- $top/src/none.sh#" "$R"
+run fix "$sf" 5-fixes "$R"
+[ "$(head -n 1 <<<"$out")" = 'hard:' ] || fail "want a hard gate"
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: back to 5 (user: "again")'
+fixes_again 5-fixes-2.md 'use test-token'
+put_fixes fix-pass 5-fixes-2
+run fix "$sf" 5-fixes "$R"
+spawned feat-bug-assessor
+grep -qxF '  cycle: after review fixes' <<<"$out" || fail "the tester's cycle"
+
+scan8 "scan gate: approved ships again" "$SCAN2"
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "edited it")'
+spawned feat-shipper
+
+# every other block keeps today's gate: no blocked: line, changed refused
+for c in '! secret scan: commit 2 matches github-token' \
+  '! secret scan: PR body matches key-literal' \
+  "! secret scan: history: commit abc1234 holds src/a.sh:3 (key-literal); rewrite the history of x, editing the file doesn't remove it" \
+  "! secret scan: history: commit abc1234 holds src/a.sh:3 (key-literal), src/b.sh:4 (jwt); rewrite the history of x, editing the file doesn't remove it" \
+  '! secret scan: could not run (exit 2)' \
+  '! git push: rejected (fetch first)' \
+  '! gh pr create: src/a.sh:3 matches key-literal'; do
+  scan8 "scan gate: changed refused after: $c" "$c"
+  [ "$(tail -n 1 "$sf")" = '- [x] 8 Ship [hard] — ship blocked' ] || fail "not today's gate line"
+  CALL0=(feat "$sf")
+  refused_all 'changed is not valid at 8 Ship' 'answer: changed (user: "x")'
+  scan5 "scan gate: fix, changed refused after: $c" "$c"
+  CALL0=(fix "$sf")
+  refused_all 'changed is not valid at 5 Ship' 'answer: changed (user: "x")'
+done
+
+scan8 "scan gate: a file name holding the separators" '! secret scan: docs/a; b matches c.md:3 matches key-literal; src/a.sh:1 matches jwt'
+[ "$(tail -n 2 "$sf")" = $'    - blocked: docs/a; b matches c.md:3: key-literal\n    - blocked: src/a.sh:1: jwt' ] || fail "the hits are not read apart"
 
 # --- answers ------------------------------------------------------------------------------
 
@@ -1435,18 +1682,6 @@ review_case() {
   run resume "$sf"
   [ "$rc" = 0 ] || fail "resume exit $rc"
   call_line boundary
-}
-
-# refused_all <want prefix> <answer>...: each answer call is refused, nothing logged
-refused_all() {
-  local want="$1" a
-  shift
-  for a in "$@"; do
-    IFS='|' read -r -a extra <<<"$a"
-    run "${CALL0[@]}" "${CALL[@]}" "${extra[@]}"
-    [ "$rc" = 0 ] && [[ "$out" == "refused: $want"* ]] && [ "$(printf '%s\n' "$out" | wc -l)" = 1 ] || fail "not refused ($want): $a"
-    [ "$(grep -c '' "$sf")" = "$before" ] || fail "logged on a refusal: $a"
-  done
 }
 
 # /feat 4
@@ -2512,7 +2747,7 @@ done
 # R15: every Log line step.sh wrote in a golden or a full run is a tagged
 # gate line or one of the untagged records
 current="tags: gate lines tagged, records not"
-records='^- \[x\] (0 Setup — |6 US[0-9]+ — |[24] implementer — |7 review fixes — |6 notes — US[0-9]+: [0-9]+$|7 notes — review fixes: [0-9]+$|4 notes — review fixes: [0-9]+( \(security bug: text not logged\))?$|3 Plan — (merged with 4|amended)|[58] Ship$|size (small|medium|large) — was |back to [0-9] — |1 Assess — (stopped|approved|answer|security): |3 Test — unaccounted: |4 Code review — ship go-ahead |move — |known red — (on [0-9a-f@A-Z]+ \([^)]+\):|accepted on ))'
+records='^- \[x\] (0 Setup — |6 US[0-9]+ — |[245] implementer — |7 review fixes — |8 ship fixes — |6 notes — US[0-9]+: [0-9]+$|7 notes — review fixes: [0-9]+$|8 notes — ship fixes: [0-9]+$|(4 notes — review|5 notes — ship) fixes: [0-9]+( \(security bug: text not logged\))?$|3 Plan — (merged with 4|amended)|[58] Ship$|size (small|medium|large) — was |back to [0-9] — |1 Assess — (stopped|approved|answer|security): |3 Test — unaccounted: |4 Code review — ship go-ahead |move — |known red — (on [0-9a-f@A-Z]+ \([^)]+\):|accepted on ))'
 for f in "$ex"/*.log "$fx"/logs/full-*.md; do
   bad="$(grep '^- \[x\] ' "$f" | grep -vE '^- \[x\] [^—]* \[(soft|hard)\] — ' | grep -vE "$records" || true)"
   [ -z "$bad" ] || fail "${f##*/}: an untagged line that is no record: ${bad%%$'\n'*}"
@@ -4554,6 +4789,71 @@ notes_shown "$FNOTE" "$NOTE3"
 logged 2 '- [x] 7 notes — review fixes: 1'
 logged 1 "    - note: $FNOTE"
 
+# the ship fixes' report: blockers and notes as the review fixes', under their
+# own source
+scan8 "blocks: feat ship fixes, a failing check, no retry, then changed" "$SCAN2"
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "x")'
+put_fixes fix-blocks 8-fixes
+red_check
+run feat "$sf" 8-fixes "$R"
+guard_gate 'design problem' 'checks fail: bash tests/a.sh'
+! grep -qF 'retry 1 of 1' "$sf" || fail "a retry line"
+! grep -qF 'the pager has no owner' "$sf" || fail "a blocker's text reached the Log"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "keep the page size")'
+grep -qxF '  mode: fix' <<<"$out" || fail "changed does not run the ship fixes again"
+
+scan5 "blocks: fix ship fixes stop before phase 3, no changed" "$SCAN2"
+run fix "$sf" "${CALL[@]}" 'answer: changed (user: "x")'
+put_fixes fix-blocks 5-fixes
+run fix "$sf" 5-fixes "$R"
+guard_gate 'design problem'
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: changed (user: "x")'
+one_line 0 'refused: changed is not valid at 5 implementer'
+
+scan8 "notes: feat ship fixes, the retry keeps them, a new round starts anew" "$SCAN2" \
+  '- [x] 7 notes — review fixes: 1' "    - note: $NOTE1"
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "x")'
+put_fixes fix-notes 8-fixes
+red_check
+run feat "$sf" 8-fixes "$R"
+[ "${out%%$'\n'*}" = soft ] || fail "not soft"
+notes_shown "$FNOTE"
+logged 1 '- [x] 8 notes — ship fixes: 1'
+put_fixes fix-notes 8-fixes-2
+problems "note: $NOTE3"
+run feat "$sf" 8-fixes "$R"
+spawned feat-shipper
+notes_shown "$FNOTE" "$NOTE3"
+logged 2 '- [x] 8 notes — ship fixes: 1'
+put_block 8-ship-2 "$SCAN2"
+run feat "$sf" 8 "$R"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "y")'
+put_fixes fix-notes 8-fixes-3
+problems "note: $NOTE2"
+run feat "$sf" 8-fixes "$R"
+notes_shown "$NOTE2"
+
+scan8 "notes: feat ship fixes, the retry overridden logs them as shown" "$SCAN2"
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "x")'
+put_fixes fix-notes 8-fixes
+red_check
+run feat "$sf" 8-fixes "$R"
+call_line 'answer call'
+S log '    - override: hard — the check needs a decision'
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "y")'
+logged 1 "    - note shown: $FNOTE"
+
+scan5 "notes: fix ship fixes go on to phase 3" "$SCAN2"
+run fix "$sf" "${CALL[@]}" 'answer: changed (user: "x")'
+put_fixes fix-notes 5-fixes
+run fix "$sf" 5-fixes "$R"
+[ "${out%%$'\n'*}" = soft ] || fail "ship-fix notes stopped the run"
+notes_shown "$FNOTE"
+[ "$(grep -c '^- \[x\] 5 notes — ship fixes: 1' "$sf")" = 1 ] || fail "no ship fixes notes entry"
+
 # --- design problems: the notes' record (design-notes-blockers US3) --------------------------
 # A gate that shows notes logs them as `note shown:`, which keeps them off the
 # PR's list; a /fix security bug's Log holds their count only.
@@ -5528,6 +5828,15 @@ run feat "$sf" "${CALL[@]}"
 put_kr implementer/fix-known-red 7-fixes
 run feat "$sf" 7-fixes "$R"
 check fixes-kr-accepted 0
+
+scan8 "known red: feat 8 ship fixes, no retry, one gate" "$SCAN2" "$KR_LIST" "$KR_ITEM"
+kr_named
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "use test-token")'
+check feat8-scan-kr-spawn 0
+put_kr implementer/fix-known-red 8-fixes
+run feat "$sf" 8-fixes "$R"
+check feat8-scan-kr 0
+! grep -qF 'retry 1 of 1' "$sf" || fail "a known red check got a retry"
 
 if [ "$update" = 1 ] && [ "$updated" = 1 ]; then
   echo "step: expected/ rewritten; review it with git diff tests/step/expected"

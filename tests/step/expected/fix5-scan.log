@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 5 Ship
+# /fix state: a reported bug
+--
+- [x] 5 Ship [hard] — ship blocked: secret scan on a file
+    - blocked: src/login.go:14: key-literal
+    - blocked: config/dev.env:3: github-token

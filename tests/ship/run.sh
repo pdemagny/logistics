@@ -48,7 +48,7 @@ export GIT_AUTHOR_DATE='2026-01-01T00:00:00Z' GIT_COMMITTER_DATE='2026-01-01T00:
 export PATH="$here/bin:$PATH"
 
 # Sample pieces, split so no line here matches the secret rules.
-tok="tok""en" long="Zq81mXv0Lw3NcR7tYp2Ue5Ha" gh_pre="gh""p_"
+tok="tok""en" long="Zq81mXv0Lw3NcR7tYp2Ue5Ha" gh_pre="gh""p_" slack="xo""xb-" sec="sec""ret" pw="pass""word"
 
 # --- the template ------------------------------------------------------------------
 
@@ -203,6 +203,19 @@ files_of() { FO="$(git -C "$top" show --name-only --format= "$1")"; }
 no_commit() { [ "$(git -C "$top" rev-list --count refs/remotes/origin/main..HEAD)" = 0 ] || fail "a commit was made"; }
 index_empty() { git -C "$top" diff --cached --quiet || fail "the index is not empty"; }
 no_push() { ! git -C "$org" rev-parse -q --verify refs/heads/feat-x >/dev/null || fail "feat-x was pushed"; }
+
+# undone: prepare put the tree back: no commit, empty index, the spec dir
+# unnumbered with its files byte for byte, no handoff, nothing pushed
+undone() {
+  no_commit
+  index_empty
+  no_push
+  [ -d "$top/specs/x" ] && [ ! -e "$top/specs/001-x" ] || fail "the spec dir is still numbered"
+  cmp -s "$tmpl/repo/specs/x/spec.md" "$top/specs/x/spec.md" || fail "spec.md not put back"
+  cmp -s "$tmpl/repo/.specify/feature.json" "$top/.specify/feature.json" || fail "feature.json not put back"
+  [ ! -e "$top/specs/x/reports/ship-handoff.md" ] || fail "a handoff was written"
+  [ "$(cat "$top/specs/x/reports/8-ship.md")" = "$raw" ] || fail "report file differs from stdout"
+}
 
 # --- bash 3.2 ------------------------------------------------------------------------
 
@@ -524,6 +537,227 @@ grep -q 'specs/001-x' "$top/docs/notes.md" || fail "docs/notes.md was changed"
 grep -qF -- '- `docs/notes.md` still names `specs/001-x`' "$SHIP_CASE/pr-body" || fail "not in the points to look at"
 ok
 
+# --- what the secret scan lets through ---------------------------------------------------
+
+# fake_line and url_line match a rule and are obvious fakes
+fake_line="Unknown${sec^} = \"unknown${sec^}\""
+url_line="see https:/""/user:${pw}@host/db"
+
+# listing: LS = the sub-lines of the committed state file's listing, their
+# lead left out; empty without one
+listing() {
+  LS="$(git -C "$top" show "HEAD:specs/001-x/feat-state.md" |
+    sed -n '/^- \[x\] secret scan — let through:$/,/^- /s/^    - let through: //p')"
+}
+# no_value <text>: neither fake value is in it
+no_value() { [[ "$1" != *"unknown${sec^}"* && "$1" != *":${pw}@"* ]] || fail "a value is shown"; }
+
+new_case "let through: fakes only, listed in the state file and the PR body"
+std_notes
+printf '%s\n' "$fake_line" >>"$top/src/new.sh"
+printf '%s\n' "$url_line" >>"$sd/spec.md"
+ship prepare
+want_rc 0
+listing
+want_ls=$'specs/001-x/spec.md:4: url-credentials\nsrc/new.sh:2: key-literal'
+[ "$LS" = "$want_ls" ] || fail "state file listing: $LS"
+[ "$(git -C "$top" show HEAD:specs/001-x/feat-state.md | tail -n 4 | head -n 2)" = $'- [x] 8 Ship\n- [x] secret scan — let through:' ] ||
+  fail "the listing is not at the end of the Log"
+index_empty
+ship publish
+want_rc 0
+golden ship-let-through
+body="$(cat "$SHIP_CASE/pr-body")"
+# shellcheck disable=SC2016 # backticks of the Markdown lines, not commands
+want_part='### Points to look at
+
+- the parser
+
+### Let through by the secret scan
+
+These match a secret rule but look fake. Check them:
+
+- `specs/001-x/spec.md:4` — url-credentials
+- `src/new.sh:2` — key-literal
+
+### Not verified
+'
+[[ "$body" == *"$want_part"* ]] || { out="$body"; fail "no section in the PR body"; }
+listing
+[ "$LS" = "$want_ls" ] || fail "publish changed the listing: $LS"
+no_value "$body$raw$(tail -n 5 "$top/specs/001-x/feat-state.md")"
+ok
+
+new_case "let through: no hit adds nothing"
+std_notes
+ship prepare
+want_rc 0
+ship publish
+want_rc 0
+! grep -q 'let through' "$top/specs/001-x/feat-state.md" || fail "a listing in the state file"
+! grep -q 'secret scan' "$SHIP_CASE/pr-body" || fail "a section in the PR body"
+ok
+
+new_case "let through: a retry after a block lists each hit once"
+std_notes
+printf '%s\n' "$fake_line" "$tok = $long" >>"$top/src/new.sh"
+command cp -f -p "$sd/feat-state.md" "$c/state.bk"
+ship prepare
+blocked '! secret scan: src/new.sh:3 matches key-literal'
+no_commit
+index_empty
+cmp -s "$c/state.bk" "$sd/feat-state.md" || fail "the state file is not put back"
+printf 'echo new\n\n%s\n' "$fake_line" >"$top/src/new.sh"
+ship prepare
+want_rc 0
+listing
+[ "$LS" = 'src/new.sh:3: key-literal' ] || fail "state file listing: $LS"
+# prepare again, the hit moved: the earlier listing is replaced
+printf 'echo new\n%s\n' "$fake_line" >"$top/src/new.sh"
+ship prepare
+want_rc 0
+listing
+[ "$LS" = 'src/new.sh:2: key-literal' ] || fail "state file listing: $LS"
+[ "$(grep -c 'secret scan — let through:' "$top/specs/001-x/feat-state.md")" = 1 ] || fail "not one listing"
+ship publish
+want_rc 0
+[ "$(grep -c 'key-literal$' "$SHIP_CASE/pr-body")" = 1 ] || fail "the PR body does not list the hit once"
+ok
+
+new_case "let through: 51 hits, 50 items in the PR body, all in the state file"
+std_notes
+for ((i = 0; i < 51; i++)); do printf '%s\n' "$fake_line"; done >>"$top/src/new.sh"
+ship prepare
+want_rc 0
+listing
+[ "$(wc -l <<<"$LS" | tr -d ' ')" = 51 ] || fail "not 51 lines in the state file"
+ship publish
+want_rc 0
+[ "$(grep -c ' — key-literal$' "$SHIP_CASE/pr-body")" = 50 ] || fail "not 50 items in the PR body"
+# shellcheck disable=SC2016 # backticks of the Markdown line, not a command
+grep -qxF -- '- … and 1 more, all listed in the state file' < <(grep -A 1 -F -- '- `src/new.sh:51` — key-literal' "$SHIP_CASE/pr-body") ||
+  fail "no count of the rest"
+ok
+
+new_case "let through: a listed path that looks like a vendor prefix, one with a backtick"
+odd="src/${slack}notes.sh"
+printf '%s\n' "$fake_line" >"$top/$odd"
+printf '%s\n' "$fake_line" >"$top/src/b\`t.sh"
+# a line of the ship gate, in the same form
+printf '%s\n' "    - blocked: $odd:1: key-literal" >>"$sd/feat-state.md"
+std_notes 'Commit: feat(x): odd names' "- $odd" "- src/b\`t.sh"
+ship prepare
+want_rc 0
+listing
+[ "$LS" = $'src/b`t.sh:1: key-literal\n'"$odd:1: key-literal" ] || fail "state file listing: $LS"
+ship publish
+want_rc 0
+grep -qxF -- "- \`$odd:1\` — key-literal" "$SHIP_CASE/pr-body" || fail "the odd path is not in the PR body"
+grep -qxF -- "- \`src/b't.sh:1\` — key-literal" "$SHIP_CASE/pr-body" || fail "the backtick is not replaced"
+ok
+
+# shaped <name> <state file line> <rule>: a listing-shaped line of the state
+# file that is not one stops the ship
+shaped() {
+  new_case "let through: $1 stops"
+  printf '%s\n' "$2" >>"$sd/feat-state.md"
+  printf '%s\n' "$fake_line" >"$top/src/${slack}notes.sh"
+  std_notes 'Commit: feat(x): odd names' "- src/${slack}notes.sh"
+  ship prepare
+  blocked "! secret scan: specs/001-x/feat-state.md:16 matches $3"
+  [[ "$raw" != *"$long"* ]] || fail "the value reached the report"
+  undone
+  ok
+}
+shaped "a listing-shaped line with a key and a value for its path" \
+  "    - let through: $tok = \"$long\":3: key-literal" key-literal
+shaped "a listing-shaped line with an unknown rule name" \
+  "    - let through: src/${slack}notes.sh:1: other-rule" slack-token
+shaped "a listing-shaped line with more after the rule" \
+  "    - let through: src/${slack}notes.sh:1: key-literal and more" slack-token
+
+new_case "let through: check fixes between the calls rebuild the listing"
+std_notes
+printf '%s\n' "$fake_line" >>"$top/src/new.sh"
+ship prepare
+want_rc 0
+printf 'echo new\necho fix\n%s\n' "$fake_line" >"$top/src/new.sh"
+ship publish
+want_rc 0
+listing
+[ "$LS" = 'src/new.sh:3: key-literal' ] || fail "state file listing: $LS"
+# shellcheck disable=SC2016 # backticks of the Markdown line, not a command
+grep -qxF -- '- `src/new.sh:3` — key-literal' "$SHIP_CASE/pr-body" || fail "not the pushed line in the PR body"
+subjects
+[ "$S" = $'docs(specs): specify x\nfeat(x): add new' ] || fail "subjects: $S"
+[ -z "$(git -C "$top" status --porcelain -- specs src)" ] || fail "something is left uncommitted"
+ok
+
+new_case "let through: a check fix with a stop keeps the committed listing"
+std_notes
+printf '%s\n' "$fake_line" >>"$top/src/new.sh"
+ship prepare
+want_rc 0
+printf '%s\n' "$tok = $long" >>"$top/src/new.sh"
+ship publish
+blocked '! secret scan: src/new.sh:3 matches key-literal'
+no_push
+index_empty
+git -C "$top" diff --quiet HEAD -- specs/001-x || fail "the state file is not put back"
+listing
+[ "$LS" = 'src/new.sh:2: key-literal' ] || fail "state file listing: $LS"
+ok
+
+# test_paths <state file> <patterns>: its `- Test paths:` header line
+test_paths() {
+  sed "s#^- Issue: .*#&\\
+- Test paths: $2#" "$1" >"$c/state.tmp"
+  command mv -f "$c/state.tmp" "$1"
+}
+# e2e_fake <file>...: a value only a test file may hold, in each
+e2e_fake() {
+  local f
+  for f in "$@"; do
+    mkdir -p "$top/${f%/*}"
+    printf '%s = "example-0123"\n' "$tok" >"$top/$f"
+  done
+}
+
+new_case "test paths: a fake value in a listed path ships, listed"
+test_paths "$sd/feat-state.md" 'e2e/ *.stories.ts'
+e2e_fake web/e2e/a.ts src/B.stories.ts
+std_notes 'Commit: test(x): e2e' '- web' '- src/B.stories.ts'
+ship prepare
+want_rc 0
+listing
+[ "$LS" = $'src/B.stories.ts:1: key-literal\nweb/e2e/a.ts:1: key-literal' ] || fail "state file listing: $LS"
+ship publish
+want_rc 0
+# shellcheck disable=SC2016 # backticks of the Markdown line, not a command
+grep -qxF -- '- `web/e2e/a.ts:1` — key-literal' "$SHIP_CASE/pr-body" || fail "not in the PR body"
+ok
+
+new_case "test paths: a real-looking value in a listed path stops"
+test_paths "$sd/feat-state.md" '*'
+mkdir -p "$top/web/e2e"
+printf '%s\n' "$tok = $long" "x ${gh_pre}example" >"$top/web/e2e/a.ts"
+std_notes 'Commit: test(x): e2e' '- web'
+ship prepare
+blocked '! secret scan: web/e2e/a.ts:1 matches key-literal; web/e2e/a.ts:2 matches github-token'
+undone
+ok
+
+new_case "test paths: no header line, only the defaults; the branch's own setting doesn't apply"
+e2e_fake web/e2e/a.ts tests/a.ts
+printf 'secret-scan:\n  test-paths: ["e2e/"]\n' >"$top/.logistics.yml"
+# a line past the header is not the setting
+printf '%s\n' '- Test paths: e2e/' >>"$sd/feat-state.md"
+std_notes 'Commit: test(x): e2e' '- web' '- tests' '- .logistics.yml'
+ship prepare
+blocked '! secret scan: web/e2e/a.ts:1 matches key-literal'
+undone
+ok
+
 # --- US2: fix mode ----------------------------------------------------------------------
 
 # fix_case <name> <Issue: value> <3 Test verdict line> [<Log line>...]: a case
@@ -615,6 +849,21 @@ Fixes #10'
 [ "$(cat "$brd/5-ship.md")" = "$raw" ] || fail "report file differs from stdout"
 ok
 
+fix_case "fix: the state file's test paths apply" 'none' '- [x] 3 Test — verified: all checks pass'
+test_paths "$bd/feat-state.md" 'e2e/'
+e2e_fake web/e2e/a.ts
+fix_notes
+sed 's#^- src/new.sh$#&\
+- web#' "$brd/ship-notes.md" >"$c/notes.tmp"
+command mv -f "$c/notes.tmp" "$brd/ship-notes.md"
+fix prepare --security-bug no
+want_rc 0
+fix publish --security-bug no
+want_rc 0
+# shellcheck disable=SC2016 # backticks of the Markdown line, not a command
+grep -qxF -- '- `web/e2e/a.ts:1` — key-literal' "$SHIP_CASE/pr-body" || fail "not in the PR body"
+ok
+
 fix_case "fix: shipped on the user's decision" 'none' '- [x] 3 Test — partial: a live run' \
   '- [x] ship with partial (user: "go on")'
 fix_notes
@@ -666,19 +915,6 @@ on_main() {
   git -C "$c/other" push -q origin HEAD:main 2>/dev/null
 }
 
-# undone: prepare put the tree back: no commit, empty index, the spec dir
-# unnumbered with its files byte for byte, no handoff, nothing pushed
-undone() {
-  no_commit
-  index_empty
-  no_push
-  [ -d "$top/specs/x" ] && [ ! -e "$top/specs/001-x" ] || fail "the spec dir is still numbered"
-  cmp -s "$tmpl/repo/specs/x/spec.md" "$top/specs/x/spec.md" || fail "spec.md not put back"
-  cmp -s "$tmpl/repo/.specify/feature.json" "$top/.specify/feature.json" || fail "feature.json not put back"
-  [ ! -e "$top/specs/x/reports/ship-handoff.md" ] || fail "a handoff was written"
-  [ "$(cat "$top/specs/x/reports/8-ship.md")" = "$raw" ] || fail "report file differs from stdout"
-}
-
 # head_recorded: the handoff's Head: is HEAD
 head_recorded() {
   grep -qx "Head: $(git -C "$top" rev-parse HEAD)" "$top/specs/001-x/reports/ship-handoff.md" ||
@@ -725,6 +961,25 @@ cmp -s "$c/readme.bk" "$top/README.md" || fail "README.md not put back"
 grep -qx 'Contract: specs/x/contracts/a.md' "$top/docs/guide.md" || fail "docs/guide.md not put back"
 ok
 
+new_case "stop: hits in two notes commits are all named, with a mixed line"
+printf '%s\n' "$url_line" "uses ${gh_pre}${long}" >"$top/docs/guide.md"
+# a fake and a real-looking value on one line, after a line with the fake alone
+printf '%s\n' "$fake_line" "$fake_line; $tok = \"$long\"" >>"$top/src/new.sh"
+command cp -f -p "$top/docs/guide.md" "$c/guide.bk"
+command cp -f -p "$top/src/new.sh" "$c/new.bk"
+command cp -f -p "$sd/feat-state.md" "$c/state.bk"
+std_notes 'Commit: docs: guide' '- docs/guide.md'
+ship prepare
+blocked '! secret scan: docs/guide.md:2 matches github-token; src/new.sh:3 matches key-literal'
+golden ship-blocked-all
+undone
+cmp -s "$c/guide.bk" "$top/docs/guide.md" || fail "docs/guide.md changed"
+cmp -s "$c/new.bk" "$top/src/new.sh" || fail "src/new.sh changed"
+cmp -s "$c/state.bk" "$sd/feat-state.md" || fail "the state file is not put back"
+[[ "$raw" != *"$long"* ]] || fail "the value reached the report"
+no_value "$raw"
+ok
+
 new_case "stop: secret scan cannot be sourced"
 std_notes
 flags
@@ -767,6 +1022,75 @@ ship prepare
 want_rc 0
 ship publish
 blocked '! WIP commit on feat-x; nothing pushed'
+no_push
+ok
+
+# past_commit <subject> <path> [<line>...]: a commit made before the ship: the
+# file with these lines, or removed without any
+past_commit() {
+  local subject="$1" path="$2"
+  shift 2
+  if [ "$#" -gt 0 ]; then printf '%s\n' "$@" >"$top/$path"; else command rm -f "$top/$path"; fi
+  git -C "$top" add -- "$path"
+  git -C "$top" commit -q -m "$subject"
+}
+# hash7 <subject>: the short hash of the branch's commit with that subject
+hash7() { git -C "$top" log --format='%h %s' --abbrev=7 refs/remotes/origin/main..HEAD | sed -n "s/ $1\$//p"; }
+# holds <hash7> <file>:<line> <rule>: one hit of the history line
+holds() { printf 'commit %s holds %s (%s)' "$1" "$2" "$3"; }
+rewrite='rewrite the history of feat-x, editing the file doesn'\''t remove it'
+
+new_case "stop: secrets left only in the branch's history"
+past_commit 'docs: conf' docs/conf.md 'conf' "$tok = $long"
+past_commit 'docs: more' docs/more.md "uses ${gh_pre}${long}" "$fake_line"
+past_commit 'docs: drop conf' docs/conf.md
+past_commit 'docs: drop more' docs/more.md
+std_notes
+ship prepare
+want_rc 0
+ship publish
+blocked "! secret scan: history: $(holds "$(hash7 'docs: conf')" docs/conf.md:2 key-literal); $(holds "$(hash7 'docs: more')" docs/more.md:1 github-token); $rewrite"
+[[ "$raw" != *"$long"* ]] || fail "the value reached the report"
+no_value "$raw"
+no_push
+index_empty
+! grep -q '^pr create' "$SHIP_CASE/calls" || fail "gh pr create was called"
+head_recorded
+[ "$(cat "$top/specs/001-x/reports/8-ship.md")" = "$raw" ] || fail "report file differs from stdout"
+# the history rewritten without them: the ship goes on
+git -C "$top" rebase -q --autostash --onto refs/remotes/origin/main "$(hash7 'docs: drop more')" >/dev/null 2>"$work/stderr" ||
+  fail "the history could not be rewritten"
+ship prepare
+want_rc 0
+ship publish
+want_rc 0
+subjects
+[ "$S" = $'docs(specs): specify x\nfeat(x): add new' ] || fail "subjects: $S"
+ok
+
+new_case "ship: a fake left only in the history neither stops nor is listed"
+past_commit 'docs: conf' docs/conf.md "$fake_line"
+past_commit 'docs: drop conf' docs/conf.md
+printf '%s\n' "$url_line" >>"$sd/spec.md"
+std_notes
+ship prepare
+want_rc 0
+ship publish
+want_rc 0
+# the PR body lists the pushed files' hit, not the history's
+grep -q 'spec.md:4. — url-credentials$' "$SHIP_CASE/pr-body" || fail "the pushed hit is not in the PR body"
+! grep -q 'docs/conf.md' "$SHIP_CASE/pr-body" "$top/specs/001-x/feat-state.md" || fail "a hit of the history is listed"
+ok
+
+fix_case "fix: a secret left only in the branch's history" '#10' '- [x] 3 Test — verified: all checks pass'
+past_commit 'docs: conf' docs/conf.md "$tok = $long"
+past_commit 'docs: drop conf' docs/conf.md
+fix_notes
+fix prepare --security-bug no
+want_rc 0
+fix publish --security-bug no
+blocked "! secret scan: history: $(holds "$(hash7 'docs: conf')" docs/conf.md:1 key-literal); $rewrite"
+[[ "$raw" != *"$long"* ]] || fail "the value reached the report"
 no_push
 ok
 
@@ -1198,6 +1522,119 @@ reb publish
 blocked '! secret scan: PR body matches github-token'
 [[ "$raw" != *"$long"* ]] || fail "the value reached the report"
 at_lease
+ok
+
+# nowhere <text>: neither the edited PR body nor the state file holds the text
+nowhere() {
+  ! grep -qF -- "$1" "$SHIP_CASE/pr-edit-body" "$sd/feat-state.md" || fail "listed: $1"
+}
+
+shipped_case "rebase: a fake value is pushed and listed nowhere"
+on_main docs/other.md $'other\n'
+printf '%s\n' "$fake_line" >>"$top/src/new.sh"
+rebase_notes 'Commit: fix(x): adapt to main'
+reb prepare --check-fix src/new.sh
+want_rc 0
+reb publish --check-fix src/new.sh
+want_rc 0
+[ "$(git -C "$org" rev-parse refs/heads/feat-x)" = "$(git -C "$top" rev-parse HEAD)" ] || fail "feat-x not pushed"
+grep -qxF -- "$fake_line" < <(git -C "$org" show refs/heads/feat-x:src/new.sh) || fail "the fake value was not pushed"
+nowhere 'et through'
+nowhere 'src/new.sh:'
+no_value "$raw"
+ok
+
+shipped_case "rebase: test-paths changed on the base applies"
+test_paths "$sd/feat-state.md" 'other/'
+on_main .logistics.yml $'secret-scan:\n  test-paths: ["e2e/"]\n'
+e2e_fake web/e2e/a.ts
+rebase_notes 'Commit: test(x): e2e'
+reb prepare --check-fix web/e2e/a.ts
+want_rc 0
+reb publish --check-fix web/e2e/a.ts
+want_rc 0
+[ "$(git -C "$org" rev-parse refs/heads/feat-x)" = "$(git -C "$top" rev-parse HEAD)" ] || fail "feat-x not pushed"
+nowhere 'web/e2e/a.ts'
+ok
+
+shipped_case "rebase: the state file's test paths are ignored"
+test_paths "$sd/feat-state.md" 'e2e/'
+e2e_fake web/e2e/a.ts
+rebase_notes 'Commit: test(x): e2e'
+reb prepare --check-fix web/e2e/a.ts
+blocked '! secret scan: web/e2e/a.ts:1 matches key-literal'
+[ "$(git -C "$top" rev-parse HEAD)" = "$lease" ] || fail "a commit was made"
+at_lease
+ok
+
+shipped_case "rebase: a bad test-paths on the base stops before any commit"
+on_main .logistics.yml $'secret-scan:\n  test-path: ["e2e/"]\n'
+printf 'echo fix\n' >>"$top/src/new.sh"
+rebase_notes 'Commit: fix(x): adapt to main'
+reb prepare --check-fix src/new.sh
+blocked '! origin/main:.logistics.yml line 2: unknown key in secret-scan (test-paths)'
+[ "$(git -C "$top" rev-parse HEAD)" = "$lease" ] || fail "a commit was made"
+index_empty
+at_lease
+ok
+
+shipped_case "rebase: every stop is named"
+printf '%s\n' "uses ${gh_pre}${long}" >"$top/docs/guide.md"
+printf '%s\n' "$fake_line" "$tok = $long" >>"$top/src/new.sh"
+rebase_notes 'Commit: fix(x): adapt to main'
+reb prepare --check-fix src/new.sh --check-fix docs/guide.md
+blocked '! secret scan: docs/guide.md:1 matches github-token; src/new.sh:3 matches key-literal'
+[[ "$raw" != *"$long"* ]] || fail "the value reached the report"
+[ "$(git -C "$top" rev-parse HEAD)" = "$lease" ] || fail "a commit was made"
+index_empty
+at_lease
+ok
+
+shipped_case "rebase: a body with CR line ends that lists a path like a vendor prefix"
+odd="src/${slack}notes.sh"
+printf '%s\n' "$fake_line" >"$top/$odd"
+rebase_notes 'Commit: feat(x): odd name'
+reb prepare --check-fix "$odd"
+want_rc 0
+printf '%s\r\n' '## Why' 'Because.' '' '### Let through by the secret scan' '' "- \`$odd:1\` — key-literal" >"$c/body"
+{ printf '%s\n' 'feat-x' 'https://github.com/o/r/pull/42' && cat "$c/body"; } >"$SHIP_CASE/pr-view"
+reb publish --check-fix "$odd"
+want_rc 0
+grep -qF -- "- \`$odd:1\` — key-literal" "$SHIP_CASE/pr-edit-body" || fail "the item is gone from the body"
+ok
+
+# body_shaped <name> <body line> <rule>: a listing-shaped line of the fetched
+# body that is not one of the listing's blocks, nothing pushed
+body_shaped() {
+  shipped_case "rebase: $1 blocks"
+  rebase_notes
+  reb prepare
+  want_rc 0
+  printf '%s\n' 'feat-x' 'https://github.com/o/r/pull/42' '### Let through by the secret scan' '' "$2" >"$SHIP_CASE/pr-view"
+  reb publish
+  blocked "! secret scan: PR body matches $3"
+  [[ "$raw" != *"$long"* ]] || fail "the value reached the report"
+  at_lease
+  ok
+}
+body_shaped "a listing-shaped body line whose path is not in the branch" \
+  "- \`src/${slack}gone.sh:1\` — key-literal" slack-token
+body_shaped "a listing-shaped body line with a key and a value for its path" \
+  "- \`$tok = \"$long\":1\` — key-literal" key-literal
+body_shaped "a listing-shaped body line with an unknown rule name" \
+  "- \`src/new.sh:1\` — s""k-other" openai-key
+
+shipped_case "rebase: the PR's own history is not scanned"
+past_commit 'docs: conf' docs/conf.md "$tok = $long"
+past_commit 'docs: drop conf' docs/conf.md
+git -C "$top" push -q origin feat-x 2>/dev/null
+lease="$(git -C "$top" rev-parse HEAD)"
+rebase_notes
+reb prepare
+want_rc 0
+reb publish
+want_rc 0
+[ "$(git -C "$org" rev-parse refs/heads/feat-x)" = "$(git -C "$top" rev-parse HEAD)" ] || fail "feat-x not pushed"
 ok
 
 # --- US5: the fallback line ------------------------------------------------------------

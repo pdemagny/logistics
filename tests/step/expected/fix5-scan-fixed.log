@@ -1,0 +1,7 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+- [x] 5 implementer — instructions → applied; checks: bash tests/a.sh → pass; not verified: none
+    - wrote: src/new.sh

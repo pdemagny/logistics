@@ -1,0 +1,13 @@
+answered
+spawn: feat-implementer
+  row: 6
+  mode: fix
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/8-fixes.md
+  continue: fresh
+  who: ship fixes
+  inputs: @TOP@/specs/x/reports/8-fixes.in.md
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	8-fixes	@TOP@/specs/x/reports/8-fixes.md
+boundary:	8-fixes	@TOP@/specs/x/reports/8-fixes.md

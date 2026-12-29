@@ -94,7 +94,7 @@ gates:
 
 The gate's reason is `US<n>: design-note: hard`. A note from an attempt
 whose checks failed counts after its automatic retry. The key covers
-stories only: notes from the review fixes never stop the run, and `/fix`
+stories only: notes from the review or ship fixes never stop the run, and `/fix`
 has no such key.
 
 ### Finding reasons at `code-review`
@@ -150,8 +150,8 @@ No key reaches these; each always stops and needs its own answer (`fix
   stops them);
 - an unparsable report, a failed check.
 
-A `blocks:` line, after a story or after the review fixes, always stops
-too, whatever `design-note` says: see [When the implementer is
+A `blocks:` line, after a story, the review fixes or the ship fixes, always
+stops too, whatever `design-note` says: see [When the implementer is
 blocked](../run/answer-a-gate.md#when-the-implementer-is-blocked).
 
 ## Migrating from the numbered form

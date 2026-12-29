@@ -68,7 +68,7 @@ rules this skill follows. The values it refers to are below.
   design findings, and spec changes asked at the plan or the design review
   gate; tasker: tasks.md; implementer: code.
 - *Agents that may be continued*: specifier, planner, tasker. Implementer:
-  always a fresh spawn, one per story and one for fixes.
+  always a fresh spawn, one per story and one per round of fixes.
 - *Reviewer context*: the rejected findings (in the spawn's `inputs:`
   file) and the brief's "Alternatives rejected".
 - *Phases that can't be skipped*: none.
@@ -128,9 +128,9 @@ what you add to each prompt, and what each gate message shows.
    - `kind: brief`: say the brief's path (`brief:`). Keep for phase 2
      `brief:`, `brief in checkout:`, `title:`, `size:`, `short name:`,
      `map:`, `issue:`, `hooks allowed:`, the `skill` lines, `gates:`,
-     `humanize:` and `tdd:`; `board:`, `gates:`, `gates shown:`,
-     `humanize:`, `tdd:` and `default:` for step 4 (harness, Gates in
-     force, Humanize, TDD).
+     `humanize:`, `tdd:` and `test paths:`; `board:`, `gates:`, `gates
+     shown:`, `humanize:`, `tdd:`, `test paths:` and `default:` for step 4
+     (harness, Gates in force, Humanize, TDD, Secret scan).
    - `kind: resume`: run steps 2 and 3, then the harness's Resume.
    - `kind: rebase`: run steps 2 and 3 (no step 4: `rebase` makes no board
      moves), then read `<this skill's base dir>/references/rebase.md` and
@@ -157,8 +157,9 @@ what you add to each prompt, and what each gate message shows.
    stopped there). A `board:` line other than `off`: show it and say this
    run's board moves go to that board. A `gates:` line other than `none`:
    show its `gates shown:` value (harness, Gates in force); a `humanize: on` line too (harness,
-   Humanize), and a `tdd:` line as `TDD on: <command> (from
-   origin/<default>:.logistics.yml)` (harness, TDD). Then the building move (phases 2–6;
+   Humanize), a `tdd:` line as `TDD on: <command> (from
+   origin/<default>:.logistics.yml)` (harness, TDD), and a `test paths:`
+   line (harness, Secret scan). Then the building move (phases 2–6;
    review from phase 7), its own `set-status` call. On resume, run `check`
    here: exit ≠ 0 → stop and show its line; a line starting `tracker:
    off` → no board moves this run (harness, Board moves).
@@ -177,9 +178,11 @@ what you add to each prompt, and what each gate message shows.
    feat '<state file>' '<brief path>' 'Branch=<short-name>'
    'Worktree=<path>' 'Size=<size>' 'Current phase=2 Specify'
    'Conventions=<…>' 'Allowed Spec Kit hooks=<…>' 'Map=<…>' 'Issue=<…>'
-   'Gates=<gates:>' ['Humanize=on'] ['TDD=<tdd:>']` (`'Humanize=on'` only
-   when setup printed `humanize: on`, `'TDD=<tdd:>'` only when it printed
-   `tdd:`, a `'` in it written `'\''`; the brief's title and lines go into it), then `S log` of the setup
+   'Gates=<gates:>' ['Humanize=on'] ['TDD=<tdd:>']
+   ['Test paths=<test paths:>']` (`'Humanize=on'` only
+   when setup printed `humanize: on`, `'TDD=<tdd:>'` and `'Test paths=…'`
+   only when it printed `tdd:` and `test paths:`, a `'` in a value written
+   `'\''`; the brief's title and lines go into it), then `S log` of the setup
    line `- [x] 0 Setup — …` and any `[!]` lines kept so far, then `T feat
    '<state file>' setup`, joined with `&&`. It prints the specifier's
    spawn. Exit ≠ 0 before `S init`: show the script's last line and stop.
@@ -385,8 +388,23 @@ runs `ship.sh prepare` (numbering, commits, rebase), the checks, then
 - `stop: ship blocked on a command for you`: give the `command:` line to
   the user as is (`ship.sh` blocked in the session); the state file stays
   done (resume finds the run while its branch has no upstream).
-- `hard:` `ship blocked`: show the `command:` line as an error, not a
-  command; `approved` ships again.
+- `hard:` `ship blocked: secret scan on a file`: list each hit of the
+  `command:` line (after a resume, of the gate's `blocked:` sub-lines) on
+  its own line, with no value (harness, Secret scan). Your call: `changed`
+  with what to change (a fresh fix-mode implementer, then the ship again
+  with its checks; no second code review), `approved` once the user edited
+  the files by hand, or `stop`.
+- `hard:` `ship blocked` alone: show the `command:` line as an error, not a
+  command; `approved` ships again, `changed` isn't offered. On a `! secret
+  scan: history: …` line, the user rewrites the branch's history first.
+- `hard:` at the `8 ship fixes` gate (`design problem`, `checks fail after
+  retry: …`, `Not verified line missing`, `known red on <base7>: …`):
+  recommend `changed` with new instructions, with no value (harness, Secret
+  scan; a fresh implementer, then the ship); `approved` ships as it is. A
+  failed report check takes `back to N` or `stop` only: recommend `back to
+  8`, a fresh implementer on the same instructions. The rest, blockers and
+  notes included (`ship fixes: <n> design notes`), is as in phase 7, Review
+  fixes.
 - `PR: conflict`: `read:` (harness, Moving onto a new main).
 
 Final message: the PR link, the branch/worktree, the two or three things

@@ -348,7 +348,43 @@ same "$fx/feat-old-normal.md" "$f"
 # the unknown field message names TDD
 run init fix "$work/ib/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' 'Colour=red'
 expect_usage
-[[ "$out" == *"Humanize, TDD)"* ]] || fail "the field list lacks TDD"
+[[ "$out" == *"Humanize, TDD, Test paths)"* ]] || fail "the field list lacks TDD or Test paths"
+ok
+
+new_case "init: Test paths field"
+# Test paths=<patterns> writes `- Test paths: <patterns>` after the TDD line, or
+# where it would be; no field writes the same file as without it.
+pats='e2e/ *.stories.ts **/mocks/**'
+for sk in feat fix; do
+  if [ "$sk" = feat ]; then
+    init=("$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify')
+  else
+    init=(t r Branch=b Size=small 'Current phase=1 Assess')
+  fi
+  for tdd in off on; do
+    command rm -rf -- "$work/ip" "$work/ip0"
+    extra=()
+    ln=12
+    if [ "$tdd" = on ]; then extra=('TDD=make t') ln=13; fi
+    run init "$sk" "$work/ip/feat-state.md" "${init[@]}" "Test paths=$pats" ${extra[@]+"${extra[@]}"}
+    expect_ok ""
+    run init "$sk" "$work/ip0/feat-state.md" "${init[@]}" ${extra[@]+"${extra[@]}"}
+    expect_ok ""
+    [ "$(sed -n "${ln}p" "$work/ip/feat-state.md")" = "- Test paths: $pats" ] || fail "$sk, TDD $tdd: no Test paths line at line $ln"
+    [ "$(sed "${ln}d" "$work/ip/feat-state.md")" = "$(cat "$work/ip0/feat-state.md")" ] || fail "$sk, TDD $tdd: more than the Test paths line differs"
+  done
+  run init "$sk" "$work/ib/feat-state.md" "${init[@]}" 'Test paths='
+  expect_error "Test paths needs a pattern"
+  run init "$sk" "$work/ib/feat-state.md" "${init[@]}" $'Test paths=a/\tb/'
+  expect_error "Test paths must be one line"
+  [ ! -e "$work/ib" ] || fail "a refused init created something"
+done
+# set refuses it: it is fixed for the run.
+copy feat-old-normal.md paths-set.md
+run set "$f" 'Test paths' x
+expect_usage
+[[ "$out" == *"unknown field Test paths"* ]] || fail "set took Test paths"
+same "$fx/feat-old-normal.md" "$f"
 ok
 
 new_case "init fix: golden, defaults"
@@ -374,8 +410,8 @@ names() {
   done
 }
 tmpl="$(names "$harness" '/^```markdown$/,/^## /p')"
-# every field init can write: Humanize only with Humanize=on, TDD only with TDD=
-run init fix "$work/i2h/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' Humanize=on 'TDD=make test'
+# every field init can write: Humanize only with Humanize=on, TDD and Test paths only when given
+run init fix "$work/i2h/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' Humanize=on 'TDD=make test' 'Test paths=e2e/'
 expect_ok ""
 init_names="$(names "$work/i2h/feat-state.md" '1,/^## /p')"
 [ -n "$tmpl" ] || fail "no template in harness.md"
@@ -488,6 +524,75 @@ expect_error "has no ## Log"
 same "$fx/no-log.md" "$f"
 ok
 
+new_case "let-through: written, replaced, dropped"
+copy fix-cycles.md lt.md
+command cp -f "$f" "$work/before"
+run let-through "$f"
+expect_ok ""
+same "$work/before" "$f"
+run let-through "$f" 'tests/login_test.go:12: key-literal' "docs/it's a.md:3: url-credentials"
+expect_ok ""
+listing="- [x] secret scan — let through:
+    - let through: tests/login_test.go:12: key-literal
+    - let through: docs/it's a.md:3: url-credentials"
+[ "$(cat "$f")" = "$(cat "$work/before")"$'\n'"$listing" ] || fail "the listing is not appended as is"
+# replaced, at the end: the Log lines written since are kept
+run log "$f" '- [x] 5 Ship — PR: blocked' '    - a sub-line'
+expect_ok ""
+run let-through "$f" 'b.go:1: key-literal'
+expect_ok ""
+[ "$(cat "$f")" = "$(cat "$work/before")"$'\n- [x] 5 Ship — PR: blocked\n    - a sub-line\n- [x] secret scan — let through:\n    - let through: b.go:1: key-literal' ] ||
+  fail "the listing is not replaced"
+run let-through "$f"
+expect_ok ""
+[ "$(cat "$f")" = "$(cat "$work/before")"$'\n- [x] 5 Ship — PR: blocked\n    - a sub-line' ] || fail "the listing is not dropped"
+ok
+
+new_case "let-through: nothing to drop writes nothing, only the Log is read, refusals"
+# a listing-shaped line before the Log stays; with nothing to drop the file
+# keeps its missing final newline
+copy fix-cycles.md ltn.md
+awk '/^## Log$/ { print "- [x] secret scan — let through:"; print "" } { print }' "$fx/fix-cycles.md" >"$f"
+printf '%s' '- [x] no final newline' >>"$f"
+command cp -f "$f" "$work/before"
+run let-through "$f"
+expect_ok ""
+same "$work/before" "$f"
+run let-through "$f" 'a.go:1: key-literal' 'no line number'
+expect_error "argument 3: not <file>:<line>: <rule>"
+run let-through "$f" $'a.go:1: key-literal\nb'
+expect_error "argument 2 holds a newline"
+run let-through
+expect_usage
+same "$work/before" "$f"
+copy no-log.md ltnl.md
+run let-through "$f"
+expect_ok ""
+run let-through "$f" 'a.go:1: key-literal'
+expect_error "has no ## Log"
+same "$fx/no-log.md" "$f"
+run let-through "$fx/not-state.md"
+expect_error "is not a state file"
+ok
+
+new_case "let-through: the queries answer as without the listing"
+for c in "tagged-feat-old-big.md|7" "tagged-feat-011.md|7" "tagged-fix-10.md|4" "tagged-fix-22.md|4" \
+  "fix-cycles.md|4" "feat-gates.md|7"; do
+  file="${c%%|*}" phase="${c#*|}"
+  copy "$file" ltq.md
+  run let-through "$f" 'a.go:1: key-literal'
+  expect_ok ""
+  for q in phase2-mode cycle retry-used shipped-verdict refused-base "review-summary $phase"; do
+    arg=()
+    case "$q" in review-summary*) arg=("$phase") ;; esac
+    run "${q% *}" "$fx/$file" ${arg[@]+"${arg[@]}"}
+    want_rc="$rc" want="$out"
+    run "${q% *}" "$f" ${arg[@]+"${arg[@]}"}
+    if [ "$rc" != "$want_rc" ] || [ "$out" != "$want" ]; then fail "$q on $file: '$out', want '$want'"; fi
+  done
+done
+ok
+
 new_case "log: quotes, \$(…), backticks and ; appended byte for byte"
 copy fix-cycles.md inj.md
 # The command as the coordinator writes it: every argument single-quoted,
@@ -514,6 +619,8 @@ expect_error "$work/sl/dangling.md is a symlink"
 run set "$work/sl/feat-state.md" Size large
 expect_error "$work/sl/feat-state.md is a symlink"
 run log "$work/sl/feat-state.md" '- [x] x'
+expect_error "is a symlink"
+run let-through "$work/sl/feat-state.md" 'a.go:1: key-literal'
 expect_error "is a symlink"
 run restore-phase "$work/sl/feat-state.md"
 expect_error "is a symlink"
@@ -567,6 +674,22 @@ for c in "fix-10-agents-report-files.md|after review fixes|no" \
   expect_ok "${rest%%|*}"
   run retry-used "$fx/$file"
   expect_ok "${rest#*|}"
+done
+# the ship fixes of /fix 5 count as review fixes, phase 4 skipped or not,
+# since the latest back to only
+for c in "fix-retry-before-back.md|no" "fix-cycles.md|yes"; do
+  copy "${c%%|*}" cyc.md
+  run log "$f" '- [x] 5 Ship [hard] — ship blocked: secret scan on a file'
+  run cycle "$f"
+  [ "$out" != 'after review fixes' ] || fail "${c%%|*}: a ship gate alone counts as review fixes"
+  run log "$f" '- [x] 5 implementer — instructions → applied; checks: pass; not verified: none'
+  run cycle "$f"
+  expect_ok 'after review fixes'
+  run retry-used "$f"
+  expect_ok "${c#*|}"
+  run log "$f" '- [x] back to 2 — again'
+  run cycle "$f"
+  expect_ok first
 done
 ok
 

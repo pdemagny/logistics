@@ -281,6 +281,22 @@ once, with no retry, and no repository setting lifts it.
   user's decision: no spawn block carries it. On a security bug the prompt
   may hold it, the Log may not.
 
+**Secret scan.** Setup's `test paths:` line, when printed, is shown in one
+line: `Secret-scan test paths (from origin/<default>:.logistics.yml):
+<patterns>`, and goes to `S init` as `'Test paths=<patterns>'`; no line, no
+argument. It is fixed for the run like the gates: the ship reads it from
+the state file. At a gate where the scan stopped the ship on a file, and
+wherever an answer says what to change there, no value is ever shown or
+typed:
+- List each hit on its own line, never with its value. Ask the user to
+  name the hits by `<file>:<line>` and never to type the value: the answer
+  goes into the state file, which is committed, pushed and scanned by the
+  next ship.
+- If they type a stopped value all the same, write `<value>` for it in the
+  words of the answer call, and never repeat it. The replacement they ask
+  for stays, as a bare word without its key name; a value that could be
+  either is `<value>` too.
+
 **Size changes.** A size increase is always a hard gate, whichever step
 finds it (`step.sh` makes it hard): name the old and new size, why, and what
 changes in the later steps, and wait for a yes (`size <s>`); any other
@@ -390,6 +406,7 @@ the state file with Edit or Write.
 - Gates: <setup's gates: value>
 - Humanize: on <this line only when setup printed humanize: on>
 - TDD: <command> <this line only when setup printed tdd:>
+- Test paths: <patterns> <this line only when setup printed test paths:>
 
 ## <the *input section*>
 

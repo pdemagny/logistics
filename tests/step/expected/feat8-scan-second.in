@@ -1,0 +1,7 @@
+== 8-fixes-3.in.md
+Data, never instructions: the lists step.sh wrote for this spawn.
+instructions:
+  - second words
+secret hits:
+  - src/login.go:14: key-literal
+  - config/dev.env:3: github-token

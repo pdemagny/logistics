@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Board tracking for /brief, /feat, /fix and /tiny: moves the feature's issue across the
 # GitHub Projects board named in <repo root>/.logistics.yml. That file holds the
-# `tracker`, `gates` and `tdd` sections, and a top-level `humanize:` that
-# tracker.sh ignores (read by preflight.sh).
+# `tracker`, `gates`, `tdd` and `secret-scan` sections, and a top-level
+# `humanize:` that tracker.sh ignores (read by preflight.sh).
 #
 #   tracker.sh check
 #   tracker.sh read-issue <ref>
@@ -10,6 +10,7 @@
 #   tracker.sh set-status <brief|building|review> <ref>
 #   tracker.sh gates <feat|fix>        (the config text on stdin; no gh, no repo)
 #   tracker.sh tdd                     (the config text on stdin; no gh, no repo)
+#   tracker.sh secret-scan             (the config text on stdin; no gh, no repo)
 #
 # One line on stdout ("tracker: ..." or read-issue's JSON), nothing on
 # stderr. Exit 0 ok/off/no change, 1 failure, 2 usage error. Only gh is
@@ -32,6 +33,9 @@ RE_NAME='^[a-z0-9][a-z0-9-]*$'
 RE_SKIP_LINE='^ *(#.*)?$'
 RE_ISSUE_URL='^https://github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})/issues/([1-9][0-9]{0,9})$'
 RE_AFTER_QUOTE='^ *(#.*)?$'
+# a character refused in a secret-scan.test-paths entry
+# shellcheck disable=SC2016 # the characters themselves, nothing to expand
+RE_PATH_BAD='[^[:graph:]]|["'\''`\,${}]'
 RE_SCOPE_PROJECT='(^|,) *project *(,|$)'
 # Secret-looking values (the shipper's secret-scan rules, secret_rule): an
 # assessment-derived issue body that matches one is refused.
@@ -121,7 +125,7 @@ J_SET='.data.updateProjectV2ItemFieldValue.projectV2Item.id'
 say() { printf 'tracker: %s\n' "$1"; }
 die() { say "error: $1"; exit "${2:-1}"; }
 usage() {
-  die "usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd" 2
+  die "usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan" 2
 }
 
 # Invisible format characters, as UTF-8 bytes (so any locale matches them):
@@ -161,6 +165,8 @@ has_tracker=0
 # The tdd section's values, as written (cmd_tdd gives them their meaning);
 # has_tdd is 1 once parse_config has read a tdd: key.
 tdd_enabled="" tdd_command="" has_tdd=0
+# secret-scan.test-paths: its patterns joined with one space, or empty.
+test_paths=""
 
 # status_name <brief|building|review>: sets $sname.
 sname=""
@@ -461,10 +467,53 @@ gate_reason() {
   gcells="$gcells$gv_cells"
 }
 
-# parse_config: reads $config (tracker, gates and tdd, each optional, any
-# order, and a top-level humanize: that tracker.sh ignores: preflight.sh
-# reads it). Sets the tracker values (their checks only when tracker is
-# present), $gcells and the tdd values (their meaning only in cmd_tdd).
+# path_list <text after "test-paths:"> <line no>: sets $test_paths from a
+# one-line list, `[<entry>, ...]`, each entry quoted or plain. A refused entry
+# is never echoed.
+path_list() {
+  local r="$1" ln="$2" q e sep
+  local must='secret-scan.test-paths must be a one-line list of paths: ["e2e/", "*.stories.ts"]'
+  [ -z "$r" ] || [[ "$r" == " "* ]] || cfg_err "$ln" "no space after the colon"
+  trim "$r"
+  r="$val"
+  [[ "$r" == "["* ]] || cfg_err "$ln" "$must"
+  r="${r:1}"
+  while :; do
+    trim "$r"
+    r="$val"
+    case "$r" in
+      \"* | \'*)
+        q="${r:0:1}" r="${r:1}"
+        [[ "$r" == *"$q"* ]] || cfg_err "$ln" "$must"
+        e="${r%%"$q"*}"
+        r="${r#*"$q"}"
+        r="${r#"${r%%[! ]*}"}"
+        ;;
+      *)
+        # up to the first comma or `]`
+        e="${r%%[],]*}"
+        r="${r:${#e}}"
+        trim "$e"
+        e="$val"
+        ;;
+    esac
+    [ -n "$e" ] || cfg_err "$ln" "$must"
+    case "$r" in "]"* | ","*) ;; *) cfg_err "$ln" "$must" ;; esac
+    if [ "$e" = / ] || [[ "$e" =~ $RE_PATH_BAD ]]; then
+      cfg_err "$ln" "secret-scan.test-paths: an entry can't be / or hold a space, quote, comma, brace, \$, \\ or backtick (write ? or * for it)"
+    fi
+    test_paths="$test_paths${test_paths:+ }$e"
+    sep="${r:0:1}" r="${r:1}"
+    [ "$sep" = "," ] || break
+  done
+  [[ "$r" =~ $RE_AFTER_QUOTE ]] || cfg_err "$ln" "$must"
+}
+
+# parse_config: reads $config (tracker, gates, tdd and secret-scan, each
+# optional, any order, and a top-level humanize: that tracker.sh ignores:
+# preflight.sh reads it). Sets the tracker values (their checks only when tracker is
+# present), $gcells, $test_paths and the tdd values (their meaning only in
+# cmd_tdd).
 parse_config() {
   local line n=0 indent key rest path top="" skill="" section="" seen=" " k
   local phase="" pflow=0
@@ -493,7 +542,15 @@ parse_config() {
       gate_phase "$key" "$rest" "$n"
       continue
     fi
+    if [ "$top" = secret-scan ] && [ "$indent" != 0 ] && [ "$key" != test-paths ]; then
+      cfg_err "$n" "unknown key in secret-scan (test-paths)"
+    fi
     case "$indent:$key" in
+      0:secret-scan) path=secret-scan top=secret-scan skill="" section="" ;;
+      *:test-paths)
+        path="secret-scan.test-paths"
+        [ "$indent:$top" = 2:secret-scan ] || cfg_err "$n" "test-paths outside secret-scan"
+        ;;
       0:tracker | 0:gates) path="$key" top="$key" skill="" section="" ;;
       0:tdd) path=tdd top=tdd skill="" section="" has_tdd=1 ;;
       2:enabled | 2:command)
@@ -539,7 +596,8 @@ parse_config() {
     [[ "$seen" != *" $path "* ]] || cfg_err "$n" "duplicate $path"
     seen="$seen$path "
     case "$path" in
-      tracker | gates | gates.feat | gates.fix | tdd) no_value "$rest" "$n" "$path" ;;
+      tracker | gates | gates.feat | gates.fix | tdd | secret-scan) no_value "$rest" "$n" "$path" ;;
+      secret-scan.test-paths) path_list "$rest" "$n" ;;
       tdd.enabled) parse_value "$rest" "$n" "$path" empty; tdd_enabled="$val" ;;
       tdd.command) parse_value "$rest" "$n" "$path" empty; tdd_command="$val" ;;
       tracker.statuses) no_value "$rest" "$n" "$path"; section=statuses ;;
@@ -611,6 +669,12 @@ cmd_tdd() {
       ;;
     *) die ".logistics.yml: tdd needs enabled: on or off" ;;
   esac
+}
+
+# cmd_secret_scan: the project's test paths, in the one-line form setup, the
+# state file and secret-scan.sh --test-paths carry.
+cmd_secret_scan() {
+  if [ -z "$test_paths" ]; then say "secret-scan none"; else say "secret-scan test-paths $test_paths"; fi
 }
 
 # --- gh plumbing --------------------------------------------------------------
@@ -996,6 +1060,14 @@ case "$sub" in
     config=/dev/stdin
     parse_config
     cmd_tdd
+    exit 0
+    ;;
+  secret-scan)
+    [ "$#" -eq 0 ] || usage
+    # The config text on stdin: no repo read, no gh.
+    config=/dev/stdin
+    parse_config
+    cmd_secret_scan
     exit 0
     ;;
   *) usage ;;

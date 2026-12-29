@@ -64,6 +64,11 @@ read only by a `rebase` run.
   that PR head, nothing is overwritten, and the run says so. It scans for
   secrets twice: the staged files before each commit, and before the push
   the lines the PR brings onto the new main, none of main's own commits.
+  The rules are the ship's ([The secret
+  scan](../../use/configure/secret-scan.md)), with the `test-paths` of
+  `origin/<default>` at that time, not the state file's; a bad value there
+  stops the rebase before any commit. What it lets through is listed
+  nowhere, and a stop offers no `changed`.
   Before the push it checks that the PR's head is the run's branch and
   the PR is in this repo. A check that fails after the move is listed
   under `Not verified`, never fixed at this point. It adds a

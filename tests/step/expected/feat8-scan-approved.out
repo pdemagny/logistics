@@ -1,0 +1,14 @@
+answered
+base: same
+spawn: feat-shipper
+  row: 8
+  mode: ship
+  model: haiku
+  effort: medium
+  report: @TOP@/specs/x/reports/8-ship-2.md
+  continue: fresh
+  inputs: @TOP@/specs/x/reports/8-ship-2.in.md
+  ship script: @SKILL@/scripts/ship.sh
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	8	@TOP@/specs/x/reports/8-ship-2.md
+boundary:	8	@TOP@/specs/x/reports/8-ship-2.md

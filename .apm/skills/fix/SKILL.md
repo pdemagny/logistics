@@ -169,8 +169,8 @@ Code plugin.
    - `kind: empty`: show the `usage:` line and stop.
    - `kind: issue` or `symptom`: keep `title:`, `issue:`, `author:`,
      `bug extension:`, `hooks allowed:`, the `skill` lines, `slug:`, `board:`, `gates:`,
-     `gates shown:`, `humanize:`, `tdd:` and `default:` (harness, Gates in
-     force, Humanize, TDD).
+     `gates shown:`, `humanize:`, `tdd:`, `test paths:` and `default:`
+     (harness, Gates in force, Humanize, TDD, Secret scan).
    - `kind: resume`: run steps 3 and 4, then follow Resume (below)
      instead of steps 5 and 6.
    - `kind: rebase`: run steps 3 and 4 (no board check: `rebase` makes no
@@ -189,8 +189,9 @@ Code plugin.
    stopped there). A `board:` line other than `off`: show it and say this
    run's board moves go to that board. A `gates:` line other than `none`:
    show its `gates shown:` value (harness, Gates in force); a `humanize: on` line too (harness,
-   Humanize), and a `tdd:` line as `TDD on: <command> (from
-   origin/<default>:.logistics.yml)` (harness, TDD). Setup makes no move and creates no
+   Humanize), a `tdd:` line as `TDD on: <command> (from
+   origin/<default>:.logistics.yml)` (harness, TDD), and a `test paths:`
+   line (harness, Secret scan). Setup makes no move and creates no
    issue: the building move (and any issue creation) waits for the assess
    gate.
 6. EnterWorktree (step 2 fetched the base), before spawning anything.
@@ -201,11 +202,12 @@ Code plugin.
    'Branch=fix-<slug>' 'Worktree=<path>' 'Size=not set' 'Agents=none
    (every spawn is fresh)' 'Current phase=1 Assess' 'Conventions=<…>'
    'Allowed Spec Kit hooks=<…>' 'Map=none' 'Issue=<issue:, or none>'
-   'Gates=<gates:>' ['Humanize=on'] ['TDD=<tdd:>'] &&
+   'Gates=<gates:>' ['Humanize=on'] ['TDD=<tdd:>'] ['Test paths=<test paths:>'] &&
    S log '<state file>' '- [x] 0 Setup — <board line>; slug <slug>; bug
    extension <version>; report author <association>'` (`'Humanize=on'`
-   only when setup printed `humanize: on`, `'TDD=<tdd:>'` only when it
-   printed `tdd:`, a `'` in it written `'\''`), plus any `[!]`
+   only when setup printed `humanize: on`, `'TDD=<tdd:>'` and `'Test
+   paths=…'` only when it printed `tdd:` and `test paths:`, a `'` in a
+   value written `'\''`), plus any `[!]`
    lines kept so far as more `log` arguments, then `&& T fix '<state
    file>' setup`. It prints phase 1's spawn. Exit ≠ 0 before `S init`:
    show the script's last line and stop (exit 1 on a slug taken since
@@ -340,8 +342,8 @@ Spawn a fresh `feat-implementer` (bug mode); its spawn block carries the
 approved commands and the user's answers are in its spawn's `inputs:`
 file; on a retry its block carries the failed test report and what still
 fails. Tell it its `<who>`, `implementer` (the same
-for every implementer of the run: the fix, its retry, phase 4's review
-fixes). Its `Not verified:` list is not shown at the gate: phase 3 settles
+for every implementer of the run: the fix, its retry, the review fixes and
+the ship fixes). Its `Not verified:` list is not shown at the gate: phase 3 settles
 it.
 
 **Soft**: one line, `Phase 2 Fix — soft: applied; no deviations; checks
@@ -391,8 +393,8 @@ approved commands (its `inputs:` file); add any environment or evidence the user
   and a link to the test report (`test.md` in the bug dir); recommend "back to 1" (re-assess with the
   failed reports as added evidence); the user may also decide explicitly
   (`ship with failed`).
-- `review fixes report lacked Not verified line`: the report is broken
-  (harness); recommend "back to 2" (a fresh implementer).
+- `review fixes report lacked Not verified line` (or `ship fixes report
+  …`): the report is broken (harness); recommend "back to 2" (a fresh implementer).
 - `sections: …`, `slug mismatch: …` or a failed report check: the line as
   is; recommend a re-test ("back to 3") once the cause is fixed.
 
@@ -437,7 +439,8 @@ On a security bug (its risk area names security, or is missing):
   override's reason included.
 
 When the review fixes go on with notes (`design notes: <n>`), one line says
-`review fixes: <n> design notes`.
+`review fixes: <n> design notes`. The ship fixes' report (phase 5) follows
+the same rules on blockers and notes (`ship fixes: <n> design notes`).
 
 ## 5. Ship
 
@@ -458,9 +461,17 @@ or reports `blocked` or `conflict`. Never merge.
 - `stop: ship blocked on a command for you`: give the `command:` line to
   the user as is (`ship.sh` blocked here); the state file stays done
   (resume finds the run while its branch has no upstream).
-- `hard:` `ship blocked`: show the `command:` line as an error (`! secret
-  scan: …` or another hard failure: nothing committed); `approved` ships
-  again.
+- `hard:` `ship blocked: secret scan on a file`: list each hit of the
+  `command:` line (after a resume, of the gate's `blocked:` sub-lines) on
+  its own line, with no value (harness, Secret scan). Your call: `changed`
+  with what to change (a fresh fix-mode implementer, `<who>` `implementer`,
+  then phase 3 again and the ship; no second code review), `approved` once
+  the user edited the files by hand, or `stop`. When that implementer's
+  report fails its check, recommend `back to 5`: a fresh one on the same
+  instructions.
+- `hard:` `ship blocked` alone: show the `command:` line as an error;
+  `approved` ships again, `changed` isn't offered. On a `! secret scan:
+  history: …` line, the user rewrites the branch's history first.
 - `PR: conflict`: `read:` (harness, Moving onto a new main).
 
 Final message: the PR link, the branch and worktree, the two or three

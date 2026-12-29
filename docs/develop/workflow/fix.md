@@ -55,13 +55,17 @@ reviewer groups are `sizes.json`'s `fix` part.
   `.specify/bugs/<slug>/` trail and opens the PR through the same two
   `ship.sh` calls, with no numbering and `Fixes #N`; its `Not verified`
   section lists the implementer's logged items its own checks did not
-  cover, then its own unrun checks. Never merges. Before
-  committing it runs `.apm/skills/feat/scripts/secret-scan.sh` on the
-  staged diff (as `/feat`'s ship now does too): only added lines count, and a match (a vendor token prefix,
+  cover, then its own unrun checks. Never merges. As in `/feat`, `ship.sh`
+  runs `.apm/skills/feat/scripts/secret-scan.sh` on everything it will
+  commit, then on the lines and on each commit it is about to push: only
+  added lines count, and a match (a vendor token prefix,
   a key named password, token, secret or api key holding a literal
   value, an `Authorization` `Bearer` token, a bare JWT, or a URL with a
   password in its authority) stops the ship with `<file>:<line>` and the
-  rule, never the value. The tracker refuses an issue body by the same rules.
+  rule, never the value, unless it is an obvious fake: that one is let
+  through and listed ([The secret
+  scan](../../use/configure/secret-scan.md)). The tracker refuses an issue
+  body by the same rules, fakes included.
 
 No agent is continued: every spawn is fresh.
 
@@ -91,7 +95,7 @@ Not verified items, and the shipper gets only the counts, as one
 | 2 | Fix         | `feat-implementer` (bug mode)                   | the code, `fix.md`                                | soft unless a scope deviation from the assessment, a failing check or a status other than `applied` |
 | 3 | Test        | `feat-bug-assessor` (test mode), always fresh   | `test.md` with `verified`, `partial` or `failed`  | soft on `verified`; **hard** on `partial` or an item left unaccounted; `failed` back to 2 once, then **hard**              |
 | 4 | Code review | `feat-code-reviewer` ×1 (small, medium) or ×2–3 | findings B, S, P, C with recommendations; fixes applied, then 3 again | **hard** on a security risk area, `Size: large` (by default), a decision (`user`), a security finding left unfixed or a finding with no leaning; else soft; **hard** on a blocker in the fixes |
-| 5 | Ship        | `feat-shipper` (fix mode)                       | one `fix(<scope>)` commit, push, PR               | none                                                                                         |
+| 5 | Ship        | `feat-shipper` (fix mode)                       | one `fix(<scope>)` commit, push, PR               | none unless the ship is blocked                                                              |
 
 From phase 2 on (once the assess gate has set the size), each phase starts
 with the base check of [When main moves](rebase.md).
@@ -155,6 +159,14 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   a security bug the state file and the PR give only how many there are, and
   no blocker's text is logged. Phase 2's own report keeps its `scope:` and
   `detail:` deviations, with no such labels.
+- **Ship** stops when `ship.sh` is blocked. When the secret scan stopped on
+  a file, `changed` spawns a fresh implementer in fix mode with your
+  instructions and the hits, then a fresh test (`after review fixes`) must
+  say `verified` before the shipper runs again; there is no second code
+  review. A blocker or a note in that implementer's report is handled as in
+  the review fixes'. When its report fails its check, `back to 5` gives the
+  same instructions to a fresh implementer. Any other block takes `approved` to ship again, never
+  `changed`.
 - At every phase, a failed check of the agent's `Wrote:` line (assessment.md,
   fix.md or test.md must be on it) makes the gate hard before any other
   rule, as in `/feat`.

@@ -2,12 +2,14 @@
 # state.sh - the only writer of a /feat or /fix state file (feat-state.md),
 # and the queries the coordinator and the shipper ask of its Log.
 #
-#   state.sh init feat <state file> <brief file> [<Field>=<value>]...   (TDD=<command> only when on)
+#   state.sh init feat <state file> <brief file> [<Field>=<value>]...   (TDD=<command> only when on, Test paths=<patterns> only when set)
 #   state.sh init fix <state file> <title> <report> [<Field>=<value>]...
 #   state.sh set <state file> <field> <value>       one header field, or title
 #   state.sh log <state file> <line>...             append Log lines
 #   state.sh redact-notes <state file>              the text of the Log's note: and
 #                                                   note shown: lines removed
+#   state.sh let-through <state file> [<file>:<line>: <rule>]...
+#                                                   the secret scan's listing, replaced; dropped with no hit
 #   state.sh restore-phase <state file>             Current phase: back to HEAD's
 #   state.sh cycle <state file>                     first | retry | after review fixes
 #   state.sh retry-used <state file>                yes | no
@@ -59,12 +61,14 @@ die() { printf 'state: error: %s\n' "$1"; exit 1; }
 SYN_INIT='state.sh init feat <state file> <brief file> [<Field>=<value>]... | init fix <state file> <title> <report> [<Field>=<value>]...'
 SYN_REBASE='state.sh find rebase feat|fix <default> <branch>'
 SYN_FIND="state.sh find feat|fix | ${SYN_REBASE#state.sh }"
-SYN_ALL='state.sh <init|set|log|redact-notes|restore-phase|cycle|retry-used|shipped-verdict|phase2-mode|refused-base|review-summary|find|report-path|inputs|record|snapshot|unchanged> <arguments>'
+SYN_ALL='state.sh <init|set|log|redact-notes|let-through|restore-phase|cycle|retry-used|shipped-verdict|phase2-mode|refused-base|review-summary|find|report-path|inputs|record|snapshot|unchanged> <arguments>'
 usage() { printf 'state: usage: %s\n' "${1:-$SYN_ALL}"; exit 2; }
 
 FIELDS=(Branch Worktree Size Agents 'Current phase' Conventions 'Allowed Spec Kit hooks' Map Issue)
 ENTRY_RE='^- \[[x! ]\] .'
 SUB_RE='^    - .'
+HIT_RE='^.+:[0-9]+: [a-z-]+$'
+LET_HEAD='- [x] secret scan — let through:'
 HEX_RE='^[0-9a-f]{7,40}$'
 BRANCH_RE='^[A-Za-z0-9._/-]+$'
 SOFT_RE='^soft([^A-Za-z0-9_-]|$)'
@@ -311,8 +315,8 @@ cmd_init() {
     fix) (( $# >= 2 )) || usage "$SYN_INIT" ;;
     *) usage "$SYN_INIT" ;;
   esac
-  local v_Branch='' v_Worktree=none v_Size='' v_Agents=none v_Phase='' v_Conventions=none v_Hooks=none v_Map=none v_Issue=none v_Gates=none v_Humanize=off v_TDD=''
-  local has_branch=0 has_size=0 has_phase=0 has_tdd=0
+  local v_Branch='' v_Worktree=none v_Size='' v_Agents=none v_Phase='' v_Conventions=none v_Hooks=none v_Map=none v_Issue=none v_Gates=none v_Humanize=off v_TDD='' v_Paths=''
+  local has_branch=0 has_size=0 has_phase=0 has_tdd=0 has_paths=0
   local src=$1
   if [[ $skill == fix ]]; then title=$1; input=("$2"); shift 2; else shift 1; fi
   for a in "$@"; do
@@ -332,7 +336,8 @@ cmd_init() {
       Gates) v_Gates=$value ;;
       Humanize) v_Humanize=$value ;;
       TDD) v_TDD=$value; has_tdd=1 ;;
-      *) usage "unknown field $name (fields: Branch, Worktree, Size, Agents, Current phase, Conventions, Allowed Spec Kit hooks, Map, Issue, Gates, Humanize, TDD)" ;;
+      'Test paths') v_Paths=$value; has_paths=1 ;;
+      *) usage "unknown field $name (fields: Branch, Worktree, Size, Agents, Current phase, Conventions, Allowed Spec Kit hooks, Map, Issue, Gates, Humanize, TDD, Test paths)" ;;
     esac
   done
   (( has_branch )) || die "init needs Branch=<value>"
@@ -344,6 +349,10 @@ cmd_init() {
   if (( has_tdd )); then
     [[ -n $v_TDD ]] || die "TDD needs a command"
     case $v_TDD in *[[:cntrl:]]*) die "TDD must be one line" ;; esac
+  fi
+  if (( has_paths )); then
+    [[ -n $v_Paths ]] || die "Test paths needs a pattern"
+    case $v_Paths in *[[:cntrl:]]*) die "Test paths must be one line" ;; esac
   fi
   no_symlink "$f"
   if [[ -e $f ]]; then die "$f exists"; fi
@@ -377,6 +386,8 @@ cmd_init() {
   if [[ $v_Humanize == on ]]; then L+=('- Humanize: on'); fi
   # TDD off is no field, the same as before the setting existed
   if (( has_tdd )); then L+=("- TDD: $v_TDD"); fi
+  # the project's own test paths, read by ship.sh; none is no field
+  if (( has_paths )); then L+=("- Test paths: $v_Paths"); fi
   L+=('' "$sect" '')
   if (( ${#input[@]} > 0 )); then L+=("${input[@]}" ''); fi
   L+=('## Log' '')
@@ -484,6 +495,39 @@ cmd_redact_notes() {
   if (( hit )); then write_file "$f"; fi
 }
 
+# let-through: the Log's earlier listing (its entry and sub-lines) dropped,
+# the hits appended as a new one, so a ship run again lists each hit once
+cmd_let_through() {
+  local syn='state.sh let-through <state file> [<file>:<line>: <rule>]...'
+  (( $# >= 1 )) || usage "$syn"
+  local f=$1 a i k=1 in_entry=0 dropped=0 new=()
+  shift
+  for a in "$@"; do
+    k=$((k + 1))
+    [[ $a =~ $HIT_RE ]] || die "argument $k: not <file>:<line>: <rule>"
+  done
+  no_symlink "$f"
+  load "$f"
+  bounds
+  for (( i = 0; i < ${#L[@]}; i++ )); do
+    if (( LI >= 0 && i > LI )); then
+      if [[ ${L[i]} == "$LET_HEAD" ]]; then in_entry=1 dropped=1; continue; fi
+      if (( in_entry )) && [[ ${L[i]} == '    '* ]]; then continue; fi
+      in_entry=0
+    fi
+    new+=("${L[i]}")
+  done
+  if (( $# )); then
+    (( LI >= 0 )) || die "$f has no ## Log"
+    new+=("$LET_HEAD")
+    for a in "$@"; do new+=("    - let through: $a"); done
+  elif (( ! dropped )); then
+    return 0
+  fi
+  L=("${new[@]}")
+  write_file "$f"
+}
+
 cmd_restore_phase() {
   (( $# == 1 )) || usage 'state.sh restore-phase <state file>'
   local f=$1 base committed line want='' have
@@ -520,7 +564,8 @@ cmd_cycle() {
   local i review=0 retry=0
   for (( i = R0; i < ${#G[@]}; i++ )); do
     case ${G[i]} in
-      '- [x] 4 Code review'*) review=1 ;;
+      # the ship fixes too: phase 4 may have been skipped
+      '- [x] 4 Code review'* | '- [x] 5 implementer'*) review=1 ;;
       '- [x] 3 Test — failed (retry 1 of 1)'*) retry=1 ;;
     esac
   done
@@ -1286,6 +1331,7 @@ case $sub in
   set) cmd_set "$@" ;;
   log) cmd_log "$@" ;;
   redact-notes) cmd_redact_notes "$@" ;;
+  let-through) cmd_let_through "$@" ;;
   restore-phase) cmd_restore_phase "$@" ;;
   cycle | retry-used) cmd_cycle "$@" ;;
   shipped-verdict) cmd_shipped_verdict "$@" ;;

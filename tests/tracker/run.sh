@@ -876,7 +876,7 @@ for args in "" "bad" "feat fix" "Feat"; do
   # shellcheck disable=SC2086 # word splitting is the point: each case's arguments
   gates $args <<<'gates:'
   expect_rc 2
-  expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd"
+  expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan"
 done
 expect_no_calls
 ok
@@ -1062,7 +1062,7 @@ ok
 new_case "tdd usage"
 tdd extra <<<''
 expect_rc 2
-expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd"
+expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan"
 expect_no_calls
 ok
 
@@ -1082,6 +1082,101 @@ write_config $'tdd:\n  enabled: on\n'
 tracker check
 expect_rc 0
 expect_out "tracker: off (no tracker: in .logistics.yml)"
+ok
+
+# 18i. The secret-scan: section (contracts/config.md): `tracker.sh secret-scan`
+# on stdin prints its patterns in one canonical line; no gh call.
+# paths <args> < <text>: runs it; sets $out, $rc.
+paths() {
+  rc=0
+  out="$(cd "$repo" && PATH="$here/bin:$PATH" TRACKER_CASE="$case_dir" \
+    bash "$script" secret-scan "$@" 2>"$case_dir/stderr")" || rc=$?
+  [ ! -s "$case_dir/stderr" ] || fail "stderr not empty: $(head -n 3 "$case_dir/stderr")"
+}
+PATHS=$'secret-scan:\n  test-paths: '
+
+new_case "secret-scan none"
+write_config "${PATHS}[\"e2e/\"]"$'\n'
+for text in '' "$CONFIG" "$(cat "$fixtures/gates.yml")" 'humanize: on' 'secret-scan:' 'secret-scan: # later'; do
+  paths <<<"$text"
+  expect_rc 0
+  expect_out "tracker: secret-scan none"
+done
+expect_no_calls
+ok
+
+new_case "secret-scan test-paths"
+for v in '["e2e/", "*.stories.ts", "**/mocks/**"]' "['e2e/','*.stories.ts' , '**/mocks/**']   # ours" \
+  '[ e2e/, *.stories.ts ,**/mocks/** ]' '[e2e/, "*.stories.ts", '"'**/mocks/**'"']# x'; do
+  paths <<<"$PATHS$v"
+  expect_rc 0
+  expect_out "tracker: secret-scan test-paths e2e/ *.stories.ts **/mocks/**"
+done
+paths <<<"${PATHS}[\"src/[ab]?.ts\"]"
+expect_rc 0
+expect_out "tracker: secret-scan test-paths src/[ab]?.ts"
+# beside the other sections, in any order; each still reads its own
+all="${PATHS}[e2e/]
+$CONFIG$(cat "$fixtures/gates.yml")
+tdd:
+  enabled: on
+  command: make check
+humanize: on"
+paths <<<"$all"
+expect_rc 0
+expect_out "tracker: secret-scan test-paths e2e/"
+gates feat <<<"$all"
+expect_rc 0
+expect_out "$FX_FEAT"
+tdd <<<"$all"
+expect_rc 0
+expect_out "tracker: tdd on make check"
+expect_no_calls
+ok
+
+new_case "secret-scan errors"
+# bad_paths <text> <line and message>
+bad_paths() {
+  paths <<<"$1"
+  expect_rc 1
+  expect_out "$err_line $2"
+}
+must='secret-scan.test-paths must be a one-line list of paths: ["e2e/", "*.stories.ts"]'
+char="secret-scan.test-paths: an entry can't be / or hold a space, quote, comma, brace, \$, \\ or backtick (write ? or * for it)"
+for v in '' 'e2e/' '"e2e/"' '[]' '[ ]' '[""]' '["e2e/", ]' '[, e2e/]' '[e2e/,, x/]' '["e2e/]' "['e2e/\"]" \
+  '[e2e/' '["e2e/"' '["e2e/"] x' '["e2e/" "x/"]' '["e2e/"x]' '{ a: b }' '# none'; do
+  bad_paths "$PATHS$v" "2: $must"
+done
+bad_paths "$PATHS"$'\n    - e2e/' "2: $must"
+# shellcheck disable=SC2016 # the characters themselves, nothing to expand
+for v in '/' '"/"' '"my dir/"' 'my dir/' '"a,hidden"' "\"it's\"" 'a"b' '"{hidden,b}/"' '$HOME/' '"a\b"' '"a`b`"' \
+  $'"caf\xc3\xa9/"' $'"a\x01b"'; do
+  bad_paths "${PATHS}[ok/, $v]" "2: $char"
+done
+bad_paths $'secret-scan:\n  test-paths:["e2e/"]' "2: no space after the colon"
+for k in 'paths: [e2e/]' 'enabled: on' 'feat:' 'allow: x' '  brief: x'; do
+  bad_paths $'secret-scan:\n  '"$k" "2: unknown key in secret-scan (test-paths)"
+done
+bad_paths 'secret-scan: on' "1: secret-scan takes no value"
+bad_paths "${PATHS}[a/]"$'\n  test-paths: [b/]' "3: duplicate secret-scan.test-paths"
+bad_paths "${PATHS}[a/]"$'\nsecret-scan:' "3: duplicate secret-scan"
+bad_paths 'test-paths: [a/]' "1: test-paths outside secret-scan"
+bad_paths $'gates:\n  test-paths: [a/]' "2: test-paths outside secret-scan"
+bad_paths "${CONFIG}  test-paths: [a/]" "8: test-paths outside secret-scan"
+bad_paths $'secret-scan:\nhumanize: on\n  test-paths: [a/]' "3: test-paths outside secret-scan"
+expect_no_calls
+# every subcommand that reads the file refuses a bad section
+bad_config "$CONFIG${PATHS}[]"$'\n' "$err_line 9: $must"
+bad_gates "${PATHS}[/]" "$err_line 2: $char"
+tdd <<<"${PATHS}[/]"
+expect_rc 1
+expect_out "$err_line 2: $char"
+ok
+
+new_case "secret-scan usage"
+paths extra <<<''
+expect_rc 2
+[[ "$out" == 'tracker: error: usage: tracker.sh check '*' | secret-scan' ]] || fail "not the usage line"
 ok
 
 # 19. Bash 3.2: tracker.sh uses none of the constructs bash 3.2 lacks (the

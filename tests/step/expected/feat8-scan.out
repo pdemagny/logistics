@@ -1,0 +1,4 @@
+hard:
+- ship blocked: secret scan on a file
+command: ! secret scan: src/login.go:14 matches key-literal; config/dev.env:3 matches github-token
+answer call:	8	@TOP@/specs/x/reports/8-ship.md	sum=8-ship.md:@SUM@
