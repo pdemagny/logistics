@@ -90,15 +90,19 @@ answer.
 - **Bug mode**: `approved commands`, then `answers`, as today, then
   `assumptions` when there is one. On every spawn of phase 2: first, retry,
   `back to 2`, `resume`, and after `back to 3` when the retry fix runs.
-- **Fix mode, `/fix`'s review fixes only**: `apply` and `failures` as today,
+- **Fix mode, `/fix`'s review fixes**: `apply` and `failures` as today,
   then `answers` and `assumptions`, each only when it has an item. On every
   such spawn: from phase 4's soft verdict, its answered gate and `resume`.
-  `/feat`'s is unchanged.
+- **Fix mode, `/fix`'s ship fixes**: `instructions` and `secret hits` as
+  today, then the same two lists by the same rule. On every such spawn:
+  `changed` at the ship gate, `back to 5` and `resume`.
+
+`/feat`'s spawns are unchanged.
 
 `security bug: yes|no` is printed on every bug-mode spawn, with TDD on or off
 (today only with TDD on), at the place it has today.
 
-With a security bug, both take the two lists from the private file. The call
+With a security bug, all take the two lists from the private file. The call
 ends in an error, with no spawn and only the usual `- [!] step:` line logged:
 
 | File | Error |
