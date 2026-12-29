@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Board tracking for /brief, /feat, /fix and /tiny: moves the feature's issue across the
 # GitHub Projects board named in <repo root>/.logistics.yml. That file holds the
-# `tracker`, `gates`, `tdd` and `secret-scan` sections, and a top-level
-# `humanize:` that tracker.sh ignores (read by preflight.sh).
+# `tracker`, `gates`, `tdd`, `secret-scan` and `review` sections, and a
+# top-level `humanize:` that tracker.sh ignores (read by preflight.sh).
 #
 #   tracker.sh check
 #   tracker.sh read-issue <ref>
@@ -11,6 +11,7 @@
 #   tracker.sh gates <feat|fix>        (the config text on stdin; no gh, no repo)
 #   tracker.sh tdd                     (the config text on stdin; no gh, no repo)
 #   tracker.sh secret-scan             (the config text on stdin; no gh, no repo)
+#   tracker.sh tool-rewrites           (the config text on stdin; no gh, no repo)
 #
 # One line on stdout ("tracker: ..." or read-issue's JSON), nothing on
 # stderr. Exit 0 ok/off/no change, 1 failure, 2 usage error. Only gh is
@@ -125,15 +126,26 @@ J_SET='.data.updateProjectV2ItemFieldValue.projectV2Item.id'
 say() { printf 'tracker: %s\n' "$1"; }
 die() { say "error: $1"; exit "${2:-1}"; }
 usage() {
-  die "usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan" 2
+  die "usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites" 2
 }
 
-# Invisible format characters, as UTF-8 bytes (so any locale matches them):
-# U+200B-200F, U+202A-202E (bidi embeddings), U+2066-2069 (bidi isolates).
+# Invisible format characters, as patterns over their UTF-8 bytes (so any
+# locale matches them; use unquoted):
+# U+00AD (soft hyphen), U+061C (Arabic letter mark), U+180E (Mongolian vowel
+# separator), U+200B-200F, U+2028-2029 (line and paragraph separators),
+# U+202A-202E (bidi embeddings), U+2060-2064 (word joiner, invisible
+# operators), U+2066-2069 (bidi isolates), U+206A-206F (deprecated format
+# characters), U+FEFF, U+E0000-E007F (tags).
 INVISIBLE=(
+  $'\xc2\xad' $'\xd8\x9c' $'\xe1\xa0\x8e'
   $'\xe2\x80\x8b' $'\xe2\x80\x8c' $'\xe2\x80\x8d' $'\xe2\x80\x8e' $'\xe2\x80\x8f'
+  $'\xe2\x80\xa8' $'\xe2\x80\xa9'
   $'\xe2\x80\xaa' $'\xe2\x80\xab' $'\xe2\x80\xac' $'\xe2\x80\xad' $'\xe2\x80\xae'
+  $'\xe2\x81\xa0' $'\xe2\x81\xa1' $'\xe2\x81\xa2' $'\xe2\x81\xa3' $'\xe2\x81\xa4'
   $'\xe2\x81\xa6' $'\xe2\x81\xa7' $'\xe2\x81\xa8' $'\xe2\x81\xa9'
+  $'\xe2\x81\xaa' $'\xe2\x81\xab' $'\xe2\x81\xac' $'\xe2\x81\xad' $'\xe2\x81\xae'
+  $'\xe2\x81\xaf' $'\xef\xbb\xbf'
+  $'\xf3\xa0[\x80\x81]?'
 )
 
 # Control and invisible format characters -> "?", at most 60 characters (in
@@ -141,7 +153,8 @@ INVISIBLE=(
 clean() (
   local c
   s="$1"
-  for c in "${INVISIBLE[@]}"; do s="${s//"$c"/?}"; done
+  # shellcheck disable=SC2295 # the entries are patterns
+  for c in "${INVISIBLE[@]}"; do s="${s//$c/?}"; done
   user_locale
   s="${s//[[:cntrl:]]/?}"
   printf '%s' "${s:0:60}"
@@ -169,6 +182,8 @@ has_tracker=0
 tdd_enabled="" tdd_command="" has_tdd=0
 # secret-scan.test-paths: its patterns joined with one space, or empty.
 test_paths=""
+# review.tool-rewrites as `[<path>, <path>]` or `[]`; empty without the key.
+tool_rewrites=""
 
 # status_name <brief|building|review>: sets $sname.
 sname=""
@@ -514,10 +529,79 @@ path_list() {
   [[ "$r" =~ $RE_AFTER_QUOTE ]] || cfg_err "$ln" "$must"
 }
 
-# parse_config: reads $config (tracker, gates, tdd and secret-scan, each
-# optional, any order, and a top-level humanize: that tracker.sh ignores:
-# preflight.sh reads it). Sets the tracker values (their checks only when tracker is
-# present), $gcells, $test_paths and the tdd values (their meaning only in
+# parse_rewrites <text after "tool-rewrites:"> <line no>: a one-line list of
+# files. Sets $tool_rewrites. The whole value's shape is checked first, then
+# each item, so the list setup shows is the list that is matched.
+parse_rewrites() {
+  local r="$1" ln="$2" item q c shown="" items=()
+  local must="review.tool-rewrites must be a one-line list of files, such as [go.work.sum], or [] for none"
+  [ -z "$r" ] || [[ "$r" == " "* ]] || cfg_err "$ln" "no space after the colon"
+  r="${r#"${r%%[! ]*}"}"
+  [[ "$r" == "["* ]] || cfg_err "$ln" "$must"
+  r="${r:1}"
+  r="${r#"${r%%[! ]*}"}"
+  if [[ "$r" == "]"* ]]; then
+    r="${r:1}"
+  else
+    while :; do
+      r="${r#"${r%%[! ]*}"}"
+      case "$r" in
+        \"* | \'*)
+          q="${r:0:1}" r="${r:1}"
+          [[ "$r" == *"$q"* ]] || cfg_err "$ln" "$must"
+          item="${r%%"$q"*}"
+          r="${r#*"$q"}"
+          r="${r#"${r%%[! ]*}"}"
+          ;;
+        *)
+          item="${r%%[],]*}"
+          r="${r:${#item}}"
+          item="${item%"${item##*[! ]}"}"
+          [[ "$item" != \#* && "$item" != *" #"* ]] || cfg_err "$ln" "$must"
+          ;;
+      esac
+      [ -n "$item" ] || cfg_err "$ln" "$must"
+      items+=("$item")
+      c="${r:0:1}" r="${r:1}"
+      case "$c" in
+        ,) ;;
+        "]") break ;;
+        *) cfg_err "$ln" "$must" ;;
+      esac
+    done
+  fi
+  [[ "$r" =~ $RE_AFTER_QUOTE ]] || cfg_err "$ln" "$must"
+  for item in ${items[@]+"${items[@]}"}; do
+    check_rewrite "$item" "$ln"
+    shown="$shown, $item"
+  done
+  tool_rewrites="[${shown#, }]"
+}
+
+# check_rewrite <path> <line no>: refuses a listed path that is not an exact
+# file inside the repo, or that setup could not show as it is.
+check_rewrite() {
+  local p="$1" ln="$2" why="" c
+  local unfit="holds a character a listed path can't have"
+  case "$p" in
+    /*) why='is absolute: write it from the repo'\''s top level' ;;
+    *..*) why='holds "..": write it from the repo'\''s top level' ;;
+    *[*?[]*) why='is a glob: list each file by its exact path' ;;
+    */) why='is a directory: list each file by its exact path' ;;
+    *[],\"\'\\\$\`{}]* | *[[:cntrl:]]* | *$'\xc2'[$'\x80'-$'\x9f']*) why=$unfit ;;
+  esac
+  for c in "${INVISIBLE[@]}"; do
+    # shellcheck disable=SC2053 # the entries are patterns
+    [[ "$p" != *$c* ]] || why="${why:-$unfit}"
+  done
+  [ -z "$why" ] || cfg_err "$ln" "review.tool-rewrites: $(clean "$p") $why"
+}
+
+# parse_config: reads $config (tracker, gates, tdd, secret-scan and review,
+# each optional, any order, and a top-level humanize: that tracker.sh ignores:
+# preflight.sh reads it). Sets the tracker values (their checks only when
+# tracker is present), $gcells, $test_paths, $tool_rewrites and the tdd values
+# (their meaning only in
 # cmd_tdd).
 parse_config() {
   local line n=0 indent key rest path top="" skill="" section="" seen=" " k
@@ -534,6 +618,12 @@ parse_config() {
     # repeats allowed; it closes the section above it, so a line indented
     # under it is refused, never read as that section's
     [ "$indent:$key" != 0:humanize ] || { top="" skill="" section="" phase=""; continue; }
+    # review takes one key, and that key stands nowhere else
+    if [ "$top" = review ] && [ "$indent" != 0 ]; then
+      [ "$indent:$key" = 2:tool-rewrites ] || cfg_err "$n" "unknown key $key in review (it takes tool-rewrites)"
+    elif [ "$key" = tool-rewrites ]; then
+      cfg_err "$n" "tool-rewrites outside review"
+    fi
     # indent 6: a reason line of the gates phase above it
     if [ "$indent" = 6 ]; then
       [ "$top" = gates ] && [ -n "$phase" ] || cfg_err "$n" "$key outside a gates phase"
@@ -558,6 +648,8 @@ parse_config() {
         ;;
       0:tracker | 0:gates) path="$key" top="$key" skill="" section="" ;;
       0:tdd) path=tdd top=tdd skill="" section="" has_tdd=1 ;;
+      0:review) path=review top=review skill="" section="" ;;
+      2:tool-rewrites) path=review.tool-rewrites ;;
       2:enabled | 2:command)
         path="tdd.$key"
         [ "$top" = tdd ] || cfg_err "$n" "$key outside tdd"
@@ -601,8 +693,9 @@ parse_config() {
     [[ "$seen" != *" $path "* ]] || cfg_err "$n" "duplicate $path"
     seen="$seen$path "
     case "$path" in
-      tracker | gates | gates.feat | gates.fix | tdd | secret-scan) no_value "$rest" "$n" "$path" ;;
+      tracker | gates | gates.feat | gates.fix | tdd | secret-scan | review) no_value "$rest" "$n" "$path" ;;
       secret-scan.test-paths) path_list "$rest" "$n" ;;
+      review.tool-rewrites) parse_rewrites "$rest" "$n" ;;
       tdd.enabled) parse_value "$rest" "$n" "$path" empty; tdd_enabled="$val" ;;
       tdd.command) parse_value "$rest" "$n" "$path" empty; tdd_command="$val" ;;
       tracker.statuses) no_value "$rest" "$n" "$path"; section=statuses ;;
@@ -682,6 +775,9 @@ cmd_tdd() {
 cmd_secret_scan() {
   if [ -z "$test_paths" ]; then say "secret-scan none"; else say "secret-scan test-paths $test_paths"; fi
 }
+
+# cmd_tool_rewrites: the list the file sets, or `default` without the key.
+cmd_tool_rewrites() { say "tool-rewrites ${tool_rewrites:-default}"; }
 
 # --- gh plumbing --------------------------------------------------------------
 
@@ -1074,6 +1170,14 @@ case "$sub" in
     config=/dev/stdin
     parse_config
     cmd_secret_scan
+    exit 0
+    ;;
+  tool-rewrites)
+    [ "$#" -eq 0 ] || usage
+    # The config text on stdin: no repo read, no gh.
+    config=/dev/stdin
+    parse_config
+    cmd_tool_rewrites
     exit 0
     ;;
   *) usage ;;

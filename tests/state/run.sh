@@ -358,7 +358,7 @@ same "$fx/feat-old-normal.md" "$f"
 # the unknown field message names TDD
 run init fix "$work/ib/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' 'Colour=red'
 expect_usage
-[[ "$out" == *"Humanize, TDD, Test paths)"* ]] || fail "the field list lacks TDD or Test paths"
+[[ "$out" == *"Humanize, TDD, Test paths, Tool rewrites)"* ]] || fail "the field list lacks TDD, Test paths or Tool rewrites"
 ok
 
 new_case "init: Test paths field"
@@ -397,6 +397,55 @@ expect_usage
 same "$fx/feat-old-normal.md" "$f"
 ok
 
+new_case "init: Tool rewrites field"
+# 'Tool rewrites=<list>' writes `- Tool rewrites: <list>` after the TDD line
+# (after the last field before it without one); no field writes the same file
+# as without it; a value that is no [..] list is refused.
+for sk in feat fix; do
+  for tdd in yes no; do
+    for val in '[]' '[go.work.sum]' '[a.lock, dir/b c.sum, go.work.sum]'; do
+      command rm -rf -- "$work/iw" "$work/iw0"
+      extra=()
+      if [ "$tdd" = yes ]; then extra=('TDD=make test'); fi
+      if [ "$sk" = feat ]; then
+        run init feat "$work/iw/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' "Tool rewrites=$val" ${extra[@]+"${extra[@]}"}
+        expect_ok ""
+        run init feat "$work/iw0/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' ${extra[@]+"${extra[@]}"}
+      else
+        run init fix "$work/iw/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' "Tool rewrites=$val" ${extra[@]+"${extra[@]}"}
+        expect_ok ""
+        run init fix "$work/iw0/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' ${extra[@]+"${extra[@]}"}
+      fi
+      expect_ok ""
+      ln=12
+      if [ "$tdd" = yes ]; then
+        ln=13
+        [ "$(sed -n 12p "$work/iw/feat-state.md")" = "- TDD: make test" ] || fail "$sk $val: TDD line moved"
+      fi
+      [ "$(sed -n "${ln}p" "$work/iw/feat-state.md")" = "- Tool rewrites: $val" ] || fail "$sk $val: no Tool rewrites line at $ln"
+      [ "$(sed "${ln}d" "$work/iw/feat-state.md")" = "$(cat "$work/iw0/feat-state.md")" ] || fail "$sk $val: more than that line differs"
+      ! grep -q '^- Tool rewrites:' "$work/iw0/feat-state.md" || fail "a field without being given"
+    done
+  done
+  for val in '' 'go.work.sum' '[go.work.sum' 'go.work.sum]' '['; do
+    command rm -rf -- "$work/ib"
+    if [ "$sk" = feat ]; then
+      run init feat "$work/ib/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' "Tool rewrites=$val"
+    else
+      run init fix "$work/ib/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' "Tool rewrites=$val"
+    fi
+    expect_error "Tool rewrites must be a [..] list, not: $val"
+    [ ! -e "$work/ib" ] || fail "$val: a refused init created something"
+  done
+done
+# set refuses it: it is fixed for the run.
+copy feat-old-normal.md rewrites-set.md
+run set "$f" 'Tool rewrites' '[]'
+expect_usage
+[[ "$out" == *"unknown field Tool rewrites"* ]] || fail "set took Tool rewrites"
+same "$fx/feat-old-normal.md" "$f"
+ok
+
 new_case "init fix: golden, defaults"
 # shellcheck disable=SC2016
 run init fix "$work/i2/feat-state.md" "It's broken" 'it crashes; then $(nothing) runs' \
@@ -420,8 +469,9 @@ names() {
   done
 }
 tmpl="$(names "$harness" '/^```markdown$/,/^## /p')"
-# every field init can write: Humanize only with Humanize=on, TDD and Test paths only when given
-run init fix "$work/i2h/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' Humanize=on 'TDD=make test' 'Test paths=e2e/'
+# every field init can write: Humanize only with Humanize=on, TDD, Test paths and
+# Tool rewrites only when given
+run init fix "$work/i2h/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' Humanize=on 'TDD=make test' 'Test paths=e2e/' 'Tool rewrites=[]'
 expect_ok ""
 init_names="$(names "$work/i2h/feat-state.md" '1,/^## /p')"
 [ -n "$tmpl" ] || fail "no template in harness.md"
@@ -1433,6 +1483,7 @@ snap
 run unchanged "$sf" "$tok"
 expect_ok "unchanged"
 [ ! -e "$sn/.git/logistics/snapshots/$tok" ] || fail "manifest left behind"
+[ ! -e "$sn/.git/logistics/snapshots/$tok.absent" ] || fail "record left behind"
 run report-path "$sf" 7-7b
 snap
 mkdir -p "$sn/specs/x/reports"
@@ -1501,6 +1552,390 @@ run snapshot "$work/nogit2/feat-state.md"
 expect_error "not in a git repo"
 run snapshot "$fx/not-state.md"
 expect_error "is not a state file"
+ok
+
+# --- put-back -------------------------------------------------------------------
+
+# pb_repo [<list>]: a fresh repo, $pb and its state file $pf (committed), with
+# go.work.sum, a.lock, run.sh (not executable) and other.txt committed; <list>
+# is the Tool rewrites field, none without it
+pbn=0
+pb_repo() {
+  pbn=$((pbn + 1))
+  pb="$work/pb$pbn"
+  pf="$pb/specs/x/feat-state.md"
+  git init -q -b main "$pb"
+  mkdir -p "$pb/specs/x"
+  {
+    printf '# /feat state: t\n\n- Branch: b Worktree: none\n- Size: small\n'
+    if [ $# -gt 0 ]; then printf -- '- Tool rewrites: %s\n' "$1"; fi
+    printf '\n## Log\n'
+  } >"$pf"
+  for p in go.work.sum a.lock run.sh other.txt; do printf 'base %s\n' "$p" >"$pb/$p"; done
+  git -C "$pb" add -A
+  git -C "$pb" commit -q -m init
+}
+# pb_snap: a snapshot, sets $tok
+pb_snap() {
+  run snapshot "$pf"
+  expect_rc 0
+  tok="$out"
+}
+# pb_back <want output>: put-back answers it and keeps the saved manifest
+pb_back() {
+  run put-back "$pf" "$tok"
+  expect_ok "$1"
+  [ -f "$pb/.git/logistics/snapshots/$tok" ] || fail "the saved manifest is gone"
+}
+pb_unchanged() {
+  run unchanged "$pf" "$tok"
+  expect_ok "${1:-unchanged}"
+}
+pb_base() {
+  [ "$(cat "$pb/$1")" = "base $1" ] || fail "$1 not restored"
+  [ -z "$(git -C "$pb" status --porcelain -- "$1")" ] || fail "$1 still differs"
+}
+
+new_case "put-back: a listed file modified, staged, deleted, mode changed, un-indexed"
+for how in modified staged deleted mode cached; do
+  pb_repo '[go.work.sum, run.sh]'
+  pb_snap
+  p=go.work.sum
+  case $how in
+    modified) printf 'more\n' >>"$pb/$p" ;;
+    staged) printf 'more\n' >>"$pb/$p"; git -C "$pb" add "$p" ;;
+    deleted) command rm -f "$pb/$p" ;;
+    mode) p=run.sh; chmod +x "$pb/$p" ;;
+    cached) git -C "$pb" rm -q --cached "$p" ;;
+  esac
+  pb_back "$p put back"
+  pb_base "$p"
+  [ ! -x "$pb/$p" ] || fail "$how: still executable"
+  pb_unchanged
+done
+ok
+
+new_case "put-back: a listed file created, untracked or staged, is removed"
+for how in untracked staged; do
+  pb_repo '[new.sum]'
+  pb_snap
+  printf 'new\n' >"$pb/new.sum"
+  if [ "$how" = staged ]; then git -C "$pb" add new.sum; fi
+  pb_back "new.sum removed (created during the review)"
+  [ ! -e "$pb/new.sum" ] || fail "$how: new.sum still there"
+  [ -z "$(git -C "$pb" status --porcelain)" ] || fail "$how: the index keeps it"
+  pb_unchanged
+done
+ok
+
+new_case "put-back: no field reads as [go.work.sum]; lines in path order"
+pb_repo
+pb_snap
+printf 'more\n' >>"$pb/go.work.sum"
+printf 'more\n' >>"$pb/a.lock"
+pb_back "go.work.sum put back"
+pb_base go.work.sum
+pb_unchanged "$(printf '%s\n' changed '- a.lock')"
+pb_repo '[go.work.sum, a.lock, z/new.sum]'
+pb_snap
+mkdir "$pb/z"
+printf 'new\n' >"$pb/z/new.sum"
+printf 'more\n' >>"$pb/go.work.sum"
+printf 'more\n' >>"$pb/a.lock"
+pb_back "$(printf '%s\n' 'a.lock put back' 'go.work.sum put back' 'z/new.sum removed (created during the review)')"
+pb_unchanged
+ok
+
+new_case "put-back: nothing when the token matches or the manifest is missing"
+pb_repo
+pb_snap
+pb_back ""
+pb_unchanged
+printf 'more\n' >>"$pb/go.work.sum"
+tok=000000000000
+run put-back "$pf" "$tok"
+expect_ok ""
+[ "$(tail -n 1 "$pb/go.work.sum")" = more ] || fail "touched without a manifest"
+pb_unchanged "$(printf '%s\n' changed '- paths unknown (no manifest for 000000000000); see git status')"
+ok
+
+new_case "put-back: bad token and argument count"
+run put-back "$pf"
+expect_usage
+run put-back "$pf" abc
+expect_usage
+run put-back "$pf" ABCDEF012345
+expect_usage
+run put-back "$pf" 000000000000 extra
+expect_usage
+run put-back "$fx/not-state.md" 000000000000
+expect_error "is not a state file"
+ok
+
+# pb_changed <path>...: `unchanged` names exactly these
+pb_changed() { pb_unchanged "$(printf '%s\n' changed "${@/#/- }")"; }
+# pb_is <path> <content>: the file holds it
+pb_is() { [ "$(cat "$pb/$1")" = "$2" ] || fail "$1 touched"; }
+# pb_sub: sub/go.sum committed in $pb
+pb_sub() {
+  mkdir "$pb/sub"
+  printf 'base sub\n' >"$pb/sub/go.sum"
+  git -C "$pb" add -A
+  git -C "$pb" commit -q -m sub
+}
+# pb_link_sub: sub/ replaced by a symlink to the same dir moved outside the repo
+pb_link_sub() {
+  command mv -f "$pb/sub" "$pb.outside"
+  ln -s "$pb.outside" "$pb/sub"
+}
+
+new_case "put-back: a listed file dirty before the review is never touched"
+for how in modified staged deleted untracked; do
+  for again in no yes; do
+    pb_repo '[go.work.sum, new.sum]'
+    p=go.work.sum
+    case $how in
+      modified) printf 'mine\n' >>"$pb/$p" ;;
+      staged) printf 'mine\n' >>"$pb/$p"; git -C "$pb" add "$p" ;;
+      deleted) command rm -f "$pb/$p" ;;
+      untracked) p=new.sum; printf 'mine\n' >"$pb/$p" ;;
+    esac
+    pb_snap
+    if [ "$again" = yes ]; then printf 'review\n' >>"$pb/$p"; fi
+    want="$(cat "$pb/$p" 2>/dev/null || echo absent)"
+    idx="$(git -C "$pb" ls-files -s)"
+    pb_back ""
+    [ "$(cat "$pb/$p" 2>/dev/null || echo absent)" = "$want" ] || fail "$how: $p touched"
+    [ "$(git -C "$pb" ls-files -s)" = "$idx" ] || fail "$how: the index changed"
+    if [ "$again" = yes ]; then pb_changed "$p"; else pb_unchanged; fi
+  done
+done
+ok
+
+new_case "put-back: an unlisted path is never touched"
+pb_repo
+pb_snap
+printf 'review\n' >>"$pb/other.txt"
+command rm -f "$pb/a.lock"
+printf 'new\n' >"$pb/x.new"
+pb_back ""
+pb_is other.txt "$(printf '%s\n' 'base other.txt' review)"
+[ ! -e "$pb/a.lock" ] || fail "a.lock restored"
+pb_is x.new new
+pb_changed a.lock other.txt x.new
+ok
+
+new_case "put-back: more than 10 paths, the listed file handled and out of the count"
+pb_repo
+pb_snap
+for i in 01 02 03 04 05 06 07 08 09 10 11 12; do printf '%s\n' "$i" >"$pb/f$i.txt"; done
+printf 'more\n' >>"$pb/go.work.sum"
+pb_back "go.work.sum put back"
+pb_base go.work.sum
+pb_unchanged "$(printf '%s\n' changed '- f01.txt' '- f02.txt' '- f03.txt' '- f04.txt' '- f05.txt' \
+  '- f06.txt' '- f07.txt' '- f08.txt' '- f09.txt' '- f10.txt' '- and 2 more')"
+ok
+
+new_case "put-back: a leaf symlink is replaced or removed, its target untouched"
+pb_repo '[go.work.sum, new.sum]'
+pb_snap
+printf 'outside\n' >"$pb.target"
+command rm -f "$pb/go.work.sum"
+ln -s "$pb.target" "$pb/go.work.sum"
+ln -s "$pb.target" "$pb/new.sum"
+pb_back "$(printf '%s\n' 'go.work.sum put back' 'new.sum removed (created during the review)')"
+[ ! -L "$pb/go.work.sum" ] || fail "still a link"
+pb_base go.work.sum
+[ ! -L "$pb/new.sum" ] && [ ! -e "$pb/new.sum" ] || fail "new.sum still there"
+[ "$(cat "$pb.target")" = outside ] || fail "the target was written"
+pb_unchanged
+# a symlink to a directory is a symlink too
+pb_snap
+mkdir "$pb.dir"
+printf 'kept\n' >"$pb.dir/kept"
+command rm -f "$pb/go.work.sum"
+ln -s "$pb.dir" "$pb/go.work.sum"
+pb_back "go.work.sum put back"
+pb_base go.work.sum
+[ "$(cat "$pb.dir/kept")" = kept ] || fail "the target dir was touched"
+ok
+
+new_case "put-back: a leaf directory with a file in it is left alone"
+pb_repo '[go.work.sum, new.sum]'
+pb_snap
+command rm -f "$pb/go.work.sum"
+mkdir "$pb/go.work.sum" "$pb/new.sum"
+printf 'x\n' >"$pb/go.work.sum/x"
+printf 'y\n' >"$pb/new.sum/y"
+pb_back ""
+pb_is go.work.sum/x x
+pb_is new.sum/y y
+pb_changed go.work.sum go.work.sum/x new.sum/y
+ok
+
+new_case "put-back: a parent replaced by a symlink or a file; the other files still handled"
+for how in link file; do
+  pb_repo '[a.lock, go.work.sum, sub/go.sum]'
+  pb_sub
+  pb_snap
+  if [ "$how" = link ]; then
+    pb_link_sub
+    printf 'review\n' >>"$pb.outside/go.sum"
+  else
+    command rm -rf -- "$pb/sub"
+    printf 'a file\n' >"$pb/sub"
+  fi
+  printf 'more\n' >>"$pb/a.lock"
+  printf 'more\n' >>"$pb/go.work.sum"
+  pb_back "$(printf '%s\n' 'a.lock put back' 'go.work.sum put back')"
+  pb_base a.lock
+  pb_base go.work.sum
+  if [ "$how" = link ]; then
+    [ -L "$pb/sub" ] || fail "the link was replaced"
+    [ "$(cat "$pb.outside/go.sum")" = "$(printf '%s\n' 'base sub' review)" ] || fail "written through the link"
+  else
+    pb_is sub 'a file'
+  fi
+  pb_changed sub sub/go.sum
+done
+ok
+
+new_case "put-back: .git/index.lock: nothing restored or removed, no line"
+pb_repo '[go.work.sum, new.sum]'
+pb_snap
+printf 'more\n' >>"$pb/go.work.sum"
+printf 'new\n' >"$pb/new.sum"
+: >"$pb/.git/index.lock"
+pb_back ""
+pb_is go.work.sum "$(printf '%s\n' 'base go.work.sum' more)"
+pb_is new.sum new
+pb_changed go.work.sum new.sum
+command rm -f "$pb/.git/index.lock"
+ok
+
+new_case "put-back: a .gitignore changed: a file there before is kept, others restored"
+for how in modified created nested deleted; do
+  pb_repo '[go.work.sum, new.sum]'
+  printf 'new.sum\n' >"$pb/.gitignore"
+  if [ "$how" = created ]; then printf 'new.sum\n' >"$pb/.git/info/exclude"; command rm -f "$pb/.gitignore"; fi
+  git -C "$pb" add -A
+  git -C "$pb" commit -q --allow-empty -m ignore
+  # there before the review, ignored
+  printf 'mine\n' >"$pb/new.sum"
+  pb_snap
+  case $how in
+    modified) printf '# nothing\n' >"$pb/.gitignore" ;;
+    created) : >"$pb/.git/info/exclude"; printf '*.log\n' >"$pb/.gitignore" ;;
+    nested) mkdir "$pb/d"; printf '*.log\n' >"$pb/d/.gitignore"; printf '# nothing\n' >"$pb/.gitignore" ;;
+    deleted) command rm -f "$pb/.gitignore" ;;
+  esac
+  printf 'more\n' >>"$pb/go.work.sum"
+  pb_back "go.work.sum put back"
+  pb_is new.sum mine
+  pb_base go.work.sum
+  run unchanged "$pf" "$tok"
+  grep -qxF -- '- new.sum' <<<"$out" || fail "$how: new.sum not named"
+done
+ok
+
+new_case "put-back: an ignored listed file there before is never removed"
+for how in changed forced excluded selfignored; do
+  pb_repo '[go.work.sum, new.sum]'
+  if [ "$how" = selfignored ]; then
+    # ignores itself: it has no record in either manifest
+    printf '.gitignore\nnew.sum\n' >"$pb/.gitignore"
+  else
+    printf 'new.sum\n' >"$pb/.git/info/exclude"
+  fi
+  printf 'mine\n' >"$pb/new.sum"
+  pb_snap
+  printf 'review\n' >>"$pb/new.sum"
+  case $how in
+    forced) git -C "$pb" add -f new.sum ;;
+    excluded) : >"$pb/.git/info/exclude" ;;
+    selfignored) command rm -f "$pb/.gitignore" ;;
+  esac
+  pb_back ""
+  pb_is new.sum "$(printf '%s\n' mine review)"
+  if [ "$how" = changed ]; then pb_unchanged; else pb_changed new.sum; fi
+done
+ok
+
+new_case "put-back: a listed file created during the review is removed, ignore rules or not"
+for how in forced gitignore; do
+  pb_repo '[new.sum]'
+  if [ "$how" = forced ]; then printf 'new.sum\n' >"$pb/.git/info/exclude"; fi
+  pb_snap
+  printf 'new\n' >"$pb/new.sum"
+  if [ "$how" = forced ]; then
+    git -C "$pb" add -f new.sum
+  else
+    printf '*.log\n' >"$pb/.gitignore"
+  fi
+  pb_back "new.sum removed (created during the review)"
+  [ ! -e "$pb/new.sum" ] || fail "$how: new.sum still there"
+  if [ "$how" = forced ]; then pb_unchanged; else pb_changed .gitignore; fi
+done
+ok
+
+new_case "put-back: a snapshot with no record of the missing files removes nothing"
+pb_repo '[go.work.sum, new.sum]'
+pb_snap
+[ -f "$pb/.git/logistics/snapshots/$tok.absent" ] || fail "no record saved"
+# as a snapshot taken by an older version
+command rm -f "$pb/.git/logistics/snapshots/$tok.absent"
+printf 'more\n' >>"$pb/go.work.sum"
+printf 'new\n' >"$pb/new.sum"
+pb_back "go.work.sum put back"
+pb_is new.sum new
+pb_changed new.sum
+[ ! -e "$pb/.git/logistics/snapshots/$tok.absent" ] || fail "record left behind"
+ok
+
+new_case "put-back: a file listed only after the snapshot is not removed"
+pb_repo '[go.work.sum]'
+printf 'new.sum\n' >"$pb/.git/info/exclude"
+printf 'mine\n' >"$pb/new.sum"
+pb_snap
+sed 's/^- Tool rewrites: .*/- Tool rewrites: [new.sum]/' "$pf" >"$pf.tmp"
+command mv -f "$pf.tmp" "$pf"
+: >"$pb/.git/info/exclude"
+pb_back ""
+pb_is new.sum mine
+pb_changed new.sum
+[ ! -e "$pb/.git/logistics/snapshots/$tok.absent" ] || fail "record left behind"
+ok
+
+new_case "put-back: a post-checkout hook does not run"
+pb_repo
+printf '#!/bin/sh\ntouch "%s"\n' "$pb.hook-ran" >"$pb/.git/hooks/post-checkout"
+chmod +x "$pb/.git/hooks/post-checkout"
+pb_snap
+printf 'more\n' >>"$pb/go.work.sum"
+pb_back "go.work.sum put back"
+[ ! -e "$pb.hook-ran" ] || fail "the hook ran"
+# the hook does run on a plain checkout
+git -C "$pb" checkout -q HEAD -- go.work.sum
+[ -e "$pb.hook-ran" ] || fail "the hook never runs: the case proves nothing"
+ok
+
+new_case "put-back: a [] list handles nothing"
+pb_repo '[]'
+pb_snap
+printf 'more\n' >>"$pb/go.work.sum"
+pb_back ""
+pb_is go.work.sum "$(printf '%s\n' 'base go.work.sum' more)"
+pb_changed go.work.sum
+ok
+
+new_case "put-back: a malformed Tool rewrites field is an error, nothing touched"
+pb_repo 'go.work.sum'
+pb_snap
+printf 'more\n' >>"$pb/go.work.sum"
+run put-back "$pf" "$tok"
+expect_error "Tool rewrites must be a [..] list, not: go.work.sum"
+pb_is go.work.sum "$(printf '%s\n' 'base go.work.sum' more)"
+pb_changed go.work.sum
 ok
 
 # --- find -----------------------------------------------------------------------

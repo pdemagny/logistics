@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [!] tool rewrite: go.work.sum put back
+- [!] 7 Code review — 7-7a+7b.md: Wrote item 2 is not absolute
+- [x] 7 Code review [hard] — 7-7a+7b.md: Wrote item 2 is not absolute

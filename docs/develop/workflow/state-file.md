@@ -58,6 +58,14 @@ The `Test paths:` header field, after `TDD:`, holds the repository's
 writes it once and `set` refuses it; `ship.sh` hands it to every scan of a
 ship. A `rebase` ignores it and reads the default branch's list.
 
+The `Tool rewrites:` header field holds the `review.tool-rewrites` list of a
+repository that set one ([Files your tools
+rewrite](../../use/configure/tool-rewrites.md)), after `TDD:`, as `[]` or
+`[<path>, <path>]`. No line means the default, `[go.work.sum]`, so an older
+state file reads as the default. `state.sh init` writes it once and `set`
+refuses it, so the run keeps its list to its end; `state.sh put-back` reads it
+at each review's boundary.
+
 With TDD on, an implementer's who-line may carry one count sub-line,
 `    - test first: passed first <p>, guard <g>`, written when either count
 is above 0 (`<g>` is 0 outside a story). Those tests are not Not verified
@@ -183,6 +191,17 @@ gate replaces what the soft line it overrode had logged.
   as before.
 
 ## Resume, and tests already red
+
+A file that the review's boundary put back before it decided gets one line,
+ahead of the lines of that decision:
+
+```markdown
+- [!] tool rewrite: go.work.sum put back
+- [!] tool rewrite: go.work.sum removed (created during the review)
+```
+
+It has no sub-lines and no gate tag, and no query of the Log reads it
+(`step.sh` steps over it when it looks for an earlier reformat turn).
 
 `resume` reads the tags and the `answer:` lines, so an answered gate is
 never asked again and an amend it led to is not redone. A gate the user

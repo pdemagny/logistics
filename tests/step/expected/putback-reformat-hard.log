@@ -1,0 +1,7 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [!] tool rewrite: go.work.sum put back
+- [x] 7 Code review [hard] — unparsable: 7-7a+7b-2.md: line 6 (Security (7b)) — not a "- " item at column 0

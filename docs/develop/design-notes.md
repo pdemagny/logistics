@@ -82,7 +82,9 @@ Two other shapes were considered:
   file only, by instruction, checked by `state.sh snapshot`/`unchanged`
   around each batch (a change elsewhere, the state file aside, is a hard
   gate); their Bash is for
-  git and grep only, by instruction.
+  git and grep only, by instruction. A file a tool rewrites by itself
+  (`go.work.sum`) is put back first when it was clean at the snapshot
+  (`state.sh put-back`), so it is no gate.
 - **`effort` in an inline skill's frontmatter** has no documented duration,
   so effort is set only on subagents.
 

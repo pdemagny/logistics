@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 5 Tasks
+# /feat state: Test feature
+--
+- [!] tool rewrite: go.work.sum put back
+- [x] 4 Design review [soft] — auto-applied none
+    - spec assumptions: kept as recommended

@@ -128,9 +128,10 @@ what you add to each prompt, and what each gate message shows.
    - `kind: brief`: say the brief's path (`brief:`). Keep for phase 2
      `brief:`, `brief in checkout:`, `title:`, `size:`, `short name:`,
      `map:`, `issue:`, `hooks allowed:`, the `skill` lines, `gates:`,
-     `humanize:`, `tdd:` and `test paths:`; `board:`, `gates:`, `gates
-     shown:`, `humanize:`, `tdd:`, `test paths:` and `default:` for step 4
-     (harness, Gates in force, Humanize, TDD, Secret scan).
+     `humanize:`, `tdd:`, `test paths:` and `tool rewrites:`; `board:`,
+     `gates:`, `gates shown:`, `humanize:`, `tdd:`, `test paths:`, `tool
+     rewrites:` and `default:` for step 4 (harness, Gates in force,
+     Humanize, TDD, Secret scan, Tool rewrites).
    - `kind: resume`: run steps 2 and 3, then the harness's Resume.
    - `kind: rebase`: run steps 2 and 3 (no step 4: `rebase` makes no board
      moves), then read `<this skill's base dir>/references/rebase.md` and
@@ -158,8 +159,10 @@ what you add to each prompt, and what each gate message shows.
    run's board moves go to that board. A `gates:` line other than `none`:
    show its `gates shown:` value (harness, Gates in force); a `humanize: on` line too (harness,
    Humanize), a `tdd:` line as `TDD on: <command> (from
-   origin/<default>:.logistics.yml)` (harness, TDD), and a `test paths:`
-   line (harness, Secret scan). Then the building move (phases 2–6;
+   origin/<default>:.logistics.yml)` (harness, TDD), a `test paths:`
+   line (harness, Secret scan), and a `tool rewrites:` line as `Files put
+   back after reviews (from origin/<default>:.logistics.yml): <list>`
+   (harness, Tool rewrites). Then the building move (phases 2–6;
    review from phase 7), its own `set-status` call. On resume, run `check`
    here: exit ≠ 0 → stop and show its line; a line starting `tracker:
    off` → no board moves this run (harness, Board moves).
@@ -179,10 +182,11 @@ what you add to each prompt, and what each gate message shows.
    'Worktree=<path>' 'Size=<size>' 'Current phase=2 Specify'
    'Conventions=<…>' 'Allowed Spec Kit hooks=<…>' 'Map=<…>' 'Issue=<…>'
    'Gates=<gates:>' ['Humanize=on'] ['TDD=<tdd:>']
-   ['Test paths=<test paths:>']` (`'Humanize=on'` only
-   when setup printed `humanize: on`, `'TDD=<tdd:>'` and `'Test paths=…'`
-   only when it printed `tdd:` and `test paths:`, a `'` in a value written
-   `'\''`; the brief's title and lines go into it), then `S log` of the setup
+   ['Test paths=<test paths:>'] ['Tool rewrites=<tool rewrites:>']`
+   (`'Humanize=on'` only when setup printed `humanize: on`, `'TDD=<tdd:>'`,
+   `'Test paths=…'` and `'Tool rewrites=…'` only when it printed `tdd:`,
+   `test paths:` and `tool rewrites:`, a `'` in a value written `'\''`;
+   the brief's title and lines go into it), then `S log` of the setup
    line `- [x] 0 Setup — …` and any `[!]` lines kept so far, then `T feat
    '<state file>' setup`, joined with `&&`. It prints the specifier's
    spawn. Exit ≠ 0 before `S init`: show the script's last line and stop.

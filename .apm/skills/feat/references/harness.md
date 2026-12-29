@@ -199,7 +199,7 @@ next spawn; you write the gate message and make the spawns.
 - At a boundary never read a report file or an `inputs:` file (continued
   spawns included), and never run `ls -d`, `git
   merge-base`, `git add -N`, `story.sh`, `refused-base`, `report-path`,
-  `snapshot` or `unchanged`: `step.sh` does.
+  `snapshot`, `put-back` or `unchanged`: `step.sh` does.
 
 ## Reported files
 
@@ -267,6 +267,15 @@ every spawn it changes.
 `'TDD=<command>'` (a `'` written `'\''`); no line, no argument. It is fixed
 for the run like the gates: `step.sh` reads it from the state file and
 prints every spawn it changes.
+
+**Tool rewrites.** Setup's `tool rewrites:` line, when printed, is shown in
+one line: `Files put back after reviews (from
+origin/<default>:.logistics.yml): <list>`, and goes to `S init` as `'Tool
+rewrites=<list>'`; no line, no argument. It is fixed for the run like the
+gates. After each batch of reviewers, `step.sh` puts back the listed files
+the review changed that were clean before it, removes those it created, and
+logs one line each; it reads the list from the state file, `[go.work.sum]`
+without the field.
 
 **Design problems.** The reason `design problem` (on its own or after a
 prefix) means the implementer reported a blocker: the work can't be
@@ -407,6 +416,7 @@ the state file with Edit or Write.
 - Humanize: on <this line only when setup printed humanize: on>
 - TDD: <command> <this line only when setup printed tdd:>
 - Test paths: <patterns> <this line only when setup printed test paths:>
+- Tool rewrites: <list> <this line only when setup printed tool rewrites:>
 
 ## <the *input section*>
 
