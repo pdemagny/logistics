@@ -3,4 +3,5 @@
 - Current phase: 8 Ship
 # /feat state: Test feature
 --
-- [x] 8 Ship [hard] — ship blocked
+- [x] 8 Ship [hard] — ship blocked: secret scan on a file
+    - blocked: src/new.sh:2: key-literal

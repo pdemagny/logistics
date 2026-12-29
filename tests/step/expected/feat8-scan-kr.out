@@ -1,0 +1,3 @@
+hard:
+- known red on @BASE@: tests/a.sh
+answer call:	8-fixes	@TOP@/specs/x/reports/8-fixes.md	sum=8-fixes.md:@SUM@

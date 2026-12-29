@@ -70,7 +70,7 @@ at once, even with checks failing, and shows each `blocks:` line. Running
 the same instructions again would hit the same wall, so it needs a
 decision:
 
-- after a `/feat` story or its review fixes, `changed` with your decision
+- after a `/feat` story, its review fixes or its ship fixes, `changed` with your decision
   ("flatten the lists, nesting is out of scope"): the implementer runs
   again with it and the blocker;
 - `back to N` when an earlier step is wrong: the tasks or the plan in
@@ -100,6 +100,12 @@ are logged with your reason and never proposed again. You can also say:
 | `stop`                         | pause; the state file keeps everything                       |
 
 Silence or an ambiguous answer is not taken as approval.
+
+**A ship stopped by the secret scan on a file** also takes `changed`, with
+what to change: a fresh agent rewrites the fixture and the run ships again.
+Name the hits by `<file>:<line>` and never type the value: your answer is
+logged in the state file, which is pushed
+([The secret scan](../configure/secret-scan.md#when-a-ship-stops)).
 
 **Answer within the hour when you can.** After an hour the prompt cache
 expires and the next call re-processes the whole context. Back later?

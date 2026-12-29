@@ -29,8 +29,10 @@ with no Spec Kit and no subagent. Installed as a plugin, it is
    the brief. When the change touches a contract other files read (a
    report format, a mirrored table, a schema), one fresh code reviewer
    reads it; it stops for you only on a judgement call.
-4. **Ship**: secret scan, one commit with the brief, rebase on main, push,
-   PR with `Closes #N`.
+4. **Ship**: secret scan, one commit with the brief, rebase on main, the
+   scan again, push, PR with `Closes #N`. Obvious fakes are let through and
+   listed in the PR body, with your project's `test-paths` if it sets any
+   ([The secret scan](../configure/secret-scan.md)).
 
 It stays tiny on purpose: one reading of the ask, no design choice, about
 10 files and 300 lines at most, nothing touching auth, secrets, personal

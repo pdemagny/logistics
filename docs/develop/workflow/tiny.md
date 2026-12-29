@@ -40,6 +40,13 @@ create-issue` reads it as it reads a brief.
 gate and `review` when Check starts, both only with an issue; `Closes #N`
 in the PR. A failed move is shown and never blocks.
 
+**Secret scan**: Frame reads `test-paths` from `origin/<default>` through
+`tracker.sh secret-scan`, shows it and stops on a bad value before any edit.
+Ship runs `secret-scan.sh` with it twice: on the staged files before the
+commit, and on the lines the PR adds after the rebase. The second run's
+let-through hits go in the PR body, the first 50, then a count per file
+([The secret scan](../../use/configure/secret-scan.md)).
+
 **Fresh review**, only when the diff changes a contract other files read
 (a report format, a mirrored table, a schema, a script's output):
 `feat-code-reviewer`, sonnet · medium, lens 7a, with the tiny brief as the

@@ -89,7 +89,8 @@ data (exit 0 go on, 1 stop with a `stop:` line, 2 could not run):
   allowed hook whose skill can't be found, or (`/fix`) a missing bug skill
   stops the run. The coordinator shows the gates in force, when
   any is set ([Configuring the gates](_index.md#configuring-the-gates)), and writes
-  them into the state file's `Gates:` field.
+  them into the state file's `Gates:` field. The secret scan's `test-paths`
+  are read, shown and kept the same way (`Test paths:`).
 
 The coordinator then reads `CLAUDE.md`/`AGENTS.md` and project memory (they
 override the skill).
@@ -360,7 +361,7 @@ check twice, a path on the report's `Wrote:` line that is not on disk, or
 no `Not verified:` line. The PR body groups the findings as applied
 without asking, decided without asking (each decision a project's
 `soft` let through, with what was done and why, and each design note no gate
-showed, with its story or `review fixes`), picked by you, and not applied
+showed, with its story, `review fixes` or `ship fixes`), picked by you, and not applied
 (with the reason). The notes are listed when code review was skipped too.
 
 `feat-implementer` in fix mode applies the fixes: bugs and security, then
@@ -391,19 +392,23 @@ whatever their branches are called. The branch keeps its `<short-name>`.
 It commits by the notes, in their order (the shipper follows the
 project's rules; default: `docs(specs)` then `feat(scope)` with its docs;
 `perf` and `refactor` only when separable), staging only the paths each
-commit lists and never `reports/`, scans the staged lines for secrets
-before each commit, and rebases onto `origin/<default>`. A commit message
+commit lists and never `reports/`, and rebases onto `origin/<default>`.
+Before the first commit it scans everything the commits will hold at once,
+so one stop names every hit, and writes the obvious fakes it let through
+into the state file's Log. A commit message
 holding a closing keyword or a secret is refused. A stop in `prepare`
 puts the tree back as it found it: nothing committed, nothing staged.
 
 `ship.sh publish` folds the check fixes into their commits, checks the
 number again and, if another PR took it meanwhile, renumbers and folds the
 change into the unpushed commits, scans the lines it is about to push for
-secrets, pushes, and opens a non-draft PR titled with the main commit,
-with the brief, accepted design changes, review results and numbers, a
+secrets, then each commit of the branch against its parent (a value a later
+commit removed would still be published), pushes, and opens a non-draft PR titled with the main commit,
+with the brief, accepted design changes, review results and numbers, what
+the scan let through (50 hits at most, then the count of the rest), a
 `Not verified` section (the logged items the shipper's own checks did not
 cover, red runs aside, and its own unrun checks, or `none`), a link to the state file and `Closes #N`. It runs
-the same secret rules over the PR body before pushing, and never pushes
+the secret rules, strict there, over the rest of the PR body before pushing, and never pushes
 the default branch. A stop after the push (a `gh` failure) can be retried
 with `publish` alone. If the session blocks the call, the shipper returns
 one `! cd … && bash … ship.sh prepare … && bash … ship.sh publish …`
@@ -413,6 +418,19 @@ nothing is pushed: `/feat` shows its `! spec-number: error: …` line as an
 error and sets the state file back to `8 Ship`, so `/feat resume` picks
 the run up again. Resume also skips a run whose branch has a merged or
 closed PR. Never merges.
+
+A scan stop on a file (`ship blocked: secret scan on a file`, each hit a
+`blocked:` sub-line) also takes `changed`: a fresh `feat-implementer` in
+fix mode applies your instructions to those places and the lines that must
+follow, then the shipper runs again with its checks, with no second code
+review. Its failing checks go back once, then stop at the `8 ship fixes`
+gate; a blocker in its report stops there at once, and its notes go in the
+PR body as the review fixes' do. There, `changed` starts a new round,
+`approved` ships as it is, `back to 8` gives the same instructions to a
+fresh implementer, and an earlier `back to N` and `stop` work as anywhere. Every other block, a value found
+only in the branch's history included, takes no `changed`. The rules, the
+test paths and the listing: [The secret
+scan](../../use/configure/secret-scan.md).
 
 If main moved since the phase's base check and the shipper's rebase
 conflicts, it aborts the rebase, pushes nothing and reports `PR: conflict`

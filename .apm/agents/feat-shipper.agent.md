@@ -88,7 +88,10 @@ file's dir.
      yourself, `PR: blocked` and `Command for the user: ! <that line>`.
    - Exit 1: the printed report is the result. When its `!` line is `!
      ship: notes: …` or `! secret scan: commit <k> …`, fix the notes and
-     run `prepare` again, once.
+     run `prepare` again, once. A `! secret scan: <file>:<line> …` line
+     (it may name several hits) or a `! secret scan: history: …` one,
+     from `prepare` or `publish`, is the result as it is: never edit the
+     file or the history to get past it.
    - Exit 0: it prints `Prepared:`, `Notes:` (the notes' path from here
      on: the script may have numbered the dir), `Commits:` and `Left
      uncommitted:`. Go on.

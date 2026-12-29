@@ -1,0 +1,3 @@
+hard:
+- checks fail after retry: bash tests/a.sh
+answer call:	8-fixes	@TOP@/specs/x/reports/8-fixes-2.md	sum=8-fixes-2.md:@SUM@

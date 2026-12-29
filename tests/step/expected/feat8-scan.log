@@ -1,0 +1,8 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 8 Ship
+# /feat state: Test feature
+--
+- [x] 8 Ship [hard] — ship blocked: secret scan on a file
+    - blocked: src/login.go:14: key-literal
+    - blocked: config/dev.env:3: github-token

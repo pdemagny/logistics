@@ -850,12 +850,14 @@ token_of() {
     feat:'7 Code review') TK=7; size_col; if [[ $SC != small ]]; then TK=7e; fi ;;
     feat:'7 review fixes') TK=7-fixes ;;
     feat:'8 Ship') TK=8 ;;
+    feat:'8 ship fixes') TK=8-fixes ;;
     fix:'1 Assess') TK=1 ;;
     fix:'2 Fix') TK=2 ;;
     fix:'3 Test') TK=3 ;;
     fix:'4 Code review') TK=4 ;;
     fix:'4 implementer') TK=4-fixes ;;
     fix:'5 Ship') TK=5 ;;
+    fix:'5 implementer') TK=5-fixes ;;
     *:move) TK=move ;;
   esac
   N=${1%% *}
@@ -873,12 +875,14 @@ phase_head() {
     feat:7 | feat:7e) PH='7 Code review' ;;
     feat:7-fixes) PH='7 review fixes' ;;
     feat:8) PH='8 Ship' ;;
+    feat:8-fixes) PH='8 ship fixes' ;;
     fix:1) PH='1 Assess' ;;
     fix:2) PH='2 Fix' ;;
     fix:3) PH='3 Test' ;;
     fix:4) PH='4 Code review' ;;
     fix:4-fixes) PH='4 implementer' ;;
     fix:5) PH='5 Ship' ;;
+    fix:5-fixes) PH='5 implementer' ;;
     *) PH=move ;;
   esac
 }
@@ -911,6 +915,10 @@ open_gate() {
         '- [!] move — git fetch failed'*) ;;
         '- [!] '[0-9]* | '- [!] move — '*) OG_RC=1 ;;
         '- [!] '*) ;;
+        # a parsed report's who-line and lists stand between its failed check
+        # and the ship fixes' gate
+        '    '* | '- [x] 8 ship fixes — '* | '- [x] known red — on '*)
+          if [[ $OG_TOKEN != 8-fixes || -n ${LT[j]} ]]; then break; fi ;;
         *) break ;;
       esac
     done
@@ -1830,12 +1838,12 @@ role_of() {
     feat:3) ROLE=planner ROW=3 AGENT=planner ;;
     feat:5) ROLE=tasker ROW=5 AGENT=tasker ;;
     feat:6) ROW=6 AGENT=implementer MODE=story ;;
-    feat:7-fixes) ROW=6 AGENT=implementer MODE=fix ;;
+    feat:7-fixes | feat:8-fixes) ROW=6 AGENT=implementer MODE=fix ;;
     feat:8) ROW=8 AGENT=shipper ;;
     fix:1) ROW=1 AGENT=assess ;;
     fix:2) ROW=2 AGENT=implementer MODE=bug ;;
     fix:3) ROW=3 AGENT=test ;;
-    fix:4-fixes) ROW=2 AGENT=implementer MODE=fix ;;
+    fix:4-fixes | fix:5-fixes) ROW=2 AGENT=implementer MODE=fix ;;
     fix:5) ROW=5 AGENT=shipper ;;
     feat:move | feat:repair) ROW=6 AGENT=implementer MODE=rebase ;;
     fix:move | fix:repair) ROW=2 AGENT=implementer MODE=rebase ;;
@@ -2197,7 +2205,7 @@ enter() {
 }
 
 # not_verified_lists: NVL = the latest not-verified list of each implementer
-# who (stories, review fixes; /fix: since the latest back to), without the
+# who (stories, review and ship fixes; /fix: since the latest back to), without the
 # red-run items log_who adds: no ship-time check can repeat a red run, so
 # they stay at the gate. TF_NR = the red runs not run those items count;
 # TF_PF, TF_G = the tests passed first and the guards of the count lines
@@ -2212,7 +2220,7 @@ not_verified_lists() {
     # a gate line of the same head is no who-line
     [[ -z ${LT[i]} ]] || continue
     case ${LG[i]} in
-      '- [x] 6 US'*' — not verified:'* | '- [x] 7 review fixes — '* | '- [x] 2 implementer — not verified:'* | '- [x] 4 implementer — '*) ;;
+      '- [x] 6 US'*' — not verified:'* | '- [x] 7 review fixes — '* | '- [x] 8 ship fixes — '* | '- [x] 2 implementer — not verified:'* | '- [x] 4 implementer — '* | '- [x] 5 implementer — '*) ;;
       *) continue ;;
     esac
     head_of "$i"
@@ -2560,7 +2568,9 @@ next_step() {
     feat:'6 Implement'*) next_story ;;
     feat:'7 Code review'*)
       if owed_fixes '7 Code review' '7 review fixes'; then spawn_fixes "${AP[@]}"; else review_batch; fi ;;
-    feat:'8 Ship'* | feat:'done (shipping)' | fix:'5 Ship'* | fix:'done (shipping)') enter_ship ;;
+    feat:'8 Ship'* | fix:'5 Ship'*)
+      if ship_fixes && owed_after "$SFW"; then spawn_ship_fixes; else enter_ship; fi ;;
+    *:'done (shipping)') enter_ship ;;
     fix:'1 Assess'*)
       spawn_row 1 assess 1-assess
       slist 'approved commands' ${FA_CMDS[@]+"${FA_CMDS[@]}"}
@@ -2572,9 +2582,11 @@ next_step() {
     fix:'3 Test'*)
       spawn_row 3 test 3-test
       st cycle "$SF"
+      # the ship fixes' line this call logs is not in the file yet
+      latest_who
+      if [[ $WHO_HEAD == '5 implementer' ]]; then ST='after review fixes'; fi
       skey cycle "$ST"
       kr_ok_key
-      latest_who
       slist 'not verified items' ${NV[@]+"${NV[@]}"}
       slist 'approved commands' ${FA_CMDS[@]+"${FA_CMDS[@]}"}
       sinputs
@@ -2590,15 +2602,18 @@ next_step() {
 # for the phase 3 tester: without the red-run items, each `red run of <test>
 # → not run (…)` (who_items already leaves the count lines out):
 # a red run can't be repeated once the fix exists (the code review judges
-# them; the shipper gets their counts, not_verified_lists)
+# them; the shipper gets their counts, not_verified_lists). WHO_HEAD = that
+# line's head ("" when there is none)
 latest_who() {
   local i it kept=()
-  NV=()
+  NV=() WHO_HEAD=
   back_cut
   for (( i = ${#LG[@]} - 1; i >= R0; i-- )); do
     [[ -z ${LT[i]} ]] || continue
     case ${LG[i]} in
-      '- [x] 2 implementer — '* | '- [x] 4 implementer — '*)
+      '- [x] 2 implementer — '* | '- [x] 4 implementer — '* | '- [x] 5 implementer — '*)
+        head_of "$i"
+        WHO_HEAD=$HD
         who_items "$i"
         for it in ${NV[@]+"${NV[@]}"}; do
           case $it in
@@ -2694,7 +2709,7 @@ fail_items() {
 # goes on (its automatic retry included) logs its notes,
 #   - [x] <phase> notes — <source>: <n>
 #       - note: <text>
-# <source> being `US<n>` (the report's key) or `review fixes`. A gate that
+# <source> being `US<n>` (the report's key), `review fixes` or `ship fixes`. A gate that
 # shows notes logs each as a `    - note shown: <text>` sub-line instead: the
 # PR lists the first kind minus the second (state.sh review-summary). On a
 # /fix security bug the Log, which the PR commits, gets the counts only.
@@ -2727,7 +2742,9 @@ live_notes() {
         if (( m <= $1 )); then DP_L=() cut=-1; fi ;;
       '    - answer: '*)
         case $1:$h in
-          "$1:$1 $2" | '6:6 Implement' | '4:4 implementer') DP_L=() cut=-1 ;;
+          "$1:$1 $2" | '6:6 Implement' | '4:4 implementer' | '5:5 implementer') DP_L=() cut=-1 ;;
+          # a changed there starts the ship fixes again
+          '8:8 Ship' | '5:5 Ship') DP_L=() cut=-1 ;;
         esac ;;
     esac
   done
@@ -2807,6 +2824,7 @@ shown_override() {
         break
       done ;;
     feat:'7 review fixes' | fix:'4 implementer') src='review fixes' ;;
+    feat:'8 ship fixes' | fix:'5 implementer') src='ship fixes' ;;
   esac
   [[ -n $src ]] || return 0
   live_notes "${OG_HEAD%% *}" "$src"
@@ -3716,6 +3734,26 @@ spawn_fixes() {
   bline "$t" "$RPATH"
 }
 
+# spawn_ship_fixes: the fix-mode implementer after `changed` at the ship gate,
+# or `changed` or back to the ship phase at the ship fixes' own (ship_fixes set CHW and HITS; FAILS: a retry's)
+spawn_ship_fixes() {
+  local t=8-fixes
+  if [[ $SKILL == feat ]]; then
+    spawn_row 6 fix 8-fixes
+    skey who 'ship fixes'
+  else
+    t=5-fixes
+    spawn_row 2 fix 5-fixes
+    skey who implementer
+  fi
+  slist instructions "$CHW"
+  slist 'secret hits' ${HITS[@]+"${HITS[@]}"}
+  kr_key
+  if (( ${#FAILS[@]} )); then slist failures "${FAILS[@]}"; fi
+  sinputs
+  bline "$t" "$RPATH"
+}
+
 # amend_spawn <continue id | ""> <apply line>...: the planner amend after gate 4
 amend_spawn() {
   local c=$1
@@ -4036,26 +4074,47 @@ review_boundary() {
   review_gate "$tok"
 }
 
+# changed_at <i>: CHW = the words of entry i's `changed` answer; 1 when it has
+# none
+changed_at() {
+  local j
+  CHW=
+  subs_of "$1"
+  for j in ${SUBS[@]+"${SUBS[@]}"}; do
+    [[ ${LG[j]} == '    - answer: changed (user: "'* ]] || continue
+    CHW=${LG[j]#'    - answer: changed (user: "'}
+    CHW=${CHW%'")'}
+    return 0
+  done
+  return 1
+}
+
 # fixes_start <gate head> <who>: FXS = the index the fix-mode work starts
-# after (the gate, or a later hard <who> gate answered changed)
+# after (the gate, or a later <who> gate, hard or overridden, answered changed;
+# or back to the ship phase, which only the ship fixes' gate takes), FXW = the
+# gate whose changed answer has the words to apply
 fixes_start() {
   local i
+  ship_phase
   latest_gate "$1"
-  FXS=$LGI
+  FXS=$LGI FXW=$LGI
   (( FXS >= 0 )) || return 0
   for (( i = FXS + 1; i < ${#LG[@]}; i++ )); do
-    [[ ${LT[i]} == hard ]] || continue
+    [[ -n ${LT[i]} ]] || continue
     head_of "$i"
     [[ $HD == "$2" ]] || continue
-    answer_of "$i"
-    if [[ $AK == changed ]]; then FXS=$i; fi
+    if changed_at "$i"; then
+      FXS=$i FXW=$i
+    elif has_sub "$i" "    - answer: back to $SHIP "; then
+      # the same words again
+      FXS=$i
+    fi
   done
 }
 
 # owed_fixes <gate head> <who>: 0 when the passed gate's fixes are owed; AP =
 # them, FAILS = a retry's failures
 owed_fixes() {
-  local i last=-1 l
   FAILS=()
   latest_gate "$1"
   (( LGI >= 0 )) || return 1
@@ -4063,24 +4122,51 @@ owed_fixes() {
   log_apply "$1"
   (( ${#AP[@]} )) || return 1
   fixes_start "$1" "$2"
+  owed_after "$2"
+}
+
+# owed_after <who>: 0 when no <who> line follows FXS, or the last one is the
+# retry line; FAILS = its failures then
+owed_after() {
+  local i last=-1 l
+  FAILS=()
   for (( i = FXS + 1; i < ${#LG[@]}; i++ )); do
-    if [[ ${LG[i]} == "- [x] $2 — "* ]]; then last=$i; fi
+    if [[ ${LG[i]} == "- [x] $1 — "* ]]; then last=$i; fi
   done
   (( last >= 0 )) || return 0
-  [[ ${LG[last]} == "- [x] $2 — checks failed (retry 1 of 1): "* ]] || return 1
-  l=${LG[last]#"- [x] $2 — checks failed (retry 1 of 1): "}
+  [[ ${LG[last]} == "- [x] $1 — checks failed (retry 1 of 1): "* ]] || return 1
+  l=${LG[last]#"- [x] $1 — checks failed (retry 1 of 1): "}
   while [[ -n $l ]]; do
     FAILS+=("${l%%', '*} → fail")
     if [[ $l == *', '* ]]; then l=${l#*', '}; else l=; fi
   done
 }
 
-# fixes_retry_used: 0 when the review fixes' retry line follows their start
+# ship_fixes: 0 when the latest ship gate was answered changed; FXS = where the
+# ship fixes start, CHW = the words of the changed answer they apply, HITS =
+# the gate's blocked: items, SFW = their head
+ship_fixes() {
+  local j
+  ship_phase
+  SFW='8 ship fixes' HITS=()
+  if [[ $SKILL == fix ]]; then SFW='5 implementer'; fi
+  fixes_start "$SHIP Ship" "$SFW"
+  (( FXS >= 0 )) || return 1
+  changed_at "$LGI" || return 1
+  subs_of "$LGI"
+  for j in ${SUBS[@]+"${SUBS[@]}"}; do
+    if [[ ${LG[j]} == '    - blocked: '* ]]; then HITS+=("${LG[j]#'    - blocked: '}"); fi
+  done
+  changed_at "$FXW"
+}
+
+# fixes_retry_used <gate head> <who>: 0 when the fixes' retry line follows
+# their start
 fixes_retry_used() {
   local i
-  fixes_start '7 Code review' '7 review fixes'
+  fixes_start "$1" "$2"
   for (( i = FXS + 1; i < ${#LG[@]}; i++ )); do
-    if [[ ${LG[i]} == '- [x] 7 review fixes — checks failed (retry 1 of 1): '* ]]; then return 0; fi
+    if [[ ${LG[i]} == "- [x] $2 — checks failed (retry 1 of 1): "* ]]; then return 0; fi
   done
   return 1
 }
@@ -4123,9 +4209,11 @@ sec_reverted() {
   if (( ${#ids[@]} )); then comma "${ids[@]}"; reason "$J need their own answer"; fi
 }
 
-# dec_fixes <token>: a fix-mode implementer's report (7-fixes, 4-fixes)
+# dec_fixes <token>: a fix-mode implementer's report (7-fixes, 4-fixes; the
+# ship fixes' 8-fixes, 5-fixes)
 dec_fixes() {
-  local fx res nv=0
+  local fx res nv=0 ship=0 gate_head='7 Code review' src='review fixes'
+  case $1 in 8-fixes | 5-fixes) ship=1 gate_head='8 Ship' src='ship fixes' ;; esac
   if reparse 0 implementer fix; then
     pget 'Fixes (fix mode)'
     fx=$V
@@ -4138,7 +4226,7 @@ dec_fixes() {
     pitems Checks
     fail_items ${IT[@]+"${IT[@]}"}
     # a blocker is the user's to decide: hard, never a retry first
-    problems_read "${PH%% *}" 'review fixes'
+    problems_read "${PH%% *}" "$src"
     problems_out
     if (( ${#DP_B[@]} )); then reason 'design problem'; fi
     if [[ $SKILL == feat ]]; then
@@ -4146,16 +4234,21 @@ dec_fixes() {
         reason 'Not verified line missing'
       elif (( ${#FC[@]} )); then
         comma "${FC[@]}"
-        if fixes_retry_used; then
+        if fixes_retry_used "$gate_head" "$PH"; then
           reason "checks fail after retry: $J"
         elif (( ${#DP_B[@]} )); then
           reason "checks fail: $J"
         else
           VERDICT=soft
-          notes_log 7 'review fixes'
-          qlog "- [x] 7 review fixes [soft] — checks failed (retry 1 of 1): $J"
-          log_apply '7 Code review'
-          spawn_fixes ${AP[@]+"${AP[@]}"}
+          notes_log "${PH%% *}" "$src"
+          qlog "- [x] $PH [soft] — checks failed (retry 1 of 1): $J"
+          if (( ship )); then
+            ship_fixes || die 'the ship gate has no changed answer'
+            spawn_ship_fixes
+          else
+            log_apply "$gate_head"
+            spawn_fixes ${AP[@]+"${AP[@]}"}
+          fi
           answer_call "$1"
           return 0
         fi
@@ -4163,15 +4256,15 @@ dec_fixes() {
         kr_reason ''
       fi
     fi
-    sec_reverted "$fx"
+    if (( ! ship )); then sec_reverted "$fx"; fi
   else
     # the gate shows the notes of the attempt before the unread report
-    live_notes "${PH%% *}" 'review fixes'
+    live_notes "${PH%% *}" "$src"
     problems_out
   fi
   if (( ${#REASONS[@]} )); then hard_gate "$PH"; shown_log; answer_call "$1"; return 0; fi
   VERDICT=soft
-  notes_log "${PH%% *}" 'review fixes'
+  notes_log "${PH%% *}" "$src"
   FAILS=()
   if [[ $SKILL == feat ]]; then enter 8; else enter 3; fi
 }
@@ -4758,9 +4851,35 @@ nv_story_count() {
   if (( SRC == 0 )); then story_groups; fi
 }
 
+# the ship gate's reason when the secret scan stopped on files alone: the one
+# ship block that takes changed
+SCAN_GATE='ship blocked: secret scan on a file'
+
+# scan_hits <command>: HITS = the hits (`<file>:<line>: <rule>`) of ship.sh's
+# `! secret scan: <file>:<line> matches <rule>[; …]` line; 1 for any other
+# line (a commit, the PR body, the history, a scan that could not run)
+scan_hits() {
+  local rest=${1#'! secret scan: '} piece='' re='^(.+:[0-9]+) matches ([a-z-]+)$'
+  HITS=()
+  [[ $1 == '! secret scan: '* ]] || return 1
+  while [[ -n $rest ]]; do
+    piece+=${rest%%'; '*}
+    if [[ $rest == *'; '* ]]; then rest=${rest#*'; '}; else rest=; fi
+    if [[ $piece =~ $re ]]; then
+      HITS+=("${BASH_REMATCH[1]}: ${BASH_REMATCH[2]}")
+      piece=
+    else
+      # a file name may hold the separator: the piece goes on
+      piece+='; '
+    fi
+  done
+  [[ -z $piece ]] && (( ${#HITS[@]} ))
+}
+
 # dec_ship: /feat 8 and /fix 5
 dec_ship() {
   local cmd w ok=0 num
+  HITS=()
   ship_phase
   if reparse 0 shipper; then
     pget PR
@@ -4793,10 +4912,17 @@ dec_ship() {
           out 24 'done: stopped (ship blocked on a command for you)'
           return 0
         fi
-        reason 'ship blocked' ;;
+        if scan_hits "$cmd"; then
+          reason "$SCAN_GATE"
+        else
+          # a line only partly parsed leaves HITS: no blocked: sub-lines then
+          HITS=()
+          reason 'ship blocked'
+        fi ;;
     esac
   fi
   hard_gate "$SHIP Ship"
+  for w in ${HITS[@]+"${HITS[@]}"}; do qlog "    - blocked: $w"; done
   qset 'Current phase' "$SHIP Ship"
   answer_call "$SHIP"
 }
@@ -5041,7 +5167,8 @@ dec_fix_3() {
         [[ -z ${LT[i]} ]] || continue
         case ${LG[i]} in
           '- [x] 4 implementer — Not verified line missing'*) reason 'review fixes report lacked Not verified line'; break ;;
-          '- [x] 4 implementer — '*) break ;;
+          '- [x] 5 implementer — Not verified line missing'*) reason 'ship fixes report lacked Not verified line'; break ;;
+          '- [x] 4 implementer — '* | '- [x] 5 implementer — '*) break ;;
         esac
       done
     fi
@@ -5120,7 +5247,8 @@ answer_valid() {
   case $MAIN in
     changed)
       case $SKILL:$OG_TOKEN in
-        feat:2 | feat:3 | feat:4 | feat:5 | feat:6 | feat:7-fixes | *:move) ;;
+        feat:2 | feat:3 | feat:4 | feat:5 | feat:6 | feat:7-fixes | feat:8-fixes | *:move) ;;
+        feat:8 | fix:5) [[ $rest == "$SCAN_GATE" ]] || { refuse "changed is not valid at $OG_HEAD"; return 1; } ;;
         fix:3) [[ $rest == 'partial: '* || $rest == 'unaccounted items: '* ]] || { refuse "changed is not valid at $OG_HEAD"; return 1; } ;;
         *) refuse "changed is not valid at $OG_HEAD"; return 1 ;;
       esac ;;
@@ -5214,6 +5342,13 @@ do_answer() {
   case $MAIN in
     stop) out 24 'done: stopped (user)'; return 0 ;;
     'back to')
+      if [[ $tok == [85]-fixes && $MAIN_N == "${tok%-fixes}" ]]; then
+        # the fixes again, not the ship; no back to line, which would cut the
+        # ship gate out of a later resume
+        ship_fixes || die 'the ship gate has no changed answer'
+        spawn_ship_fixes
+        return 0
+      fi
       if [[ $SKILL == fix ]]; then qlog "- [x] back to $MAIN_N — $w"; fi
       enter "$MAIN_N"
       return 0 ;;
@@ -5286,11 +5421,17 @@ apply_answer() {
       fi
       merged_apply ${PICKI[@]+"${PICKI[@]}"}
       if (( ${#MA[@]} )); then spawn_fixes "${MA[@]}"; else enter 5; fi ;;
-    fix:4-fixes) enter 3 ;;
+    fix:4-fixes | fix:5-fixes) enter 3 ;;
     feat:5) if [[ $MAIN == changed ]]; then enter 5; else enter 6; fi ;;
     feat:6)
       if [[ $MAIN == approved && $rest == 'tasks done: '* ]]; then enter 7; else enter 6; fi ;;
-    feat:8 | fix:5) enter_ship ;;
+    feat:8 | feat:8-fixes | fix:5)
+      if [[ $MAIN == changed ]]; then
+        ship_fixes || die 'the ship gate has no changed answer'
+        spawn_ship_fixes
+      else
+        enter_ship
+      fi ;;
     fix:1)
       reparse 0 assess || die "the assessment did not parse"
       pget 'Proposed size'
@@ -5344,12 +5485,12 @@ allowed_tokens() {
     feat:5) TOKS='5' ;;
     feat:6) TOKS='6' ;;
     feat:7) TOKS='7 7e 7-fixes' ;;
-    feat:8) TOKS='8' ;;
+    feat:8) TOKS='8 8-fixes' ;;
     fix:1) TOKS='1' ;;
     fix:2) TOKS='2' ;;
     fix:3) TOKS='3' ;;
     fix:4) TOKS='4 4-fixes' ;;
-    fix:5) TOKS='5' ;;
+    fix:5) TOKS='5 5-fixes' ;;
     *) TOKS= ;;
   esac
   TOKS+=' move repair'
@@ -5368,12 +5509,14 @@ key_ok() {
     feat:7 | feat:7e) re='^7-7[a-f](\+7[a-f])*$' ;;
     feat:7-fixes) re='^7-fixes$' ;;
     feat:8) re='^(8-ship|move)$' ;;
+    feat:8-fixes) re='^8-fixes$' ;;
     fix:1) re='^1-assess$' ;;
     fix:2) re='^2-fix$' ;;
     fix:3) re='^3-test$' ;;
     fix:4) re='^4-7[a-df](\+7[a-df])*$' ;;
     fix:4-fixes) re='^4-fixes$' ;;
     fix:5) re='^(5-ship|move)$' ;;
+    fix:5-fixes) re='^5-fixes$' ;;
     *) re='^move$' ;;
   esac
   [[ $2 == *.md && $RK =~ $re ]]
@@ -5540,7 +5683,7 @@ do_boundary() {
     fix:1) dec_fix_1 ;;
     fix:2) dec_fix_2 ;;
     fix:3) dec_fix_3 ;;
-    feat:7-fixes | fix:4-fixes) dec_fixes "$tok" ;;
+    feat:7-fixes | feat:8-fixes | fix:4-fixes | fix:5-fixes) dec_fixes "$tok" ;;
   esac
 }
 

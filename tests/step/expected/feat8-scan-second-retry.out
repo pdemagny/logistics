@@ -1,0 +1,14 @@
+soft
+spawn: feat-implementer
+  row: 6
+  mode: fix
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/8-fixes-4.md
+  continue: fresh
+  who: ship fixes
+  inputs: @TOP@/specs/x/reports/8-fixes-4.in.md
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	8-fixes	@TOP@/specs/x/reports/8-fixes-4.md
+boundary:	8-fixes	@TOP@/specs/x/reports/8-fixes-4.md
+answer call:	8-fixes	@TOP@/specs/x/reports/8-fixes-3.md	sum=8-fixes-3.md:@SUM@

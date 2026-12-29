@@ -15,14 +15,14 @@
 # Mode 1 classifies the argument (kind: brief, issue, symptom, resume,
 # rebase, empty, or a refused one), then runs the steps that kind needs:
 # brief lookup and fields, install, board check, default branch and fetch,
-# gates, humanize, tdd, hooks, issue title and author, slug. Worktree mode checks its arguments,
+# gates, humanize, tdd, secret-scan, hooks, issue title and author, slug. Worktree mode checks its arguments,
 # the bug dir (/fix), renames the branch and checks .logistics.yml; it makes
 # no network call.
 #
 # Output: `key: value` lines on stdout in a fixed order, whatever order the
 # steps run in: kind, usage, rebase target, brief, candidate, brief in
 # checkout, title, size, size note, short name, map, issue, behaviour,
-# acceptance, github, author, install, bug extension, board, gates, humanize, tdd, default, fetch,
+# acceptance, github, author, install, bug extension, board, gates, humanize, tdd, test paths, default, fetch,
 # hook won't run, hook would branch or commit, hooks allowed, skill <name>
 # (one per skill: its SKILL.md path), slug, pointer, searched, spawn note,
 # stop; worktree mode: worktree, branch, flag. Text read from the
@@ -63,7 +63,7 @@ slot() {
     'brief in checkout') S=6 ;; title) S=7 ;; size) S=8 ;; 'size note') S=9 ;;
     'short name') S=10 ;; map) S=11 ;; issue) S=12 ;; behaviour) S=13 ;; acceptance) S=14 ;;
     github) S=15 ;; author) S=16 ;; install) S=17 ;; 'bug extension') S=18 ;; board) S=19 ;;
-    gates | 'gates shown') S=20 ;; humanize) S=21 ;; tdd) S=22 ;; default) S=23 ;; fetch) S=24 ;; "hook won't run") S=25 ;;
+    gates | 'gates shown') S=20 ;; humanize) S=21 ;; tdd | 'test paths') S=22 ;; default) S=23 ;; fetch) S=24 ;; "hook won't run") S=25 ;;
     'hook would branch or commit') S=26 ;; 'hooks allowed') S=27 ;; 'skill '*) S=28 ;; slug) S=29 ;; pointer) S=30 ;;
     searched) S=31 ;; 'spawn note') S=32 ;; stop) S=99 ;;
     worktree) S=33 ;; branch) S=34 ;; flag) S=35 ;;
@@ -544,6 +544,21 @@ step_tdd() {
     stop "tdd is on and $cmd isn't found"
   fi
   emit tdd "$cmd"
+}
+
+# step_secret_scan: the project's own test paths for the secret scan, from
+# CFG_TEXT through tracker.sh's parser, shown at setup; none: nothing printed
+step_secret_scan() {
+  local o rc=0
+  [ -n "$CFG_TEXT" ] || return 0
+  o="$(printf '%s\n' "$CFG_TEXT" | bash "$SDIR_L/tracker.sh" secret-scan 2>&1)" || rc=$?
+  first_line "$o"
+  [ "$rc" = 0 ] || stop "origin/$DEF:${L#tracker: error: }"
+  case "$L" in
+    'tracker: secret-scan none') ;;
+    'tracker: secret-scan test-paths '?*) emit 'test paths' "${L#tracker: secret-scan test-paths }" ;;
+    *) stop "origin/$DEF:.logistics.yml: tracker.sh secret-scan printed no secret-scan line" ;;
+  esac
 }
 
 # --- hooks -----------------------------------------------------------------------
@@ -1078,6 +1093,7 @@ case "$kind" in
     step_gates
     step_humanize
     step_tdd
+    step_secret_scan
     step_hooks
     ;;
   issue | symptom)
@@ -1087,6 +1103,7 @@ case "$kind" in
     step_gates
     step_humanize
     step_tdd
+    step_secret_scan
     step_hooks
     step_issue
     step_slug

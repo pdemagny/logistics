@@ -19,7 +19,9 @@
 #                                             with tdd-line, tdd-exit,
 #                                             tdd-args and tdd-stdin, the
 #                                             line `tracker: tdd off` by
-#                                             default)
+#                                             default; `secret-scan` too,
+#                                             with paths-*, `tracker:
+#                                             secret-scan none` by default)
 #   <case>/base/.claude/agents/               every feat-*.md agent
 #   <case>/home/                              HOME
 # `second_worktree` adds a worktree of the base commit (no brief) for the
@@ -148,6 +150,12 @@ new_case() {
     '  cat >"$c/tdd-stdin"' \
     '  if [ -e "$c/tdd-line" ]; then cat "$c/tdd-line"; else echo "tracker: tdd off"; fi' \
     '  exit "$(cat "$c/tdd-exit" 2>/dev/null || echo 0)"' \
+    'fi' \
+    'if [ "${1:-}" = secret-scan ]; then' \
+    '  printf "%s\n" "$*" >>"$c/paths-args"' \
+    '  cat >"$c/paths-stdin"' \
+    '  if [ -e "$c/paths-line" ]; then cat "$c/paths-line"; else echo "tracker: secret-scan none"; fi' \
+    '  exit "$(cat "$c/paths-exit" 2>/dev/null || echo 0)"' \
     'fi' \
     'if [ -e "$c/board-line" ]; then cat "$c/board-line"; else echo "tracker: off"; fi' \
     'exit "$(cat "$c/board-exit" 2>/dev/null || echo 0)"' >"$c/base/.claude/skills/feat/scripts/tracker.sh"
@@ -1400,6 +1408,106 @@ for args in 'feat resume' 'feat rebase' 'fix resume' 'fix rebase'; do
   expect_no_key tdd
 done
 [ ! -e "$PF_CASE/tdd-args" ] || fail "tracker.sh tdd called on resume or rebase"
+ok
+
+# --- secret-scan test paths (specs/032-secret-scan-fakes, contracts/config.md) -----------------
+
+PATHS_LINE='tracker: secret-scan test-paths e2e/ *.stories.ts **/mocks/**'
+
+new_case "test paths: no file, none print no test paths: line"
+issue7
+for args in "${TDD_ARGS[@]}"; do
+  current="test paths: no file, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key 'test paths'
+done
+[ ! -e "$PF_CASE/paths-args" ] || fail "tracker.sh secret-scan called with no file on origin"
+on_origin .logistics.yml '# repo settings'
+for args in "${TDD_ARGS[@]}"; do
+  current="test paths: none, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key 'test paths'
+  [ "$(tail -n 1 "$PF_CASE/paths-args")" = secret-scan ] || fail "tracker arguments: $(cat "$PF_CASE/paths-args")"
+  [ "$(cat "$PF_CASE/paths-stdin")" = '# repo settings' ] || fail "tracker stdin is not origin's blob"
+done
+current="test paths: no file, none print no test paths: line"
+ok
+
+new_case "test paths: printed after tdd, never expanded"
+issue7
+tdd_cmd fasttest
+: >"$top/a.stories.ts"
+on_origin .logistics.yml '# repo settings'
+printf '%s\n' "$PATHS_LINE" >"$PF_CASE/paths-line"
+for args in "${TDD_ARGS[@]}"; do
+  current="test paths: $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  [[ "$out" == *$'\ngates: none\ntest paths: e2e/ *.stories.ts **/mocks/**\ndefault: main\n'* ]] ||
+    fail "test paths: not between gates: and default:"
+done
+printf 'tracker: tdd on fasttest -x\n' >"$PF_CASE/tdd-line"
+pre feat x
+expect_exit 0
+[[ "$out" == *$'\ntdd: fasttest -x\ntest paths: e2e/ *.stories.ts **/mocks/**\ndefault: main\n'* ]] ||
+  fail "test paths: not after tdd:"
+current="test paths: printed after tdd, never expanded"
+ok
+
+new_case "test paths: the parser's error stops with origin's name"
+issue7
+on_origin .logistics.yml 'secret-scan:' '  allow: x'
+printf 'tracker: error: .logistics.yml line 2: unknown key in secret-scan (test-paths)\n' >"$PF_CASE/paths-line"
+printf '1\n' >"$PF_CASE/paths-exit"
+pre feat x
+expect_exit 1
+expect_last 'stop: origin/main:.logistics.yml line 2: unknown key in secret-scan (test-paths)'
+expect_no_key 'hooks allowed'
+command rm -f -- "$PF_CASE/paths-exit"
+printf 'tracker: something else\n' >"$PF_CASE/paths-line"
+pre fix '#7'
+expect_exit 1
+expect_last 'stop: origin/main:.logistics.yml: tracker.sh secret-scan printed no secret-scan line'
+ok
+
+new_case "test paths: the real tracker.sh reads origin's section"
+issue7
+cp "$src/tracker.sh" "$src/secret-scan.sh" "$c/base/.claude/skills/feat/scripts/"
+on_origin .logistics.yml "${GATES_YML[@]}" 'secret-scan:' '  test-paths: ["e2e/", "*.stories.ts", "**/mocks/**"]'
+for args in "${TDD_ARGS[@]}"; do
+  current="test paths: real tracker, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_line 'test paths: e2e/ *.stories.ts **/mocks/**'
+done
+on_origin .logistics.yml 'secret-scan:' '  test-paths: e2e/'
+for args in "${TDD_ARGS[@]}"; do
+  current="test paths: real tracker, a bad value, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 1
+  expect_last 'stop: origin/main:.logistics.yml line 2: secret-scan.test-paths must be a one-line list of paths: ["e2e/", "*.stories.ts"]'
+done
+current="test paths: the real tracker.sh reads origin's section"
+ok
+
+new_case "test paths: resume and rebase never call tracker.sh secret-scan"
+on_origin .logistics.yml '# repo settings'
+printf '# repo settings\n' >"$top/.logistics.yml"
+printf '%s\n' "$PATHS_LINE" >"$PF_CASE/paths-line"
+for args in 'feat resume' 'feat rebase' 'fix resume' 'fix rebase'; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key 'test paths'
+done
+[ ! -e "$PF_CASE/paths-args" ] || fail "tracker.sh secret-scan called on resume or rebase"
 ok
 
 # --- hooks ---------------------------------------------------------------------------

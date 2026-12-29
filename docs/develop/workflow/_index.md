@@ -288,12 +288,12 @@ each cell below applies only to runs of that size.
 | `feat` `tasks` | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | CRITICAL/HIGH, analyze not run, `story.sh` mismatch, unanswered checklist, size increase, fact missing |
 | `feat` `implement` (per story) | soft* · soft* · **hard** `large` after each story | large: no stop between stories. Small, medium: nothing | stops after each story | Not verified line missing, checks fail after retry, a blocker (`design problem`; `guard failed` for a failed guard with TDD on), known red (once per base). A note stops only under `design-note: hard` |
 | `feat` `code-review` | soft* · soft* · **hard** `large` | large: soft* (takes each finding's leaning). Small, medium: nothing | stops (after 7e on medium and large) | a security finding left unfixed, a finding with no leaning, empty diff; by default (finding reasons can change it): a decision (`user`, reviewers disagree, a high-confidence bug skipped, criterion not met). A security `apply` is fixed and listed, no stop |
-| `feat` ship | not settable | — | — | ship blocked |
+| `feat` ship | not settable | — | — | ship blocked (`changed` rewrites the files when the secret scan stopped on one); after that rewrite, a blocker (`design problem`), checks fail after retry, Not verified line missing, known red |
 | `fix` `assess` (by proposed size) | soft* · **hard** `proposed size` · **hard** `proposed size` | medium, large: soft*. Small: nothing | stops | every other row: untrusted author, needs approval, security risk area, issue to create, needs reproduction, open questions, several bugs, confidence, reproduction, remediations, public behaviour change, sections, slug |
 | `fix` `fix` | soft* · soft* · soft* | nothing | stops after the fix | `scope:` deviations (size increase), check fails, known red (once per base), status, Not verified line missing |
 | `fix` `test` | soft* · soft* · soft* | nothing | stops once per test report (verified, or before the one retry) | partial, failed after retry, unaccounted items |
 | `fix` `code-review` | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | security risk area, a security finding left unfixed, a finding with no leaning; by default (finding reasons can change it): a decision, listed even on large |
-| `fix` ship | not settable | — | — | ship blocked |
+| `fix` ship | not settable | — | — | ship blocked (`changed` rewrites the files when the secret scan stopped on one, then phase 3 runs again); after that rewrite, a blocker (`design problem`) |
 
 \* soft only when nothing in the last column applies. On every gate, a
 failed report check, an unparsable report or files changed outside the
@@ -319,12 +319,12 @@ size.
   entry, those a gate showed a `note shown:` sub-line ([The state
   file](state-file.md)).
 
-**Blockers and notes.** In a story's and the review fixes' report, each
+**Blockers and notes.** In a story's, the review fixes' and the ship fixes' report, each
 `Design problems:` item starts with `blocks:` or `note:`; anything else
 gets the reformat turn. A blocker stops the run at once, in `/feat` and
 `/fix`, failing checks included, with no retry first and whatever `gates:`
 says: `US<n>: design problem` after a story, `design problem` after the
-review fixes. A note adds no reason (but `design-note: hard`'s, after a
+review or ship fixes. A note adds no reason (but `design-note: hard`'s, after a
 story); the PR body lists each one no gate showed, once, under **Decided
 without asking**.
 
@@ -363,6 +363,10 @@ assessor and lens 7a, so each new test is written and seen failing before
 its code; it adds no gate, agent or size row, and only its `not run` red
 runs show as Not verified items:
 [Writing tests first](../../use/configure/write-tests-first.md).
+
+A `secret-scan:` section (`test-paths`) is read and fixed the same way. It
+adds places where the secret scan accepts fake values and changes no gate,
+agent or size row: [The secret scan](../../use/configure/secret-scan.md).
 
 ## /fix size matrix
 

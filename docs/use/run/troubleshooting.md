@@ -30,6 +30,8 @@ it lists what is missing and how to fix it.
 | A run stops with `tdd.enabled is on and tdd.command is missing` | Add a `command:` line under `tdd:` in `.logistics.yml` (the test suite the agents should run), or set `enabled: off`, and push ([Writing tests first](../configure/write-tests-first.md)) |
 | A run stops with `tdd needs enabled: on or off` | Add `enabled: on` or `enabled: off` under `tdd:` in `.logistics.yml` and push: a command alone never turns TDD on ([Writing tests first](../configure/write-tests-first.md)) |
 | A run stops with `tdd is on and <command> isn't found` | Install the tool the command starts with, or fix its first word; a quoted value with a space or a leading `cd` confuses the check: put them in a script or task and name that ([Writing tests first](../configure/write-tests-first.md#what-setup-checks-and-what-it-doesnt)) |
+| A run stops with `unknown key in secret-scan (test-paths)` | `test-paths` is the only key under `secret-scan:` in `.logistics.yml`: fix the line it names and push ([The secret scan](../configure/secret-scan.md#test-files)) |
+| A run stops with `secret-scan.test-paths must be a one-line list of paths` or `secret-scan.test-paths: an entry can't be …` | Write the list on one line, as `["e2e/", "*.stories.ts"]`, with `?` or `*` for a refused character, and push ([The secret scan](../configure/secret-scan.md#test-files)) |
 | `tracker: error: …` at the start of a run | Check `.logistics.yml` is committed and pushed, and `gh auth refresh -s project` ([Board tracking](../configure/board-tracking.md)); setup's `origin/<default>:.logistics.yml line <n>: …` names a line of the file as pushed (its `gates:` section included): fix that line and push it ([Configuring the gates](../configure/gates.md)) |
 | `/feat <name>` says it found no brief | It names every path it searched: give the brief's path instead, or check its short name |
 | `/feat` refuses a tiny brief | Run `/brief <its path>` to grow it into a full brief, or `/tiny <its path>` |
@@ -50,6 +52,8 @@ it lists what is missing and how to fix it.
 | --- | --- |
 | The run ends with a line starting `! cd … && bash … ship.sh prepare …` | The ship script was blocked in the session. Type that line as is: the `!` runs it in Claude Code |
 | The run ends with `! spec-number: error: …` | Nothing was pushed. Fix the cause (usually `gh` auth or network), then `/feat resume` |
+| The ship stops with `! secret scan: <file>:<line> matches <rule>` | Nothing was pushed. Answer `changed` with what to put there instead, or edit the file and answer `approved`; name hits by file and line, never by value ([The secret scan](../configure/secret-scan.md#when-a-ship-stops)) |
+| The ship stops with `! secret scan: history: commit <hash> holds …` | An earlier commit of the branch holds the value, so editing the file isn't enough. Rewrite the branch's history without it, then answer `approved`; revoke the value if it was real |
 | Your PR conflicts after another one merged | `/feat rebase <PR>` (or `/fix rebase <PR>`) ([When main moves](when-main-moves.md)) |
 | `rebase` ends with `! push refused: …` | Someone pushed to the PR since the run started; nothing was overwritten and the branch is back on the PR's head. Look at what they pushed, then run `rebase` again |
 | `rebase` ends with `! secret scan: …` or `! WIP commit …` | Nothing was pushed. Look at the file it names, or at the branch's last commits |

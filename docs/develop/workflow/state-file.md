@@ -49,6 +49,12 @@ each boundary and adds the rules' path (`tdd rules:`) and the command
 7a reviewer's spawns. The `/fix` bug implementer's spawn also gets
 `security bug: yes | no` from the latest assess facts.
 
+The `Test paths:` header field, after `TDD:`, holds the repository's
+`secret-scan.test-paths`, joined with spaces, and is written only when set
+([The secret scan](../../use/configure/secret-scan.md)). `state.sh init`
+writes it once and `set` refuses it; `ship.sh` hands it to every scan of a
+ship. A `rebase` ignores it and reads the default branch's list.
+
 With TDD on, an implementer's who-line may carry one count sub-line,
 `    - test first: passed first <p>, guard <g>`, written when either count
 is above 0 (`<g>` is 0 outside a story). Those tests are not Not verified
@@ -80,8 +86,8 @@ name, and its sub-lines say what happened at it:
   **Decided without asking**, and the readers of finding sub-lines skip
   them.
 
-The design notes of a story's or the review fixes' report (its `note:`
-items) are logged by what became of them:
+The design notes of a story's, the review fixes' or the ship fixes' report
+(its `note:` items) are logged by what became of them:
 
 ```markdown
 - [x] 6 US1 — not verified: none
@@ -93,8 +99,8 @@ items) are logged by what became of them:
     - answer: changed (user: "keep one read")
 ```
 
-- `- [x] <N> notes — <source>: <n>` (the source is `US<n>` or `review
-  fixes`) follows the line of a report that went on, its automatic retry
+- `- [x] <N> notes — <source>: <n>` (the source is `US<n>`, `review
+  fixes` or `ship fixes`) follows the line of a report that went on, its automatic retry
   included, and lists the notes not logged yet for that source;
 - `note shown:` is a note a gate showed, an overridden soft one included.
   The PR body lists every `note:` text with no `note shown:` line, once,
@@ -105,6 +111,21 @@ items) are logged by what became of them:
   (security bug: text not logged)` under a gate. When a new assessment makes
   the bug a security one, `state.sh redact-notes` replaces the texts already
   logged with `(security bug: text removed)`.
+
+The secret scan leaves two kinds of lines, each a file, a line and a rule,
+never the value:
+
+```markdown
+- [x] 8 Ship [hard] — ship blocked: secret scan on a file
+    - blocked: src/login.go:14: key-literal
+- [x] secret scan — let through:
+    - let through: tests/login_test.go:12: key-literal
+```
+
+`blocked:` lists what stopped the ship; `step.sh` reads it to accept
+`changed` and to hand the hits to the implementer, after a `resume` too.
+The `let through` entry carries no gate tag; `ship.sh` writes it before its
+commits, through `state.sh let-through`, and replaces it at each try.
 
 `resume` reads the tags and the `answer:` lines, so an answered gate is
 never asked again and an amend it led to is not redone. A gate the user

@@ -11,13 +11,19 @@
 # --security-bug yes|no, --branch <name>, --pr <url>, --lease <sha>,
 # --check-fix <path> (repeatable) and --pr-note <line>.
 #
-# prepare checks the notes file, numbers the spec dir (ship mode), commits
-# each notes commit by path, scans what it stages, fetches and rebases onto
-# origin/<default> and writes the handoff next to the notes. publish folds
+# prepare checks the notes file, numbers the spec dir (ship mode), scans
+# everything the notes commit at once, lists what the secret scan let through
+# in the state file (its `- Test paths:` header line, the project's own test
+# paths, goes to every scan), commits each notes commit by path, fetches and rebases
+# onto origin/<default> and writes the handoff next to the notes. publish folds
 # the check fixes made between the calls, fetches origin/<default> again
 # (moved since prepare: `PR: conflict` with `Conflicts: none`, nothing
-# pushed), checks the spec number again, runs the WIP check and the range
-# scan, builds the PR body, pushes and opens the PR. Rebase mode: prepare
+# pushed), checks the spec number again, runs the WIP check, the range scan
+# and the scan of each commit (a value a later one removed blocks too),
+# builds the PR body (what the range scan let through listed, 50 at most),
+# pushes and opens the PR. Rebase mode reads the test paths from
+# origin/<default>'s .logistics.yml (through the tracker.sh next to
+# --secret-scan), lists nothing and skips the scan of each commit: prepare
 # commits the --check-fix paths and the Log lines before its rebase and
 # prints `Brought in:`; publish folds nothing, makes the same base check
 # (moved: the branch back on the lease), checks the --pr URL's head and
@@ -47,6 +53,12 @@ RE_REPORT_KEY='^[A-Za-z0-9][A-Za-z0-9+_-]{0,63}$'
 RE_HEX40='^[0-9a-f]{40}$'
 # a closing keyword followed by an issue or PR reference (matched in any case)
 RE_CLOSING='(^|[^A-Za-z0-9_])(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved):?[[:space:]]+(#[0-9]+|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+|https?://[^[:space:]]+/(issues|pull)/[0-9]+)'
+# a hit of the secret scan, and the state file's lines that list one
+RE_HIT='^(.+):([0-9]+): ([a-z-]+)$'
+RE_LISTING='^    - (let through|blocked): (.+):[0-9]+: ([a-z-]+)$'
+# the same item in the PR body (let_section)
+# shellcheck disable=SC2016 # backticks of the Markdown line, not a command
+RE_BODY_ITEM='^- `([^`]+):[0-9]+` — ([a-z-]+)$'
 HANDOFF=ship-handoff.md
 
 # --- flags ----------------------------------------------------------------------
@@ -362,17 +374,24 @@ finish() {
 
 H_START=''
 UNDOING=0
+# the backup of the state file while its listing is being replaced, or empty
+LISTING_BK=''
 # undo: a blocked prepare puts the tree back as it found it (commits undone,
-# index unstaged, files kept, the numbering undone from its backups); a
-# blocked publish keeps its commits and only unstages
+# index unstaged, files kept, the numbering and the state file's listing
+# undone from the backups, last to first: the oldest copy of a file wins); a
+# blocked publish keeps its commits, unstages and puts back a listing it was
+# replacing
 undo() {
   local i
   if [[ $CMD == publish || -z $H_START ]]; then
     git reset -q >/dev/null 2>&1 || true
+    if [[ -n $LISTING_BK && $LISTING_BK -lt ${#BK_SRC[@]} ]]; then
+      command cp -f -p -- "$SCR/bk.$LISTING_BK" "${BK_SRC[LISTING_BK]}" 2>/dev/null || true
+    fi
     return 0
   fi
   git reset -q "$H_START" >/dev/null 2>&1 || true
-  for ((i = 0; i < ${#BK_SRC[@]}; i++)); do
+  for ((i = ${#BK_SRC[@]} - 1; i >= 0; i--)); do
     command cp -f -p -- "$SCR/bk.$i" "${BK_SRC[i]}" 2>/dev/null || true
   done
   if ((${#MOVED_FROM[@]})) && [[ ! -e $TOP/${MOVED_FROM[0]} ]] && mv -- "$AD" "$TOP/${MOVED_FROM[0]}" 2>/dev/null; then
@@ -604,19 +623,82 @@ stage() {
   git diff --cached --quiet 2>/dev/null || STAGED=1
 }
 
-# scan <secret-scan arguments>...: the secret scan (`staged`, or `range <base>
-# <head>`); a match blocks on its `<file>:<line>: <rule>`, a failure as such
-scan() {
+# header_field <Field>: HF = its value in the state file's header, or empty
+header_field() {
+  local line
+  HF=''
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == '## '* ]]; then break; fi
+    if [[ $line == "- $1: "* ]]; then HF=${line#"- $1: "}; fi
+  done <"$AD/$STATE_NAME"
+}
+
+# base_test_paths <commit>: rebase mode's TEST_PATHS, from the .logistics.yml
+# of the fetched base through the tracker.sh next to the secret scan; a
+# refused file blocks
+base_test_paths() {
   local rc=0 l
-  bash "$V_secret_scan" "$@" >"$SCR/scan" 2>"$SCR/err" || rc=$?
-  case $rc in
-    0) ;;
-    1)
-      l=$(first_line "$SCR/scan" 1)
-      block "! secret scan: ${l%: *} matches ${l##*: }"
-      ;;
-    *) block "! secret scan: could not run ($(first_line "$SCR/err" "$rc"))" ;;
+  TEST_PATHS=''
+  git cat-file -e "$1:.logistics.yml" 2>/dev/null || return 0
+  gx show show "$1:.logistics.yml"
+  bash "$(dirname -- "$V_secret_scan")/tracker.sh" secret-scan <"$SCR/out" >"$SCR/cfg" 2>&1 || rc=$?
+  l=$(first_line "$SCR/cfg" "$rc")
+  case $rc:$l in
+    '0:tracker: secret-scan none') ;;
+    '0:tracker: secret-scan test-paths '?*) TEST_PATHS=${l#tracker: secret-scan test-paths } ;;
+    *':tracker: error: .logistics.yml'*) block "! origin/$V_default:${l#tracker: error: }" ;;
+    *) block "! origin/$V_default:.logistics.yml: cannot read secret-scan ($l)" ;;
   esac
+}
+
+# listed_item <path> <rule>: the two fields a listing line of ours holds: a
+# file of the index, HEAD or the base, and one of the scanner's own rules
+listed_item() {
+  local i known=0
+  if [[ $2 == key-literal ]]; then known=1; fi
+  for ((i = 0; i < ${#SECRET_VENDOR[@]}; i += 2)); do
+    if [[ ${SECRET_VENDOR[i]} == "$2" ]]; then known=1; fi
+  done
+  ((known)) || return 1
+  report_base
+  git cat-file -e ":0:$1" 2>/dev/null || git cat-file -e "HEAD:$1" 2>/dev/null ||
+    { [[ -n $RB ]] && git cat-file -e "$RB:$1" 2>/dev/null; }
+}
+
+# scan_sort <secret-scan arguments>...: the secret scan (`staged [<commit>]`, or
+# `range <from> <to>`); STOPS and LET = its hits, `<file>:<line>: <rule>`, the
+# ones on the state file's own listing lines left out; a scan that could not
+# run blocks
+STOPS=()
+LET=()
+TEST_PATHS=''
+scan_sort() {
+  local rc=0 l hit stops_seen=0 rev=:0 line
+  STOPS=() LET=()
+  bash "$V_secret_scan" ${TEST_PATHS:+--test-paths "$TEST_PATHS"} "$@" >"$SCR/scan" 2>"$SCR/err" || rc=$?
+  ((rc <= 1)) || block "! secret scan: could not run ($(first_line "$SCR/err" "$rc"))"
+  if [[ $1 == range ]]; then rev=$3; fi
+  while IFS= read -r l; do
+    hit=${l%' (let through)'}
+    if [[ $hit == "$l" ]]; then stops_seen=$((stops_seen + 1)); fi
+    # a path that looks like a secret must not make its own listing a hit
+    if [[ $hit =~ $RE_HIT && ${BASH_REMATCH[1]} == "$AD_REL/$STATE_NAME" ]]; then
+      line=$(git show "$rev:$AD_REL/$STATE_NAME" 2>/dev/null | sed -n "${BASH_REMATCH[2]}p") || line=''
+      if [[ $line =~ $RE_LISTING ]] && listed_item "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"; then continue; fi
+    fi
+    if [[ $hit == "$l" ]]; then STOPS+=("$hit"); else LET+=("$hit"); fi
+  done <"$SCR/scan"
+  if ((rc && stops_seen == 0)); then block "! secret scan: could not run ($(first_line "$SCR/err" "$rc"))"; fi
+}
+
+# scan <secret-scan arguments>...: scan_sort, then a block naming every stop
+scan() {
+  local l list=()
+  scan_sort "$@"
+  ((${#STOPS[@]})) || return 0
+  for l in "${STOPS[@]}"; do list+=("${l%: *} matches ${l##*: }"); done
+  join '; ' "${list[@]}"
+  block "! secret scan: $J"
 }
 
 # subject_commit <subject> <base>: SC = the newest commit of <base>..HEAD
@@ -659,18 +741,61 @@ split_lines() {
   done <<<"$1"
 }
 
-# commit_notes <base>: each notes commit's changed paths, staged, scanned and
-# committed; MADE = how many commits were made. publish records each new
-# HEAD in the handoff, so a retry starts from it.
+# backup <file>: a byte-exact copy kept in the scratch dir, for undo
+backup() {
+  command cp -p -- "$1" "$SCR/bk.${#BK_SRC[@]}" 2>/dev/null || block "! ship: cannot copy $1"
+  BK_SRC+=("$1")
+}
+
+# let_through [<hit>]...: the state file's listing replaced by these hits
+let_through() {
+  local out rc=0
+  out=$(bash "$V_state_script" let-through "$AD/$STATE_NAME" "$@" 2>&1) || rc=$?
+  if ((rc)); then
+    out=${out%%$'\n'*}
+    block "! ${out:-state.sh let-through: exit $rc}"
+  fi
+}
+
+# list_hits <base>: everything the notes commit, staged and scanned once
+# against the base, so a block names every stop; what the scan let through
+# goes in the state file. STAGED=0: nothing to commit.
+list_hits() {
+  local k paths=()
+  for ((k = 0; k < NC; k++)); do
+    split_lines "${C_PATHS[k]}"
+    paths+=(${SL[@]+"${SL[@]}"})
+  done
+  STAGED=0
+  ((${#paths[@]})) || return 0
+  stage "${paths[@]}"
+  ((STAGED)) || return 0
+  LISTING_BK=${#BK_SRC[@]}
+  backup "$AD/$STATE_NAME"
+  # drop the earlier listing first, so the line numbers the scan reports in the
+  # state file still hold once the new listing is appended
+  let_through
+  stage "${paths[@]}"
+  scan staged ${1:+"$1"}
+  let_through ${LET[@]+"${LET[@]}"}
+  LISTING_BK=''
+  git reset -q >/dev/null 2>&1 || block '! git reset: cannot unstage'
+  STAGED=1
+}
+
+# commit_notes <base>: list_hits, then each notes commit's changed paths,
+# staged and committed; MADE = how many commits were made. publish records
+# each new HEAD in the handoff, so a retry starts from it.
 commit_notes() {
   local k
   MADE=0
+  list_hits "$1"
+  ((STAGED)) || return 0
   for ((k = 0; k < NC; k++)); do
     split_lines "${C_PATHS[k]}"
     ((${#SL[@]})) || continue
     stage "${SL[@]}"
     ((STAGED)) || continue
-    scan staged
     commit_k "$k" "$1"
     MADE=$((MADE + 1))
     if [[ $CMD == publish ]]; then set_head; fi
@@ -702,8 +827,7 @@ rewrite_file() {
   [[ -f $f && ! -L $f ]] || return 0
   grep -qF -- "$2" "$f" 2>/dev/null || return 0
   grep -qI '' "$f" 2>/dev/null || return 0
-  command cp -p -- "$f" "$SCR/bk.${#BK_SRC[@]}" 2>/dev/null || block "! ship: cannot copy $f"
-  BK_SRC+=("$f")
+  backup "$f"
   REWRITTEN+=("${f#"$TOP"/}")
   re_quote "$2"
   rep=${rep//\\/\\\\}
@@ -888,6 +1012,7 @@ rebase_commits() {
   local out rc=0 main l
   fetch_default
   main=$(git rev-parse "refs/remotes/origin/$V_default")
+  base_test_paths "$main"
   brought_in "$main"
   if ((${#CHECK_FIX[@]})); then
     stage "${CHECK_FIX[@]}"
@@ -1079,13 +1204,10 @@ list_outside_refs() {
 
 # issue_ref: IR = the state file header's Issue: when it is an issue reference
 issue_ref() {
-  local line v
+  local v
   IR=''
-  while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line == '## '* ]]; then break; fi
-    if [[ $line == '- Issue: '* ]]; then v=${line#- Issue: }; fi
-  done <"$AD/$STATE_NAME"
-  v=${v:-}
+  header_field Issue
+  v=$HF
   if [[ $v =~ ^#[0-9]+$ || $v =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$ || $v =~ ^https://[^[:space:]]+/issues/[0-9]+$ ]]; then IR=$v; fi
 }
 
@@ -1097,9 +1219,24 @@ gh_run() {
   if ((rc)); then block "! gh $verb: $(first_line "$SCR/err" "$rc")"; fi
 }
 
-# build_body: BODY = the PR body (ship and fix mode)
+# let_section: LET_BODY = the PR body's list of what the last scan let
+# through, at most 50 items, or empty
+let_section() {
+  local i n=${#LET[@]} at bt='`' q="'"
+  LET_BODY=''
+  ((n)) || return 0
+  LET_BODY=$'\n### Let through by the secret scan\n\nThese match a secret rule but look fake. Check them:\n\n'
+  for ((i = 0; i < n && i < 50; i++)); do
+    at=${LET[i]%: *}
+    LET_BODY+="- \`${at//"$bt"/$q}\` — ${LET[i]##*: }"$'\n'
+  done
+  if ((n > 50)); then LET_BODY+="- … and $((n - 50)) more, all listed in the state file"$'\n'; fi
+}
+
+# build_body: BODY = the PR body (ship and fix mode); BODY_CHECKED = the same
+# without let_section's lines, the scan's own output: the part secret_rule reads
 build_body() {
-  local b summary_out summary_rc=0 verdict verdict_rc=0 p pts nv phase=7 closing=Closes
+  local b head summary_out summary_rc=0 verdict verdict_rc=0 p pts nv phase=7 closing=Closes
   if [[ $MODE == fix ]]; then phase=4 closing=Fixes; fi
   b=$SUMMARY
   if [[ $MODE == fix ]]; then
@@ -1119,8 +1256,9 @@ build_body() {
     b+=$'\n### Points to look at\n\n'
     for p in "${pts[@]}"; do b+="- $p"$'\n'; done
   fi
+  head=$b
   nv=(${NV_FILE[@]+"${NV_FILE[@]}"} ${NV_NOTES[@]+"${NV_NOTES[@]}"})
-  b+=$'\n### Not verified\n\n'
+  b=$'\n### Not verified\n\n'
   if ((${#nv[@]})); then
     for p in "${nv[@]}"; do b+="- $p"$'\n'; done
   else
@@ -1129,16 +1267,37 @@ build_body() {
   b+=$'\n'"State file: [$AD_REL/$STATE_NAME]($REPO_URL/blob/$BRANCH/$AD_REL/$STATE_NAME)"$'\n'
   issue_ref
   if [[ -n $IR ]]; then b+=$'\n'"$closing $IR"$'\n'; fi
-  BODY=$b
+  let_section
+  BODY=$head$LET_BODY$b
+  BODY_CHECKED=$head$b
 }
 
-# pre_push: the WIP check, then the range scan against the recorded base
+# scan_history: each commit about to be pushed scanned against its parent,
+# oldest first: a value a later commit removed would still be published. A
+# block names every stop; LET stays the range scan's.
+scan_history() {
+  local h l list=() commits=() range_let=(${LET[@]+"${LET[@]}"})
+  gx rev-list rev-list --reverse "$BASE..HEAD"
+  while IFS= read -r h; do commits+=("$h"); done <"$SCR/out"
+  for h in ${commits[@]+"${commits[@]}"}; do
+    scan_sort range "$h^" "$h"
+    for l in ${STOPS[@]+"${STOPS[@]}"}; do list+=("commit ${h:0:7} holds ${l%: *} (${l##*: })"); done
+  done
+  LET=(${range_let[@]+"${range_let[@]}"})
+  ((${#list[@]})) || return 0
+  join '; ' "${list[@]}"
+  block "! secret scan: history: $J; rewrite the history of $BRANCH, editing the file doesn't remove it"
+}
+
+# pre_push: the WIP check, then the range scan against the recorded base and,
+# in ship and fix mode, the history scan
 pre_push() {
   local s
   while IFS= read -r s; do
     if [[ $s == logistics-wip:* ]]; then block "! WIP commit on $BRANCH; nothing pushed"; fi
   done < <(git log --format=%s "$BASE..HEAD")
   scan range "$BASE" HEAD
+  if [[ $MODE != rebase ]]; then scan_history; fi
 }
 
 # add_note <body>: BODY = the body with --pr-note as the last line of its
@@ -1171,6 +1330,18 @@ add_note() {
       BODY+=$V_pr_note$'\n'
     fi
   done
+}
+
+# fetched_body_secret <body>: secret_rule over the fetched PR body, the items
+# an earlier ship listed there (let_section) left out
+fetched_body_secret() {
+  local line
+  while IFS= read -r line || [[ -n $line ]]; do
+    secret_line_rule "$line" || continue
+    if [[ ${line%$'\r'} =~ $RE_BODY_ITEM ]] && listed_item "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"; then continue; fi
+    return 0
+  done <<<"$1"
+  return 1
 }
 
 # lease_push: the push with the lease; refused, the branch back to the lease.
@@ -1214,7 +1385,7 @@ publish_rebase() {
   [[ -n $REPO_URL && $url == "$REPO_URL/pull/"* && $n =~ ^[0-9]+$ ]] || block "! gh pr view: PR is not in $REPO_URL"
   if [[ -n $OLD_REL ]]; then b=${b//"$OLD_REL"/"$AD_REL"}; fi
   add_note "$b"
-  if secret_rule "$BODY"; then block "! secret scan: PR body matches $SECRET_RULE"; fi
+  if fetched_body_secret "$b" || secret_rule "$V_pr_note"; then block "! secret scan: PR body matches $SECRET_RULE"; fi
   printf '%s' "$BODY" >"$SCR/body"
   lease_push
   gh_run 'pr edit' pr edit "$V_pr" --body-file "$SCR/body"
@@ -1227,7 +1398,7 @@ publish_ship() {
   local title url p
   title=${H_COMMITS[${#H_COMMITS[@]} - 1]}
   build_body
-  if secret_rule "$BODY"; then block "! secret scan: PR body matches $SECRET_RULE"; fi
+  if secret_rule "$BODY_CHECKED"; then block "! secret scan: PR body matches $SECRET_RULE"; fi
   printf '%s' "$BODY" >"$SCR/body"
   # a retry after `gh pr create` failed: the branch is already pushed at HEAD
   if ! pushed_at_head; then push_branch; fi
@@ -1248,6 +1419,7 @@ publish() {
   if [[ $MODE == rebase ]]; then
     # no fold step: nothing is committed after prepare in rebase mode
     [[ $H_LEASE == "$V_lease" ]] || block '! ship: handoff unreadable; run prepare again'
+    base_test_paths "$BASE"
   else
     # the check fixes made between the calls
     commit_notes "$BASE"
@@ -1266,4 +1438,10 @@ publish() {
   if [[ $MODE == rebase ]]; then publish_rebase; else publish_ship; fi
 }
 
+# the setting as setup read it from the base branch, not the branch's own file
+# (rebase mode: base_test_paths, once the base is known)
+if [[ $MODE != rebase ]]; then
+  header_field 'Test paths'
+  TEST_PATHS=$HF
+fi
 if [[ $CMD == prepare ]]; then prepare; else publish; fi

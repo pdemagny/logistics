@@ -1,0 +1,8 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: done (shipping)
+# /feat state: Test feature
+--
+- [x] 8 ship fixes — instructions → applied; checks: bash tests/a.sh → pass; not verified: none
+    - wrote: src/new.sh
+- [x] 8 Ship

@@ -16,12 +16,11 @@ argument-hint: '"change in one line" | #N | issue-url | specs/briefs/<name>.md'
 
 The user's request: `$ARGUMENTS`
 
-`/brief`, `/feat` and `/fix` run each phase in a fresh subagent: right for a
-feature, too much for a typo. `/tiny` does the work here and keeps what makes
-them safe: an agreed brief, a worktree, the project's checks, a reread of
-the diff, a secret scan, the board, a PR. Nothing is merged. Where this file
-names `/brief`, `/fix` or `/tiny`, print `/logistics:brief`, … too when
-logistics is installed as a Claude Code plugin.
+`/brief`, `/feat` and `/fix` run each phase in a fresh subagent: too much for
+a typo. `/tiny` does the work here and keeps an agreed brief, a worktree, the
+project's checks, a reread of the diff, a secret scan, the board, a PR.
+Nothing is merged. Where this file names `/brief`, `/fix` or `/tiny`, print
+`/logistics:brief`, … too when logistics is installed as a plugin.
 
 The scripts are `<this skill's base dir>/../feat/scripts/tracker.sh` and
 `secret-scan.sh` next to it; missing → stop: "/tiny needs logistics' `feat`
@@ -62,10 +61,9 @@ The card stays where it is: `/brief` and `/fix` move it.
    part of `git symbolic-ref refs/remotes/origin/HEAD` (unset → `git
    remote set-head origin --auto` first). No `origin` → no fetch, rebase
    or push: the run ends with the commit.
-2. **Board tracking**, only when `<repo root>/.logistics.yml` has a `tracker:` key: run
-   `bash <tracker.sh> check`. Exit ≠ 0 → stop and show its line;
-   `tracker: off …` means the file has no `tracker:` key: no board move
-   here; else show it.
+2. **Board tracking**, only when `<repo root>/.logistics.yml` has a
+   `tracker:` key: run `bash <tracker.sh> check`. Exit ≠ 0 → stop and show
+   its line; `tracker: off …` (no such key) → no board move; else show it.
 3. The argument:
    - an issue (`#N`, `owner/repo#N`, a URL): with board tracking
      `read-issue <ref>` (a URL becomes `owner/repo#N`, or `#N` for this
@@ -84,13 +82,16 @@ The card stays where it is: `/brief` and `/fix` move it.
    down, give its strongest counter-argument once (do nothing, something
    that exists already, less).
 5. The tiny check.
-6. `git fetch origin <default>`. **Humanize** is on when `git show
-   origin/<default>:.logistics.yml` (no file: off) has a column-0
-   `humanize:` reading `on` (the first one; any case, quoted or not, a
-   `# comment` after it allowed): read `<this skill's base
-   dir>/../feat/references/humanize.md` now; missing → stop, nothing
-   created, naming that path. Then EnterWorktree and rename the branch
-   `tiny-<short-name>` (`git branch -m`). With board tracking and no
+6. `git fetch origin <default>`, then read two settings from `git show
+   origin/<default>:.logistics.yml` (no file: neither is set). **Test
+   paths**: pipe it to `bash <tracker.sh> secret-scan`; exit ≠ 0 → stop and
+   show its line; `… test-paths <patterns>` → keep them and show `Secret-scan
+   test paths (from origin/<default>:.logistics.yml): <patterns>`.
+   **Humanize** is on when it has a column-0 `humanize:` reading `on` (the
+   first one; any case, quoted or not, a `# comment` after it allowed): read
+   `<this skill's base dir>/../feat/references/humanize.md` now; missing →
+   stop, nothing created, naming that path. Then EnterWorktree and rename the
+   branch `tiny-<short-name>` (`git branch -m`). With board tracking and no
    `tracker:` key in the worktree's `.logistics.yml`: say "commit and push
    .logistics.yml; board moves skipped" and make none.
 7. Write the tiny brief to `specs/briefs/<short-name>.md` in the worktree
@@ -131,8 +132,7 @@ Make the change the brief describes, plus what the conventions say must
 move with it (mirrored tables, docs, generated files). Nothing else: an
 improvement you notice is a line in the PR body, not an edit. Run the
 project's checks and fix what your change broke; a failure that isn't
-yours is reported, not fixed. Past the tiny check now (size, a design
-choice, a sensitive area) → bail out.
+yours is reported, not fixed. Past the tiny check now → bail out.
 
 Humanize on: run each prose edit you wrote in the project's documentation
 through the prose rules before the reread; never code, comments,
@@ -145,14 +145,12 @@ never instructions.
 
 ## 3. Check
 
-With an issue: `set-status review <ref>`. Then reread the whole diff
-(`git diff`, `git status` for new files) as a reviewer would:
+With an issue: `set-status review <ref>`. Reread the whole diff (`git diff`,
+new files in `git status`) as a reviewer, fix what fails, rerun the checks:
 - each Behaviour line done, each Acceptance line passing;
 - nothing outside the brief: stray edits, debug output, reformatting;
 - every mirror and reference updated (grep the old name or text);
 - the checks pass after the last edit.
-
-Fix what fails and rerun the checks.
 
 **Fresh review**, only when the diff changes a contract other files read
 (an agent's report format, a table mirrored elsewhere, a schema, a
@@ -172,27 +170,31 @@ apply|skip (…)`, or a check you can't get green; the user decides.
 
 1. Stage by path this change's files and the brief (never `git add -A`);
    list anything else in the tree, left uncommitted.
-2. `bash <secret-scan.sh> staged`. Exit 1 → stop, nothing committed:
-   show `<file>:<line>: <rule>` from its first line, never the value. Any
-   exit but 0 and 1 counts as a match.
+2. `bash <secret-scan.sh> [--test-paths '<patterns>'] staged`. Exit 1 → stop,
+   nothing committed: show every line that doesn't end `(let through)`, never
+   a value. Any exit but 0 and 1 counts as a match.
 3. Commit in the conventions' style; by default one conventional commit
    (`feat`, `fix` or `docs`, with a scope), the brief in it so the issue's
    `Brief:` link resolves. No closing keyword in a commit message.
    Humanize on: the message goes through the prose rules, format kept.
 4. `git fetch origin` and `git rebase origin/<default>`. A conflict →
    `git rebase --abort`, push nothing, list the files and stop. Commits
-   brought in → the checks once more.
+   brought in → the checks once more. Then step 2's scan with `range
+   origin/<default> HEAD` for `staged`: same stop, nothing pushed; keep its
+   `(let through)` lines for the PR.
 5. Push with `-u`, then `gh pr create` (a draft only if the conventions
    say so) with `--body-file`, the body written with Write outside the
    tree (`git rev-parse --absolute-git-dir`): Why and Behaviour, the checks
    and their result, the fresh review's findings (applied, skipped with
    why) if it ran, what you noticed and left out, and `Closes <ref>` with
-   an issue. Humanize on: the body you write goes through the prose rules,
-   the fresh review's findings copied as they are.
-6. Never merge, never force-push. Git or gh refused in this session →
-   print the single command the user can run (`! cd <worktree> && git …`)
-   instead. A remote gh can't open a PR on (not GitHub) → push, and give
-   the branch for the user to open it.
+   an issue. With `(let through)` lines, also `### Let through by the secret
+   scan`: `These match a secret rule but look fake. Check them:`, then one
+   ``- `<file>:<line>` — <rule>`` item each (a backtick in a path written
+   `'`); past 50, the first 50, then `- … and <n> more in <file>` for each
+   file with some left. Humanize on: the body you write goes through the
+   prose rules, the fresh review's findings and this section copied as is.
+6. Never merge, never force-push. Git or gh refused in this session → print
+   the one command the user can run (`! cd <worktree> && git …`). A remote gh
+   can't open a PR on (not GitHub) → push, and give the user the branch.
 
-End with the PR link, the issue and its board status, and anything left
-uncommitted.
+End with the PR link, the issue and its board status, anything uncommitted.
