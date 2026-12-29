@@ -130,8 +130,8 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   or the remediation has no recommendation and no answer. On a soft gate the
   line counts the assumptions, and what was decided goes in the Log and the
   PR body ([The state file](state-file.md#what-the-assessment-decided)).
-  Every later spawn of the implementer but the ship fixes' gets the answers
-  and the assumptions: the fix, its retry, a redone fix and the review fixes.
+  Every later spawn of the implementer gets the answers and the assumptions:
+  the fix, its retry, a redone fix, the review fixes and the ship fixes.
 
   A security bug is always hard: it
   suggests a private security advisory instead of an issue and states the
@@ -187,8 +187,12 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   instructions and the hits, then a fresh test (`after review fixes`) must
   say `verified` before the shipper runs again; there is no second code
   review. A blocker or a note in that implementer's report is handled as in
-  the review fixes'. When its report fails its check, `back to 5` gives the
-  same instructions to a fresh implementer. Any other block takes `approved` to ship again, never
+  the review fixes'. It gets the answers and assumptions of phase 1 too, but
+  your instructions win over them, as your latest word: they are applied,
+  and the report says `instructions → applied (overrides answer <n>)` or
+  `(overrides assumption <n>)`, the number alone. That is no blocker. When
+  its report fails its check, `back to 5` gives the same instructions to a
+  fresh implementer. Any other block takes `approved` to ship again, never
   `changed`.
 - At every phase, a failed check of the agent's `Wrote:` line (assessment.md,
   fix.md or test.md must be on it) makes the gate hard before any other

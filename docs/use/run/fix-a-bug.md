@@ -73,9 +73,11 @@ parser's tests — why: that folder covers this module`.
   picked out of several. A security bug always stops, and its PR lists no
   such text.
 
-The fix, its retry and the review fixes all follow your answers and the
-assumptions. A review finding that contradicts one is not applied, and is
-reported.
+The fix, its retry, the review fixes and the changes you ask for when the
+ship is blocked all follow your answers and the assumptions. A review finding
+that contradicts one is not applied, and is reported. What you ask for at a
+blocked ship is applied even then, and the report names the answer or the
+assumption it overrides by its number.
 
 How `/fix` works inside, with its models and board moves:
 [/fix](../../develop/workflow/fix.md).

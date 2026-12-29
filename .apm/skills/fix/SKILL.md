@@ -498,9 +498,12 @@ or reports `blocked` or `conflict`. Never merge.
   its own line, with no value (harness, Secret scan). Your call: `changed`
   with what to change (a fresh fix-mode implementer, `<who>` `implementer`,
   then phase 3 again and the ship; no second code review), `approved` once
-  the user edited the files by hand, or `stop`. When that implementer's
-  report fails its check, recommend `back to 5`: a fresh one on the same
-  instructions.
+  the user edited the files by hand, or `stop`. That implementer's `inputs:`
+  file also carries the answers and assumptions of phase 1; the user's
+  instructions win over them, and its report names by number the one they
+  override (`instructions → applied (overrides assumption <n>)`): say so in
+  one line. When its report fails its check, recommend `back to 5`: a fresh
+  one on the same instructions.
 - `hard:` `ship blocked` alone: show the `command:` line as an error;
   `approved` ships again, `changed` isn't offered. On a `! secret scan:
   history: …` line, the user rewrites the branch's history first.

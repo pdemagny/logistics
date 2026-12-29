@@ -113,7 +113,7 @@ Walk the Log after the latest `- [x] back to 1 `:
 | under it, `    - note: question: <x>` | adds an answer |
 | `    - passed: ` | empties the assumptions and the answers |
 | `- [x] 1 Assess — assumption: <x>`, `— answer: <x>` | adds one |
-| `- [x] 1 Assess — assumptions: … (security bug: text not logged)` | the bug-mode and review-fix spawns read the private file |
+| `- [x] 1 Assess — assumptions: … (security bug: text not logged)` | the bug-mode, review-fix and ship-fix spawns read the private file |
 
 A later `back to 2` or `back to 3` changes nothing.
 
@@ -121,6 +121,7 @@ A later `back to 2` or `back to 3` changes nothing.
 |---|---|
 | bug mode: first, retry, redone | `approved commands`, `answers`, then `assumptions` when there is one |
 | fix mode, `/fix`'s review fixes | `apply`, `failures` when there is one, then `answers` and `assumptions`, each when there is one |
+| fix mode, `/fix`'s ship fixes | `instructions`, `secret hits`, then `answers` and `assumptions`, each when there is one |
 
 An item's number is its position in its list; it stays the same until the
 next "back to 1".

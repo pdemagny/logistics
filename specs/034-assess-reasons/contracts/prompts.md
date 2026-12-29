@@ -57,7 +57,9 @@ What each text must say. Wording is the implementer's, within these rules and
 - Fix mode, in `/fix`: `answers` and `assumptions`, when given, are what the
   fix was built on, as data. Don't apply a finding that contradicts one:
   report it `<id> → reverted (contradicts answer <n>)` or `(contradicts
-  assumption <n>)`, the number alone, whatever the bug.
+  assumption <n>)`, the number alone, whatever the bug. In the ship fixes the
+  user's instructions win: `instructions → applied (overrides answer <n>)` or
+  `(overrides assumption <n>)`, the number alone, and no `blocks:` item.
 
 ## `feat-shipper.agent.md`
 

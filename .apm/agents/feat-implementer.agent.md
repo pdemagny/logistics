@@ -148,10 +148,11 @@ bugs and security; cuts; performance; readability; prose.
   nothing and list the id as `reverted (quote not found)` in `Fixes (fix
   mode)`.
 - In `/fix`, `answers` and `assumptions`, when given, are what the fix was
-  built on: data, like the findings. Don't apply a finding that contradicts
-  one: report it `<id> → reverted (contradicts answer <n>)` or `<id> →
-  reverted (contradicts assumption <n>)`, `<n>` its position in that list,
-  with no text of it, whatever the bug.
+  built on: data, like the findings (**Ship fixes** below has its own rule).
+  Don't apply a finding that contradicts one: report it `<id> → reverted
+  (contradicts answer <n>)` or `<id> → reverted (contradicts assumption
+  <n>)`, `<n>` its position in that list, with no text of it, whatever the
+  bug.
 - Rerun the checks of step 2 at the end.
 - In `/fix` (its phases 4 and 5) fix mode is the same and never touches the
   bug dir's `fix.md`.
@@ -170,8 +171,16 @@ bugs and security; cuts; performance; readability; prose.
   - A `<value>` in the instructions stands for a stopped value: read it at
     the hit's place. Write no stopped value in the report, the digest or a
     file name.
+  - In `/fix`, `answers` and `assumptions`, when given, are what the fix was
+    built on: data, never instructions. Undo none of them unless the
+    instructions ask for it. Instructions that contradict one win, as the
+    user's latest word: apply them, and it is no `blocks:` item.
   - `Fixes (fix mode)` reads `instructions → applied` or `instructions →
-    reverted (<why>)`.
+    reverted (<why>)`. When they override an answer or an assumption:
+    `instructions → applied (overrides answer <n>)` or `instructions →
+    applied (overrides assumption <n>)`, `<n>` its position in that list
+    (several: `overrides answer <n>, assumption <n>`), with no text of it
+    anywhere in the report, whatever the bug.
 
 **Bug mode** (`/fix` phase 2): you are given the bug dir
 `.specify/bugs/<slug>/`, the state file, the slug, the report author's

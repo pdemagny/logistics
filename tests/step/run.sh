@@ -5667,6 +5667,75 @@ for v in '' 'one line cut'; do
   sec_clean
 done
 
+# --- the ship fixes get them too ----------------------------------------------------------------
+# ship_stop: the run ships and the secret scan stops it on two files; CALL = its answer call
+ship_stop() {
+  S set 'Current phase' '5 Ship'
+  S log "${T_DONE[@]}"
+  run resume "$sf"
+  spawned feat-shipper
+  call_line boundary
+  put_block 5-ship "$SCAN2"
+  run fix "$sf" "${CALL[@]}"
+  [ "$rc" = 0 ] && [ "${out%%$'\n'*}" = hard: ] || fail "the ship is not blocked"
+  call_line 'answer call'
+}
+# ship_sent <report> <answers> <assumptions>: the spawn just printed is the ship
+# fixes', with the user's words, the hits and both lists
+ship_sent() {
+  spawned feat-implementer
+  grep -qxF '  mode: fix' <<<"$out" || fail "no ship fixes: $1"
+  grep -qxF '  - use test-token' "$rd/$1.in.md" || fail "$1: the inputs do not hold the instructions"
+  grep -qxF '  - src/login.go:14: key-literal' "$rd/$1.in.md" || fail "$1: the inputs do not hold the hits"
+  lists "$2" "$3"
+}
+# ship_rounds <answers> <assumptions>: after `changed`, a resume, `back to 5`
+# on a failed report check, and a resume again
+ship_rounds() {
+  run fix "$sf" "${CALL[@]}" 'answer: changed (user: "use test-token")'
+  ship_sent 5-fixes "$1" "$2"
+  run resume "$sf"
+  ship_sent 5-fixes "$1" "$2"
+  put_fixes fix-pass 5-fixes
+  sed -i "s#^- $R\$#- $top/src/none.sh#" "$R"
+  run fix "$sf" 5-fixes "$R"
+  [ "${out%%$'\n'*}" = hard: ] || fail "the failed report check is not hard"
+  call_line 'answer call'
+  run fix "$sf" "${CALL[@]}" 'answer: back to 5 (user: "again")'
+  ship_sent 5-fixes-2 "$1" "$2"
+  run resume "$sf"
+  ship_sent 5-fixes-2 "$1" "$2"
+}
+
+new_case "assess: the ship fixes" fix
+S set Size medium
+S log "${N_LOG[@]}" "$A1_PASS"
+ship_stop
+ship_rounds "$N_ANS" "$D_A1"
+# an instruction that overrides an assumption is applied: the run goes on
+put_fixes fix-pass 5-fixes-2
+sed -i 's/^Fixes (fix mode): .*$/Fixes (fix mode): instructions → applied (overrides assumption 1)/' "$R"
+run fix "$sf" 5-fixes "$R"
+[ "${out%%$'\n'*}" = soft ] || fail "an overridden assumption stopped the run"
+grep -qxF '  mode: test' <<<"$out" || fail "phase 3 not entered"
+grep -qF -- '- [x] 5 implementer — instructions → applied (overrides assumption 1); ' "$sf" || fail "the override is not logged"
+
+lines 'where the test goes → tests/new.sh' 'which page? → the first' "$D_Q2 (as recommended)"
+sec_ok "a security bug's ship fixes"
+ship_stop
+ship_rounds "$LS" "$D_A1"
+! grep -qF 'security bug:' <<<"$out" || fail "a security bug key on a ship-fixes spawn"
+sec_clean
+for v in deleted 'one line cut'; do
+  sec_ok "a security bug's ship fixes, the private file: $v"
+  ship_stop
+  damage "$v"
+  run fix "$sf" "${CALL[@]}" 'answer: changed (user: "use test-token")'
+  one_line 1 "$WANT"
+  [ "$(tail -n +"$((before + 1))" "$sf")" = "- [!] step: $WANT" ] || fail "more than the error was logged"
+  sec_clean
+done
+
 # --- design problems: the design-note setting (design-notes-blockers US4) --------------------
 # feat.6.design-note=hard stops after a story that has a live note, never on
 # its automatic retry; no value reaches a blocker or the review fixes.

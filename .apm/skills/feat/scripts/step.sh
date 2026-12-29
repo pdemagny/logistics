@@ -3832,6 +3832,13 @@ snap_check() {
   done <<<"$ST"
 }
 
+# kept_lists: the answers and the assumptions fix_lists read, for a fix-mode
+# spawn of /fix; a list with no item is left out
+kept_lists() {
+  if (( ${#FA_ANS[@]} )); then slist answers "${FA_ANS[@]}"; fi
+  if (( ${#FA_ASM[@]} )); then slist assumptions "${FA_ASM[@]}"; fi
+}
+
 # spawn_fixes <apply line>...: the fix-mode implementer (FAILS: a retry's); in
 # /fix with the answers and assumptions the fix was built on, so that no
 # finding undoes one
@@ -3850,16 +3857,14 @@ spawn_fixes() {
   kr_key
   slist apply "$@"
   if (( ${#FAILS[@]} )); then slist failures "${FAILS[@]}"; fi
-  if [[ $SKILL == fix ]]; then
-    if (( ${#FA_ANS[@]} )); then slist answers "${FA_ANS[@]}"; fi
-    if (( ${#FA_ASM[@]} )); then slist assumptions "${FA_ASM[@]}"; fi
-  fi
+  if [[ $SKILL == fix ]]; then kept_lists; fi
   sinputs
   bline "$t" "$RPATH"
 }
 
 # spawn_ship_fixes: the fix-mode implementer after `changed` at the ship gate,
-# or `changed` or back to the ship phase at the ship fixes' own (ship_fixes set CHW and HITS; FAILS: a retry's)
+# or `changed` or back to the ship phase at the ship fixes' own (ship_fixes set CHW and HITS; FAILS: a retry's);
+# in /fix with the answers and assumptions, as spawn_fixes
 spawn_ship_fixes() {
   local t=8-fixes
   if [[ $SKILL == feat ]]; then
@@ -3867,6 +3872,8 @@ spawn_ship_fixes() {
     skey who 'ship fixes'
   else
     t=5-fixes
+    fix_lists
+    private_lists
     spawn_row 2 fix 5-fixes
     skey who implementer
   fi
@@ -3874,6 +3881,7 @@ spawn_ship_fixes() {
   slist 'secret hits' ${HITS[@]+"${HITS[@]}"}
   kr_key
   if (( ${#FAILS[@]} )); then slist failures "${FAILS[@]}"; fi
+  if [[ $SKILL == fix ]]; then kept_lists; fi
   sinputs
   bline "$t" "$RPATH"
 }
