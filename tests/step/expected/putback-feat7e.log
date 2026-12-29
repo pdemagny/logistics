@@ -1,0 +1,10 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [!] tool rewrite: go.work.sum put back
+- [x] 7 Code review [hard] — B2 need their own answer
+    - B1 src/a.sh:3 — off-by-one on the last page — rec: apply
+    - B2 src/a.sh:40-44 — scope creep: a --verbose flag — rec: user (no valid recommendation)
+    - S1 src/auth.sh — a token reaches the log

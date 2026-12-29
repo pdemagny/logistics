@@ -6515,6 +6515,281 @@ run feat "$sf" 8-fixes "$R"
 check feat8-scan-kr 0
 ! grep -qF 'retry 1 of 1' "$sf" || fail "a known red check got a retry"
 
+# --- tool rewrites (specs/033-tool-rewrites, US1) ------------------------------------------
+# A listed file (go.work.sum by default: no state fixture has a Tool rewrites
+# field) rewritten during a review is put back before the decision.
+
+# gws_committed: go.work.sum committed and pushed on the case's own origin
+gws_committed() {
+  own_origin
+  printf 'h1\n' >"$top/go.work.sum"
+  git -C "$top" add go.work.sum
+  git -C "$top" commit -qm 'go.work.sum'
+  git -C "$top" push -q origin HEAD:main 2>/dev/null
+}
+rewrite() { printf 'h2\n' >>"$top/go.work.sum"; }
+# restored: go.work.sum is HEAD's again
+restored() {
+  [ "$(cat "$top/go.work.sum")" = h1 ] && [ -z "$(git -C "$top" status --porcelain -- go.work.sum)" ] \
+    || fail "go.work.sum not put back"
+}
+# logged <n>: the Log holds n put-back lines
+logged() {
+  [ "$(grep -c '^- \[!\] tool rewrite: ' "$sf" || true)" = "$1" ] || fail "want $1 tool rewrite line(s)"
+}
+small7() {
+  review_case "$1" feat small '7 Code review'
+  put code-reviewer/7a+7b-zero 7-7a+7b
+  put code-reviewer/7c+7d+7e-zero 7-7c+7d+7e
+}
+
+PRE=gws_committed small7 "put-back: /feat 7 small, a listed file modified"
+rewrite
+run feat "$sf" "${CALL[@]}"
+check putback-feat7-small 0
+restored
+logged 1
+putback_out="$out"
+PRE=gws_committed small7 "put-back: /feat 7 small, the same with an unchanged worktree"
+run feat "$sf" "${CALL[@]}"
+[ "$out" = "$putback_out" ] || fail "a put-back changed the output"
+logged 0
+
+small7 "put-back: a listed file created is removed"
+rewrite
+run feat "$sf" "${CALL[@]}"
+check putback-created 0
+[ ! -e "$top/go.work.sum" ] || fail "go.work.sum still there"
+logged 1
+
+PRE=gws_committed small7 "put-back: a listed file deleted is restored"
+command rm -f "$top/go.work.sum"
+run feat "$sf" "${CALL[@]}"
+check putback-deleted 0
+restored
+logged 1
+
+PRE=gws_committed review_case "put-back: /feat 4, the design review" feat small '4 Design review' "$P2_SOFT" "$P2_NONE" "$P3_FACTS"
+put design-reviewer/4a+4b+4c-zero 4-4a+4b+4c
+rewrite
+run feat "$sf" "${CALL[@]}"
+check putback-feat4 0
+restored
+logged 1
+
+PRE=gws_committed review_case "put-back: /feat 7 medium, on to 7e, then 7e" feat medium '7 Code review'
+put code-reviewer/7a-plain 7-7a
+put code-reviewer/7b-sec 7-7b
+put code-reviewer/7c-zero 7-7c
+put code-reviewer/7d-zero 7-7d
+rewrite
+run feat "$sf" "${CALL[@]}"
+check putback-feat7-medium 0
+restored
+logged 1
+call_line boundary
+put code-reviewer/7e-zero 7-7e
+rewrite
+run feat "$sf" "${CALL[@]}"
+check putback-feat7e 0
+restored
+logged 2
+
+PRE=gws_committed review_case "put-back: /fix 4" fix small '4 Code review' "$A1_PASS"
+put code-reviewer/7a+7b+7d-zero 4-7a+7b+7d
+rewrite
+run fix "$sf" "${CALL[@]}"
+check putback-fix4 0
+restored
+logged 1
+
+# the put-back line hides no reformat line: one reformat turn only
+PRE=gws_committed review_case "put-back: a reformat turn, then hard on the reformatted call" feat small '7 Code review'
+put code-reviewer/bad-star 7-7a+7b
+put code-reviewer/7c+7d+7e-zero 7-7c+7d+7e
+rewrite
+run feat "$sf" "${CALL[@]}"
+check putback-reformat 0
+reformat_on 'Security \(7b\)'
+restored
+logged 1
+call_line boundary
+put code-reviewer/bad-star 7-7a+7b-2
+rewrite
+run feat "$sf" "${CALL[@]}"
+check putback-reformat-hard 0
+restored
+logged 2
+
+PRE=gws_committed small7 "put-back: with a failed report check"
+printf -- '- relative.md\n' >>"$rd/7-7a+7b.md"
+rewrite
+run feat "$sf" "${CALL[@]}"
+check putback-check-failed 0
+restored
+logged 1
+
+# an error after the put-back keeps its line, and the retry adds none
+for at in unchanged log set; do
+  PRE=gws_committed small7 "put-back: the $at call fails after it, one line after the retry"
+  rewrite
+  fail_once "'$at:'*"
+  run feat "$sf" "${CALL[@]}"
+  unfail
+  one_line 1 'step: error: state: error: injected failure'
+  restored
+  logged 1
+  after="$(grep -A1 '^- \[!\] tool rewrite: ' "$sf" | tail -n 1)"
+  [[ $after == '- ['* && $after != '- [!] tool rewrite: '* ]] || fail "the line is not logged ahead of the rest"
+  run feat "$sf" "${CALL[@]}"
+  [ "$rc" = 0 ] || fail "retry exit $rc"
+  logged 1
+done
+
+# --- tool rewrites: the run still stops (specs/033-tool-rewrites, US2) ----------------------
+# stopped <golden name> <path>...: a hard stop naming exactly these paths
+stopped() {
+  local name="$1" got
+  shift
+  check "$name" 0
+  [ "$(head -n 1 <<<"$out")" = 'hard:' ] || fail "not a hard stop"
+  grep -qxF -- '- files changed outside the reports' <<<"$out" || fail "no snapshot reason"
+  got="$(sed -n 's/^- changed: //p' <<<"$out")"
+  [ "$got" = "$(printf '%s\n' "$@")" ] || fail "changed: lines: $got"
+}
+
+PRE=gws_committed small7 "put-back: stop, an unlisted change only"
+printf 'review\n' >>"$top/README.md"
+run feat "$sf" "${CALL[@]}"
+stopped putstop-unlisted README.md
+[ "$(cat "$top/README.md")" = "$(printf '%s\n' readme review)" ] || fail "README.md touched"
+logged 0
+
+PRE=gws_committed small7 "put-back: stop, listed and unlisted changes, only the unlisted named"
+rewrite
+printf 'review\n' >>"$top/README.md"
+run feat "$sf" "${CALL[@]}"
+stopped putstop-mixed README.md
+restored
+logged 1
+[ "$(cat "$top/README.md")" = "$(printf '%s\n' readme review)" ] || fail "README.md touched"
+
+# more than 10 paths, listed and unlisted: every listed one is handled
+gws_long() {
+  local l=go.work.sum i
+  gws_committed
+  for i in 01 02 03 04 05 06 07 08 09 10 11; do l+=", l$i.sum"; done
+  sed -i "/^- Size: /a - Tool rewrites: [$l]" "$sf"
+}
+PRE=gws_long small7 "put-back: stop, more than 10 listed and unlisted paths"
+rewrite
+for i in 01 02 03 04 05 06 07 08 09 10 11; do
+  printf 'x\n' >"$top/l$i.sum"
+  printf 'x\n' >"$top/u$i.txt"
+done
+run feat "$sf" "${CALL[@]}"
+stopped putstop-many u01.txt u02.txt u03.txt u04.txt u05.txt u06.txt u07.txt u08.txt u09.txt u10.txt 'and 1 more'
+restored
+logged 12
+[ -z "$(find "$top" -maxdepth 1 -name 'l*.sum')" ] || fail "a listed created file is left"
+[ "$(find "$top" -maxdepth 1 -name 'u*.txt' | wc -l)" = 11 ] || fail "an unlisted file is gone"
+
+gws_dirty() {
+  gws_committed
+  printf 'mine\n' >>"$top/go.work.sum"
+}
+PRE=gws_dirty small7 "put-back: stop, a listed file dirty before the review"
+printf 'h2\n' >>"$top/go.work.sum"
+run feat "$sf" "${CALL[@]}"
+stopped putstop-dirty go.work.sum
+[ "$(cat "$top/go.work.sum")" = "$(printf '%s\n' h1 mine h2)" ] || fail "go.work.sum touched"
+logged 0
+
+PRE=gws_committed small7 "put-back: stop, a put-back that fails names the file"
+rewrite
+: >"$top/.git/index.lock"
+run feat "$sf" "${CALL[@]}"
+command rm -f "$top/.git/index.lock"
+stopped putstop-failed go.work.sum
+[ "$(cat "$top/go.work.sum")" = "$(printf '%s\n' h1 h2)" ] || fail "go.work.sum touched"
+logged 0
+
+gws_ignored() {
+  own_origin
+  exclude="$(git -C "$top" rev-parse --path-format=absolute --git-path info/exclude)"
+  printf 'go.work.sum\n' >>"$exclude"
+  printf 'mine\n' >"$top/go.work.sum"
+}
+PRE=gws_ignored small7 "put-back: stop, an ignored listed file there before, un-ignored by the review"
+sed -i '/^go\.work\.sum$/d' "$exclude"
+run feat "$sf" "${CALL[@]}"
+stopped putstop-unignored go.work.sum
+[ "$(cat "$top/go.work.sum")" = mine ] || fail "go.work.sum touched"
+logged 0
+
+# --- tool rewrites: a project's own list (specs/033-tool-rewrites, US3) ---------------------
+# listed <list>: go.work.sum and poetry.lock committed, the state file's list set
+listed() {
+  gws_committed
+  printf 'p1\n' >"$top/poetry.lock"
+  git -C "$top" add poetry.lock
+  git -C "$top" commit -qm 'poetry.lock'
+  git -C "$top" push -q origin HEAD:main 2>/dev/null
+  sed -i "/^- Size: /a - Tool rewrites: $1" "$sf"
+}
+relock() { printf 'p2\n' >>"$top/poetry.lock"; }
+relocked() {
+  [ "$(cat "$top/poetry.lock")" = p1 ] && [ -z "$(git -C "$top" status --porcelain -- poetry.lock)" ] \
+    || fail "poetry.lock not put back"
+}
+
+gws_delisted() { listed '[poetry.lock]'; }
+PRE=gws_delisted small7 "put-back: stop, a list without go.work.sum"
+rewrite
+run feat "$sf" "${CALL[@]}"
+stopped putstop-delisted go.work.sum
+[ "$(cat "$top/go.work.sum")" = "$(printf '%s\n' h1 h2)" ] || fail "go.work.sum touched"
+logged 0
+
+gws_none() { listed '[]'; }
+PRE=gws_none small7 "put-back: stop, an empty list"
+rewrite
+run feat "$sf" "${CALL[@]}"
+stopped putstop-empty go.work.sum
+[ "$(cat "$top/go.work.sum")" = "$(printf '%s\n' h1 h2)" ] || fail "go.work.sum touched"
+logged 0
+
+gws_two() { listed '[go.work.sum, poetry.lock]'; }
+PRE=gws_two small7 "put-back: a second listed file"
+rewrite
+relock
+run feat "$sf" "${CALL[@]}"
+check putback-two 0
+restored
+relocked
+logged 2
+
+# the run's list is the state file's, whatever the repo's file says at resume
+gws_kept() {
+  listed '[poetry.lock]'
+  printf 'review:\n  tool-rewrites: [go.work.sum]\n' >"$top/.logistics.yml"
+  git -C "$top" add .logistics.yml
+  git -C "$top" commit -qm '.logistics.yml'
+  git -C "$top" push -q origin HEAD:main 2>/dev/null
+}
+PRE=gws_kept review_case "put-back: a list kept over resume" feat small '7 Code review'
+run resume "$sf"
+[ "$rc" = 0 ] || fail "second resume exit $rc"
+call_line boundary
+grep -qxF -- '- Tool rewrites: [poetry.lock]' "$sf" || fail "the list did not survive resume"
+put code-reviewer/7a+7b-zero 7-7a+7b
+put code-reviewer/7c+7d+7e-zero 7-7c+7d+7e
+relock
+run feat "$sf" "${CALL[@]}"
+check putback-resume 0
+relocked
+logged 1
+
 if [ "$update" = 1 ] && [ "$updated" = 1 ]; then
   echo "step: expected/ rewritten; review it with git diff tests/step/expected"
 

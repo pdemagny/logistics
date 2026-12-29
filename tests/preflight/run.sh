@@ -21,7 +21,10 @@
 #                                             line `tracker: tdd off` by
 #                                             default; `secret-scan` too,
 #                                             with paths-*, `tracker:
-#                                             secret-scan none` by default)
+#                                             secret-scan none` by default;
+#                                             `tool-rewrites` the same with
+#                                             rewrites-*, `tracker:
+#                                             tool-rewrites default` by default)
 #   <case>/base/.claude/agents/               every feat-*.md agent
 #   <case>/home/                              HOME
 # `second_worktree` adds a worktree of the base commit (no brief) for the
@@ -156,6 +159,12 @@ new_case() {
     '  cat >"$c/paths-stdin"' \
     '  if [ -e "$c/paths-line" ]; then cat "$c/paths-line"; else echo "tracker: secret-scan none"; fi' \
     '  exit "$(cat "$c/paths-exit" 2>/dev/null || echo 0)"' \
+    'fi' \
+    'if [ "${1:-}" = tool-rewrites ]; then' \
+    '  printf "%s\n" "$*" >>"$c/rewrites-args"' \
+    '  cat >"$c/rewrites-stdin"' \
+    '  if [ -e "$c/rewrites-line" ]; then cat "$c/rewrites-line"; else echo "tracker: tool-rewrites default"; fi' \
+    '  exit "$(cat "$c/rewrites-exit" 2>/dev/null || echo 0)"' \
     'fi' \
     'if [ -e "$c/board-line" ]; then cat "$c/board-line"; else echo "tracker: off"; fi' \
     'exit "$(cat "$c/board-exit" 2>/dev/null || echo 0)"' >"$c/base/.claude/skills/feat/scripts/tracker.sh"
@@ -1517,6 +1526,98 @@ for args in 'feat resume' 'feat rebase' 'fix resume' 'fix rebase'; do
   expect_no_key 'test paths'
 done
 [ ! -e "$PF_CASE/paths-args" ] || fail "tracker.sh secret-scan called on resume or rebase"
+ok
+
+# --- tool rewrites (specs/033-tool-rewrites, contracts/setting.md) ---------------------------------
+
+new_case "tool rewrites: no file and the default print no line"
+issue7
+for args in "${TDD_ARGS[@]}"; do
+  current="tool rewrites: no file, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key 'tool rewrites'
+done
+[ ! -e "$PF_CASE/rewrites-args" ] || fail "tracker.sh tool-rewrites called with no file on origin"
+on_origin .logistics.yml '# repo settings'
+for args in "${TDD_ARGS[@]}"; do
+  current="tool rewrites: default, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key 'tool rewrites'
+  [ "$(tail -n 1 "$PF_CASE/rewrites-args")" = tool-rewrites ] || fail "tracker arguments: $(cat "$PF_CASE/rewrites-args")"
+  [ "$(cat "$PF_CASE/rewrites-stdin")" = '# repo settings' ] || fail "tracker stdin is not origin's blob"
+done
+current="tool rewrites: no file and the default print no line"
+ok
+
+new_case "tool rewrites: a list and [] print after tdd:"
+issue7
+tdd_cmd fasttest
+on_origin .logistics.yml 'review:' '  tool-rewrites: [go.work.sum, poetry.lock]'
+printf 'tracker: tool-rewrites [go.work.sum, poetry.lock]\n' >"$PF_CASE/rewrites-line"
+for args in "${TDD_ARGS[@]}"; do
+  current="tool rewrites: a list, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  [[ "$out" == *$'\ngates: none\ntool rewrites: [go.work.sum, poetry.lock]\ndefault: main\n'* ]] || fail "tool rewrites: not between gates: and default:"
+done
+current="tool rewrites: a list and [] print after tdd:"
+printf 'tracker: tdd on fasttest\n' >"$PF_CASE/tdd-line"
+printf 'tracker: tool-rewrites []\n' >"$PF_CASE/rewrites-line"
+pre feat x
+expect_exit 0
+[[ "$out" == *$'\ntdd: fasttest\ntool rewrites: []\ndefault: main\n'* ]] || fail "tool rewrites: not between tdd: and default:"
+ok
+
+new_case "tool rewrites: a refused value and unexpected parser output stop"
+issue7
+on_origin .logistics.yml 'review:' '  tool-rewrites: x'
+printf 'tracker: error: .logistics.yml line 2: review.tool-rewrites must be a one-line list of files, such as [go.work.sum], or [] for none\n' >"$PF_CASE/rewrites-line"
+printf '1\n' >"$PF_CASE/rewrites-exit"
+pre feat x
+expect_exit 1
+expect_last 'stop: origin/main:.logistics.yml line 2: review.tool-rewrites must be a one-line list of files, such as [go.work.sum], or [] for none'
+expect_no_key 'tool rewrites'
+expect_no_key 'hooks allowed'
+command rm -f -- "$PF_CASE/rewrites-exit"
+printf 'tracker: something else\n' >"$PF_CASE/rewrites-line"
+pre fix '#7'
+expect_exit 1
+expect_last 'stop: origin/main:.logistics.yml: tracker.sh tool-rewrites printed no tool-rewrites line'
+ok
+
+new_case "tool rewrites: resume and rebase never call tracker.sh tool-rewrites"
+on_origin .logistics.yml 'review:' '  tool-rewrites: [a.lock]'
+printf '%s\n' 'review:' '  tool-rewrites: [a.lock]' >"$top/.logistics.yml"
+printf 'tracker: tool-rewrites [a.lock]\n' >"$PF_CASE/rewrites-line"
+for args in 'feat resume' 'feat rebase' 'fix resume' 'fix rebase'; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key 'tool rewrites'
+done
+[ ! -e "$PF_CASE/rewrites-args" ] || fail "tracker.sh tool-rewrites called on resume or rebase"
+ok
+
+new_case "tool rewrites: the real tracker.sh reads origin's list"
+issue7
+cp "$src/tracker.sh" "$src/secret-scan.sh" "$c/base/.claude/skills/feat/scripts/"
+on_origin .logistics.yml 'review:' '  tool-rewrites: [go.work.sum, "a b.lock"]  # ours'
+for args in "${TDD_ARGS[@]}"; do
+  current="tool rewrites: real tracker, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_line 'tool rewrites: [go.work.sum, a b.lock]'
+done
+on_origin .logistics.yml 'review:' '  tool-rewrites: [go/*]'
+pre feat x
+expect_exit 1
+expect_last 'stop: origin/main:.logistics.yml line 2: review.tool-rewrites: go/* is a glob: list each file by its exact path'
 ok
 
 # --- hooks ---------------------------------------------------------------------------

@@ -26,7 +26,13 @@
 #   state.sh inputs <state file> <report path> <line>...  a spawn's lists, to <report path>.in.md
 #   state.sh record <state file> <line>...          step.sh's last decision, to reports/last-step.md
 #   state.sh snapshot <state file>                  12-hex token of the worktree's content
-#                                                   (reports/ and the state file left out)
+#                                                   (reports/ and the state file left out);
+#                                                   also saves which listed files are
+#                                                   not on disk
+#   state.sh put-back <state file> <token>          restores or removes the listed
+#                                                   files (header field `Tool
+#                                                   rewrites`) changed since the
+#                                                   snapshot; one line per file
 #   state.sh unchanged <state file> <token>         unchanged | changed + up to 10 paths
 #
 # A `--` right after the subcommand is dropped; no other option is parsed.
@@ -62,7 +68,7 @@ die() { printf 'state: error: %s\n' "$1"; exit 1; }
 SYN_INIT='state.sh init feat <state file> <brief file> [<Field>=<value>]... | init fix <state file> <title> <report> [<Field>=<value>]...'
 SYN_REBASE='state.sh find rebase feat|fix <default> <branch>'
 SYN_FIND="state.sh find feat|fix | ${SYN_REBASE#state.sh }"
-SYN_ALL='state.sh <init|set|log|redact-notes|let-through|restore-phase|cycle|retry-used|shipped-verdict|phase2-mode|refused-base|review-summary|find|report-path|inputs|record|snapshot|unchanged> <arguments>'
+SYN_ALL='state.sh <init|set|log|redact-notes|let-through|restore-phase|cycle|retry-used|shipped-verdict|phase2-mode|refused-base|review-summary|find|report-path|inputs|record|snapshot|put-back|unchanged> <arguments>'
 usage() { printf 'state: usage: %s\n' "${1:-$SYN_ALL}"; exit 2; }
 
 FIELDS=(Branch Worktree Size Agents 'Current phase' Conventions 'Allowed Spec Kit hooks' Map Issue)
@@ -148,6 +154,8 @@ canon_gates() {
     [[ -n $z ]] || pplain=1
   done
 }
+
+valid_list() { [[ $1 == '['*']' ]] || die "Tool rewrites must be a [..] list, not: $1"; }
 
 valid_branch() {
   [[ $1 =~ $BRANCH_RE ]] || return 1
@@ -242,6 +250,25 @@ field() {
   esac
 }
 
+# rewrite_list: RW = the files tools rewrite by themselves, from the header's
+# `Tool rewrites:` field (`[a, b]` or `[]`); no field reads as [go.work.sum]
+rewrite_list() {
+  local rest
+  bounds
+  field 'Tool rewrites'
+  if (( FL < 0 )); then RW=(go.work.sum); return 0; fi
+  [[ $V == '['*']' ]] || return 1
+  rest=${V#\[}
+  rest=${rest%\]}
+  RW=()
+  [[ -n $rest ]] || return 0
+  while [[ $rest == *', '* ]]; do
+    RW+=("${rest%%', '*}")
+    rest=${rest#*', '}
+  done
+  RW+=("$rest")
+}
+
 # log_lines: G = the Log's lines (empty when there is no `## Log`), a gate
 # line `- [x] <head> [soft] — <rest>` (or `[hard]`) read as `- [x] <head> —
 # <rest>`; GT = each line's tag (soft, hard or "")
@@ -324,8 +351,8 @@ cmd_init() {
     fix) (( $# >= 2 )) || usage "$SYN_INIT" ;;
     *) usage "$SYN_INIT" ;;
   esac
-  local v_Branch='' v_Worktree=none v_Size='' v_Agents=none v_Phase='' v_Conventions=none v_Hooks=none v_Map=none v_Issue=none v_Gates=none v_Humanize=off v_TDD='' v_Paths=''
-  local has_branch=0 has_size=0 has_phase=0 has_tdd=0 has_paths=0
+  local v_Branch='' v_Worktree=none v_Size='' v_Agents=none v_Phase='' v_Conventions=none v_Hooks=none v_Map=none v_Issue=none v_Gates=none v_Humanize=off v_TDD='' v_Paths='' v_Rewrites=''
+  local has_branch=0 has_size=0 has_phase=0 has_tdd=0 has_paths=0 has_rewrites=0
   local src=$1
   if [[ $skill == fix ]]; then title=$1; input=("$2"); shift 2; else shift 1; fi
   for a in "$@"; do
@@ -346,7 +373,8 @@ cmd_init() {
       Humanize) v_Humanize=$value ;;
       TDD) v_TDD=$value; has_tdd=1 ;;
       'Test paths') v_Paths=$value; has_paths=1 ;;
-      *) usage "unknown field $name (fields: Branch, Worktree, Size, Agents, Current phase, Conventions, Allowed Spec Kit hooks, Map, Issue, Gates, Humanize, TDD, Test paths)" ;;
+      'Tool rewrites') v_Rewrites=$value; has_rewrites=1 ;;
+      *) usage "unknown field $name (fields: Branch, Worktree, Size, Agents, Current phase, Conventions, Allowed Spec Kit hooks, Map, Issue, Gates, Humanize, TDD, Test paths, Tool rewrites)" ;;
     esac
   done
   (( has_branch )) || die "init needs Branch=<value>"
@@ -363,6 +391,7 @@ cmd_init() {
     [[ -n $v_Paths ]] || die "Test paths needs a pattern"
     case $v_Paths in *[[:cntrl:]]*) die "Test paths must be one line" ;; esac
   fi
+  if (( has_rewrites )); then valid_list "$v_Rewrites"; fi
   no_symlink "$f"
   if [[ -e $f ]]; then die "$f exists"; fi
   if [[ $skill == feat ]]; then
@@ -397,6 +426,8 @@ cmd_init() {
   if (( has_tdd )); then L+=("- TDD: $v_TDD"); fi
   # the project's own test paths, read by ship.sh; none is no field
   if (( has_paths )); then L+=("- Test paths: $v_Paths"); fi
+  # no field means the default list (rewrite_list)
+  if (( has_rewrites )); then L+=("- Tool rewrites: $v_Rewrites"); fi
   L+=('' "$sect" '')
   if (( ${#input[@]} > 0 )); then L+=("${input[@]}" ''); fi
   L+=('## Log' '')
@@ -1311,8 +1342,23 @@ cmd_snapshot() {
   tmp=$(mktemp "$SD/.manifest.XXXXXX" 2>/dev/null) || die "cannot write in $SD"
   TMPS+=("$tmp")
   manifest "$tmp"
+  save_absent "$SD/$MT.absent"
   mv -f -- "$tmp" "$SD/$MT" 2>/dev/null || die "cannot write $SD/$MT"
   printf '%s\n' "$MT"
+}
+
+# save_absent <out>: the listed files not on disk at the snapshot, ignored or
+# not, NUL-terminated: the only ones put-back may delete. A malformed field
+# records none (put-back reports it).
+save_absent() {
+  local out=$1 tmp p
+  rewrite_list || RW=()
+  tmp=$(mktemp "$SD/.absent.XXXXXX" 2>/dev/null) || die "cannot write in $SD"
+  TMPS+=("$tmp")
+  for p in ${RW[@]+"${RW[@]}"}; do
+    [[ -e $TOP/$p || -L $TOP/$p ]] || printf '%s\0' "$p"
+  done >"$tmp" || die "cannot write in $SD"
+  mv -f -- "$tmp" "$out" 2>/dev/null || die "cannot write $out"
 }
 
 # read_manifest <file>: MP, MV = its paths and values
@@ -1323,6 +1369,71 @@ read_manifest() {
     MP+=("${rec%$'\t'*}")
     MV+=("${rec##*$'\t'}")
   done <"$1"
+}
+
+# inside_tree <path>: 0 when every parent dir of the path under TOP is a real
+# directory or does not exist, and the path itself is not a directory
+inside_tree() {
+  local rest=$1 d=$TOP
+  while [[ $rest == */* ]]; do
+    d+=/${rest%%/*}
+    rest=${rest#*/}
+    [[ ! -L $d && ( -d $d || ! -e $d ) ]] || return 1
+  done
+  [[ -L $TOP/$1 || ! -d $TOP/$1 ]]
+}
+
+# put-back (contracts/put-back.md): each listed path that was clean at the
+# snapshot and differs now is restored from HEAD, or removed when HEAD has no
+# such path. What it cannot do it leaves, silently, for `unchanged` to name.
+cmd_put_back() {
+  local syn='state.sh put-back <state file> <token>'
+  (( $# == 2 )) || usage "$syn"
+  [[ $2 =~ $TOKEN_RE ]] || usage "$syn (token: 12 lowercase hex characters)"
+  load "$1"
+  rewrite_list || valid_list "$V"
+  snap_setup "$1"
+  (( ${#RW[@]} )) || return 0
+  local tok=$2 tmp i p prev='' entry SP=() absent=()
+  # the saved manifest is kept: `unchanged` reads it next
+  [[ -f $SD/$tok ]] || return 0
+  trap cleanup EXIT
+  tmp=$(mktemp "$SD/.manifest.XXXXXX" 2>/dev/null) || die "cannot write in $SD"
+  TMPS+=("$tmp")
+  manifest "$tmp"
+  [[ $MT != "$tok" ]] || return 0
+  read_manifest "$SD/$tok"
+  SP=(${MP[@]+"${MP[@]}"})
+  read_manifest "$tmp"
+  # no record file (an older snapshot): nothing is deleted
+  if [[ -f $SD/$tok.absent ]]; then
+    while IFS= read -r -d '' p; do absent+=("$p"); done <"$SD/$tok.absent"
+  fi
+  for (( i = 0; i < ${#MP[@]}; i++ )); do
+    p=${MP[i]}
+    # `git rm --cached` gives two records for one path
+    [[ $p != "$prev" ]] || continue
+    prev=$p
+    in_list "$p" "${RW[@]}" || continue
+    # a record at the snapshot: uncommitted changes from before the review
+    in_list "$p" ${SP[@]+"${SP[@]}"} && continue
+    inside_tree "$p" || continue
+    entry=$(git -C "$TOP" --literal-pathspecs ls-tree HEAD -- "$p" 2>/dev/null) || continue
+    case $entry in
+      100* | 120000*)
+        git -C "$TOP" -c core.hooksPath=/dev/null --literal-pathspecs \
+          checkout -q HEAD -- "$p" >/dev/null 2>&1 || continue
+        printf '%s put back\n' "$p" ;;
+      '')
+        # no record in the manifest is not enough: an ignored file has none,
+        # so only one the snapshot saw missing is deleted
+        in_list "$p" ${absent[@]+"${absent[@]}"} || continue
+        git -C "$TOP" --literal-pathspecs rm -q --cached --force --ignore-unmatch -- "$p" \
+          >/dev/null 2>&1 || continue
+        command rm -f -- "$TOP/$p" >/dev/null 2>&1 || continue
+        printf '%s removed (created during the review)\n' "$p" ;;
+    esac
+  done
 }
 
 cmd_unchanged() {
@@ -1336,7 +1447,7 @@ cmd_unchanged() {
   saved=$SD/$tok
   tmp=$(mktemp "$SD/.manifest.XXXXXX" 2>/dev/null) || die "cannot write in $SD"
   # the saved manifest is single-use: removed on exit, whatever the answer
-  TMPS+=("$tmp" "$saved")
+  TMPS+=("$tmp" "$saved" "$saved.absent")
   manifest "$tmp"
   if [[ $MT == "$tok" ]]; then echo unchanged; return; fi
   echo changed
@@ -1396,6 +1507,7 @@ case $sub in
   inputs) cmd_inputs "$@" ;;
   record) cmd_record "$@" ;;
   snapshot) cmd_snapshot "$@" ;;
+  put-back) cmd_put_back "$@" ;;
   unchanged) cmd_unchanged "$@" ;;
   *) usage ;;
 esac

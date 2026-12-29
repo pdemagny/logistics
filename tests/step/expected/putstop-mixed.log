@@ -1,0 +1,7 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [!] tool rewrite: go.work.sum put back
+- [x] 7 Code review [hard] — files changed outside the reports; changed: README.md

@@ -5,7 +5,7 @@ weight: 30
 
 # Change its defaults
 
-**For**: anyone who wants logistics to work differently in their projects. It answers how to change sizes, models, gates, board tracking, prose, test-first writing and the secret scan's test paths, measure what runs cost, and update or remove it.
+**For**: anyone who wants logistics to work differently in their projects. It answers how to change sizes, models, gates, board tracking, prose, test-first writing, the secret scan's test paths and the files tools rewrite, measure what runs cost, and update or remove it.
 
 | I want to | See |
 |---|---|
@@ -15,5 +15,6 @@ weight: 30
 | Make the prose a run writes read less like AI | [Humanizing the prose](humanize-the-prose.md) |
 | Have runs write each test before its code and show it failing | [Writing tests first](write-tests-first.md) |
 | Know what the secret scan stops, or tell it where my tests are | [The secret scan](secret-scan.md) |
+| Keep a file my tools rewrite from stopping a run | [Files your tools rewrite](tool-rewrites.md) |
 | See what my runs cost in tokens and time | [Measuring what a run costs](measure-your-runs.md) |
 | Update logistics, or remove it | [Updating and uninstalling](update-and-uninstall.md) |

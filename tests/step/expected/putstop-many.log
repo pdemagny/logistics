@@ -1,0 +1,18 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [!] tool rewrite: go.work.sum put back
+- [!] tool rewrite: l01.sum removed (created during the review)
+- [!] tool rewrite: l02.sum removed (created during the review)
+- [!] tool rewrite: l03.sum removed (created during the review)
+- [!] tool rewrite: l04.sum removed (created during the review)
+- [!] tool rewrite: l05.sum removed (created during the review)
+- [!] tool rewrite: l06.sum removed (created during the review)
+- [!] tool rewrite: l07.sum removed (created during the review)
+- [!] tool rewrite: l08.sum removed (created during the review)
+- [!] tool rewrite: l09.sum removed (created during the review)
+- [!] tool rewrite: l10.sum removed (created during the review)
+- [!] tool rewrite: l11.sum removed (created during the review)
+- [x] 7 Code review [hard] — files changed outside the reports; changed: u01.txt; changed: u02.txt; changed: u03.txt; changed: u04.txt; changed: u05.txt; changed: u06.txt; changed: u07.txt; changed: u08.txt; changed: u09.txt; changed: u10.txt; changed: and 1 more

@@ -1,0 +1,15 @@
+hard:
+- files changed outside the reports
+- changed: u01.txt
+- changed: u02.txt
+- changed: u03.txt
+- changed: u04.txt
+- changed: u05.txt
+- changed: u06.txt
+- changed: u07.txt
+- changed: u08.txt
+- changed: u09.txt
+- changed: u10.txt
+- changed: and 1 more
+counts: 0 findings, 0 to apply, 0 skipped
+answer call:	7	@TOP@/specs/x/reports/7-7a+7b.md	@TOP@/specs/x/reports/7-7c+7d+7e.md	sum=7-7a+7b.md:@SUM@	sum=7-7c+7d+7e.md:@SUM@

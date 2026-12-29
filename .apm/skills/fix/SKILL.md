@@ -174,8 +174,9 @@ Code plugin.
    - `kind: empty`: show the `usage:` line and stop.
    - `kind: issue` or `symptom`: keep `title:`, `issue:`, `author:`,
      `bug extension:`, `hooks allowed:`, the `skill` lines, `slug:`, `board:`, `gates:`,
-     `gates shown:`, `humanize:`, `tdd:`, `test paths:` and `default:`
-     (harness, Gates in force, Humanize, TDD, Secret scan).
+     `gates shown:`, `humanize:`, `tdd:`, `test paths:`, `tool rewrites:`
+     and `default:` (harness, Gates in force, Humanize, TDD, Secret scan,
+     Tool rewrites).
    - `kind: resume`: run steps 3 and 4, then follow Resume (below)
      instead of steps 5 and 6.
    - `kind: rebase`: run steps 3 and 4 (no board check: `rebase` makes no
@@ -195,8 +196,10 @@ Code plugin.
    run's board moves go to that board. A `gates:` line other than `none`:
    show its `gates shown:` value (harness, Gates in force); a `humanize: on` line too (harness,
    Humanize), a `tdd:` line as `TDD on: <command> (from
-   origin/<default>:.logistics.yml)` (harness, TDD), and a `test paths:`
-   line (harness, Secret scan). Setup makes no move and creates no
+   origin/<default>:.logistics.yml)` (harness, TDD), a `test paths:`
+   line (harness, Secret scan), and a `tool rewrites:` line as `Files put
+   back after reviews (from origin/<default>:.logistics.yml): <list>`
+   (harness, Tool rewrites). Setup makes no move and creates no
    issue: the building move (and any issue creation) waits for the assess
    gate.
 6. EnterWorktree (step 2 fetched the base), before spawning anything.
@@ -207,12 +210,14 @@ Code plugin.
    'Branch=fix-<slug>' 'Worktree=<path>' 'Size=not set' 'Agents=none
    (every spawn is fresh)' 'Current phase=1 Assess' 'Conventions=<…>'
    'Allowed Spec Kit hooks=<…>' 'Map=none' 'Issue=<issue:, or none>'
-   'Gates=<gates:>' ['Humanize=on'] ['TDD=<tdd:>'] ['Test paths=<test paths:>'] &&
+   'Gates=<gates:>' ['Humanize=on'] ['TDD=<tdd:>'] ['Test paths=<test paths:>']
+   ['Tool rewrites=<tool rewrites:>'] &&
    S log '<state file>' '- [x] 0 Setup — <board line>; slug <slug>; bug
    extension <version>; report author <association>'` (`'Humanize=on'`
-   only when setup printed `humanize: on`, `'TDD=<tdd:>'` and `'Test
-   paths=…'` only when it printed `tdd:` and `test paths:`, a `'` in a
-   value written `'\''`), plus any `[!]`
+   only when setup printed `humanize: on`, `'TDD=<tdd:>'`, `'Test
+   paths=…'` and `'Tool rewrites=…'` only when it printed `tdd:`, `test
+   paths:` and `tool rewrites:`, a `'` in a value written `'\''`), plus any
+   `[!]`
    lines kept so far as more `log` arguments, then `&& T fix '<state
    file>' setup`. It prints phase 1's spawn. Exit ≠ 0 before `S init`:
    show the script's last line and stop (exit 1 on a slug taken since

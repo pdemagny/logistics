@@ -930,7 +930,7 @@ for args in "" "bad" "feat fix" "Feat"; do
   # shellcheck disable=SC2086 # word splitting is the point: each case's arguments
   gates $args <<<'gates:'
   expect_rc 2
-  expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan"
+  expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites"
 done
 expect_no_calls
 ok
@@ -1116,7 +1116,168 @@ ok
 new_case "tdd usage"
 tdd extra <<<''
 expect_rc 2
-expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan"
+expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites"
+expect_no_calls
+ok
+
+# rewrites <args> < <text>: runs `tracker.sh tool-rewrites` on stdin, the stub
+# gh first on PATH so a call would show; sets $out, $rc.
+rewrites() {
+  rc=0
+  out="$(cd "$repo" && PATH="$here/bin:$PATH" TRACKER_CASE="$case_dir" \
+    bash "$script" tool-rewrites "$@" 2>"$case_dir/stderr")" || rc=$?
+  [ ! -s "$case_dir/stderr" ] || fail "stderr not empty: $(head -n 3 "$case_dir/stderr")"
+}
+# review_value <text after "tool-rewrites:">: the section with that value
+review_value() { rewrites <<<$'review:\n  tool-rewrites:'"$1"; }
+
+# 18i. The review: section (specs/033-tool-rewrites, contracts/setting.md): no gh
+# call, no repo file read.
+new_case "tool rewrites accepted"
+write_config $'review:\n  tool-rewrites: [from-the-repo]\n'
+for text in '' "$CONFIG" "$(cat "$fixtures/gates.yml")" $'review:' $'review:  # nothing' $'humanize: on'; do
+  rewrites <<<"$text"
+  expect_rc 0
+  expect_out "tracker: tool-rewrites default"
+done
+for v in ' []' ' [ ]' ' []  # none' ' [ ]# none'; do
+  review_value "$v"
+  expect_rc 0
+  expect_out "tracker: tool-rewrites []"
+done
+for v in ' [go.work.sum, poetry.lock]' ' [ go.work.sum ,poetry.lock ]' \
+  ' ["go.work.sum", '\''poetry.lock'\'']' ' [go.work.sum, "poetry.lock"]   # comments are fine' \
+  '    [go.work.sum,poetry.lock]#c'; do
+  review_value "$v"
+  expect_rc 0
+  expect_out "tracker: tool-rewrites [go.work.sum, poetry.lock]"
+done
+# a space or a `#` inside a name, and a non-ASCII name, are a path's own
+review_value ' [sub/a b.lock, a#b, "#c", été.lock]'
+expect_rc 0
+expect_out "tracker: tool-rewrites [sub/a b.lock, a#b, #c, été.lock]"
+# beside the other sections, in any order
+rewrites <<<"${CONFIG}review:
+  tool-rewrites: [a.lock]
+$(cat "$fixtures/gates.yml")
+tdd:
+  enabled: off
+humanize: on"
+expect_rc 0
+expect_out "tracker: tool-rewrites [a.lock]"
+section=$'review:\n  tool-rewrites: [a.lock]\n'
+gates feat <<<"$section$(cat "$fixtures/gates.yml")"
+expect_rc 0
+expect_out "$FX_FEAT"
+tdd <<<"$section"
+expect_rc 0
+expect_out "tracker: tdd off"
+write_config "$section"
+tracker check
+expect_rc 0
+expect_out "tracker: off (no tracker: in .logistics.yml)"
+expect_no_calls
+ok
+
+new_case "tool rewrites refused"
+list='review.tool-rewrites must be a one-line list of files, such as [go.work.sum], or [] for none'
+for v in '' ' go.work.sum' ' # none' ' [a' ' ["a]' ' [a] x' ' [a], [b]' ' [a, ]' ' [, a]' ' [a,, b]' \
+  ' [""]' ' [#a]' ' [a #b]' ' ["a" b]' ' [a[0]]'; do
+  review_value "$v"
+  expect_rc 1
+  expect_out "$err_line 2: $list"
+done
+# refused <item as written> <path as printed> <why>
+refused() {
+  review_value " [ok.lock, $1]"
+  expect_rc 1
+  expect_out "$err_line 2: review.tool-rewrites: $2 $3"
+}
+top_hint="write it from the repo's top level"
+exact="list each file by its exact path"
+bad="holds a character a listed path can't have"
+refused /etc/x /etc/x "is absolute: $top_hint"
+refused ../x ../x "holds \"..\": $top_hint"
+refused a..b a..b "holds \"..\": $top_hint"
+refused 'a/*' 'a/*' "is a glob: $exact"
+refused 'a?' 'a?' "is a glob: $exact"
+refused '"a[b]"' 'a[b]' "is a glob: $exact"
+refused 'dir/' 'dir/' "is a directory: $exact"
+refused '"a,b"' 'a,b' "$bad"
+refused '"a'\''b"' "a'b" "$bad"
+refused 'a"b' 'a"b' "$bad"
+refused 'a\b' 'a\b' "$bad"
+# shellcheck disable=SC2016 # literal characters
+refused 'a$b' 'a$b' "$bad"
+# shellcheck disable=SC2016 # literal characters
+refused 'a`b' 'a`b' "$bad"
+refused 'a{b' 'a{b' "$bad"
+refused 'a}' 'a}' "$bad"
+refused '"a]"' 'a]' "$bad"
+refused $'a\x01b' 'a?b' "$bad"
+refused $'a\xe2\x80\xaeb' 'a?b' "$bad"
+refused $'a\xe2\x80\x8bb' 'a?b' "$bad"
+refused $'a\xef\xbb\xbfb' 'a?b' "$bad"
+refused $'a\xe2\x81\xa0b' 'a?b' "$bad"
+refused $'a\xd8\x9cb' 'a?b' "$bad"
+# a tag character (U+E0041), matched as a range
+refused $'a\xf3\xa0\x81\x81b' 'a?b' "$bad"
+# a C1 control character, refused whatever the locale prints for it
+review_value $' [a\xc2\x9bb]'
+expect_rc 1
+[[ "$out" == *"$bad" ]] || fail "C1 control not refused"
+# several rules broken: the first of the table wins
+refused '"/a/../*/"' '/a/../*/' "is absolute: $top_hint"
+# the shape of the section
+rewrites <<<'review: x'
+expect_rc 1
+expect_out "$err_line 1: review takes no value"
+rewrites <<<$'review:\n  other: x'
+expect_rc 1
+expect_out "$err_line 2: unknown key other in review (it takes tool-rewrites)"
+rewrites <<<$'review:\n    tool-rewrites: []'
+expect_rc 1
+expect_out "$err_line 2: unknown key tool-rewrites in review (it takes tool-rewrites)"
+rewrites <<<$'review:\n  tool-rewrites: []\n      size: hard'
+expect_rc 1
+expect_out "$err_line 3: unknown key size in review (it takes tool-rewrites)"
+for text in $'tool-rewrites: []' $'gates:\n  tool-rewrites: []' $'tdd:\n  tool-rewrites: []'; do
+  rewrites <<<"$text"
+  expect_rc 1
+  [[ "$out" == "$err_line "*": tool-rewrites outside review" ]] || fail "not refused outside review: $text"
+done
+review_value '[a]'
+expect_rc 1
+expect_out "$err_line 2: no space after the colon"
+# a block list is refused at the key's own line
+rewrites <<<$'review:\n  tool-rewrites:\n    - go.work.sum'
+expect_rc 1
+expect_out "$err_line 2: $list"
+rewrites <<<$'review:\n  tool-rewrites: []\n  tool-rewrites: []'
+expect_rc 1
+expect_out "$err_line 3: duplicate review.tool-rewrites"
+rewrites <<<$'review:\nreview:'
+expect_rc 1
+expect_out "$err_line 2: duplicate review"
+# every parser of the file refuses a wrong value
+wrong=$'review:\n  tool-rewrites: [/x]'
+gates feat <<<"$wrong"
+expect_rc 1
+expect_out "$err_line 2: review.tool-rewrites: /x is absolute: $top_hint"
+tdd <<<"$wrong"
+expect_rc 1
+expect_out "$err_line 2: review.tool-rewrites: /x is absolute: $top_hint"
+write_config "$wrong"
+tracker check
+expect_rc 1
+expect_out "$err_line 2: review.tool-rewrites: /x is absolute: $top_hint"
+expect_no_calls
+ok
+
+new_case "tool rewrites usage"
+rewrites extra <<<''
+expect_rc 2
+expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites"
 expect_no_calls
 ok
 

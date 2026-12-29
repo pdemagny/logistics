@@ -73,6 +73,7 @@ SKILL=
 SF=
 SFDIR=
 TOP=
+PEND=() # the put-back lines not logged yet (die and commit write them)
 
 # --- output -----------------------------------------------------------------------
 # Lines are collected with their block's rank and printed in rank order at the
@@ -140,7 +141,7 @@ die() {
   line=$C
   if (( ${#CM_SET[@]} )); then undo_sets; fi
   if (( STATE_READ )) && [[ -n $SF && ! -L $SF ]] \
-    && bash "$SDIR/state.sh" log "$SF" "- [!] step: $line" >/dev/null 2>&1; then
+    && bash "$SDIR/state.sh" log "$SF" ${PEND[@]+"${PEND[@]}"} "- [!] step: $line" >/dev/null 2>&1; then
     printf '%s\n' "$line"
   else
     printf '%s (not logged)\n' "$line"
@@ -480,7 +481,9 @@ commit() {
     else
       same=0
     fi
-    if (( ! same )); then st log "$SF" "${LOGQ[@]}"; fi
+    # a put-back line is always new: a retry finds nothing left to put back
+    if (( ! same || ${#PEND[@]} )); then st log "$SF" "${LOGQ[@]}"; fi
+    PEND=()
   fi
   for (( k = 0; k < ${#SETK[@]}; k++ )); do
     CM_SET+=("${SETK[k]}")
@@ -1746,7 +1749,7 @@ reformat_keys() {
   for (( i = ${#LG[@]} - 1; i >= 0; i-- )); do
     l=${LG[i]}
     case $l in
-      '' | '    '* | '- [!] step: '* | '- [x] size '*) continue ;;
+      '' | '    '* | '- [!] step: '* | '- [!] tool rewrite: '* | '- [x] size '*) continue ;;
       '- [!] '*' — unparsable: '*'; reformat 1 of 1')
         f=${l#*' — unparsable: '}
         f=${f%%': '*}
@@ -3801,10 +3804,21 @@ rmode() {
   if [[ $AGENT == *reviewer ]]; then report_key "${1##*/}"; RM=${RK#*-}; else RM=$MODE; fi
 }
 
-# snap_check: `state.sh unchanged` with the call's snapshot (gates.md, step 4)
+# snap_check: the listed files the reviewers' tools rewrote are put back
+# (`state.sh put-back`), then `state.sh unchanged` with the call's snapshot
+# names what is left (gates.md, step 4)
 SNAPF=0
 snap_check() {
-  local l first=1
+  local l first=1 n=${#LOGQ[@]}
+  st put-back "$SF" "$A_SNAP"
+  if [[ -n $ST ]]; then
+    while IFS= read -r l; do
+      qlog "- [!] tool rewrite: $l"
+      PEND+=("${LOGQ[${#LOGQ[@]} - 1]}")
+    done <<<"$ST"
+    # ahead of the lines the decision has queued already
+    LOGQ=("${PEND[@]}" ${LOGQ[@]+"${LOGQ[@]:0:n}"})
+  fi
   st unchanged "$SF" "$A_SNAP"
   while IFS= read -r l; do
     if (( first )); then

@@ -107,7 +107,12 @@ fields). The coordinator never reads a report file. `reports/` holds a
 reviewers may write their report file and nothing else: `step.sh` takes a
 `state.sh snapshot` before each batch of reviewers and runs `state.sh
 unchanged` after it, so any other change to the worktree is a hard gate
-that lists the paths that changed. The state file is left out: the
+that lists the paths that changed. Between the two, `state.sh put-back`
+restores or removes the files that tools rewrite by themselves
+(`go.work.sum` unless the run's list says otherwise) and that were clean at
+the snapshot, one Log line each, so they stop nothing. It removes one only
+when the snapshot saw no such file on disk, ignored or not. The state file is
+left out: the
 coordinator logs to it while the reviewers run. An agent given no report path
 (`/tiny`'s reviewer, `/brief`'s) reports in full and writes nothing.
 
@@ -375,6 +380,13 @@ runs show as Not verified items:
 A `secret-scan:` section (`test-paths`) is read and fixed the same way. It
 adds places where the secret scan accepts fake values and changes no gate,
 agent or size row: [The secret scan](../../use/configure/secret-scan.md).
+
+A `review:` `tool-rewrites:` list is read and fixed the same way. Setup shows
+it only when the file sets it, and it goes into the state file's `Tool
+rewrites:` field; without the field the list is `[go.work.sum]`. It changes
+which files a review's boundary puts back (above), and no gate, agent or
+size row:
+[Files your tools rewrite](../../use/configure/tool-rewrites.md).
 
 ## /fix size matrix
 
