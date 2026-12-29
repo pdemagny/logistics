@@ -96,9 +96,8 @@ the shipper still runs the full checks the project's conventions name.
     user's `changed` instructions at a gate say the mark is wrong.
   - A guard that fails on a mistake in the test itself: fix it and run it
     again. When the behaviour does not hold, report `red: <the failure seen>`
-    and, on the one `Design problems:` line, `guard failed: <test> —
-    <behaviour that did not hold>`, one entry per failed guard, joined by
-    `; `, before any other problem. Leave the test as written and its task
+    and, under `Design problems:`, `- blocks: guard failed: <test> —
+    <behaviour that did not hold>`, one item per failed guard. Leave the test as written and its task
     unticked, write no code only to make it pass, and finish the other tasks.
   - A marked test that can't build or run without something the story adds
     is not a failed guard: run it once that exists; when it passes, `red:
@@ -114,15 +113,15 @@ the shipper still runs the full checks the project's conventions name.
   task group leaves it out (narrowed or deselected the way the conventions
   allow), and "fix what fails" does not apply to it. Tick a test task when
   its test is green, together with its implementation task. A test still
-  red after its code is written is a `Design problems:` line, never a
-  weakened test.
+  red after its code is written is a `blocks:` item of `Design problems:`
+  (bug mode: its one unlabelled line), never a weakened test.
 - Red on purpose covers only a new test written in this story, before
   its implementation task, and never a guard. An existing test, golden or snapshot your
   change breaks is not: fixing it is part of the task that broke it, and
   "fix what fails" applies, even when tasks.md lists that update in a
   later task. Bring it to the behaviour as it stands after your task and
   leave the later task to its owner. One you can't update without that
-  later task's behaviour is a `Design problems:` line.
+  later task's behaviour is a `blocks:` item of `Design problems:`.
 - Review fixes: the same for each test a fix adds. A test for code already
   written usually passes first; report it as `passed first` and say so.
 - Bug mode, before `speckit-bug-fix`:

@@ -1,0 +1,5 @@
+hard:
+- design problem
+design problem: blocks: B1's fix drops the page size the spec sets — the spec and the finding disagree
+design problem: blocks: the pager has no owner in the plan — nobody can say which count wins
+answer call:	4-fixes	@TOP@/specs/x/reports/4-fixes.md	sum=4-fixes.md:@SUM@

@@ -6,6 +6,8 @@
 #   state.sh init fix <state file> <title> <report> [<Field>=<value>]...
 #   state.sh set <state file> <field> <value>       one header field, or title
 #   state.sh log <state file> <line>...             append Log lines
+#   state.sh redact-notes <state file>              the text of the Log's note: and
+#                                                   note shown: lines removed
 #   state.sh restore-phase <state file>             Current phase: back to HEAD's
 #   state.sh cycle <state file>                     first | retry | after review fixes
 #   state.sh retry-used <state file>                yes | no
@@ -57,7 +59,7 @@ die() { printf 'state: error: %s\n' "$1"; exit 1; }
 SYN_INIT='state.sh init feat <state file> <brief file> [<Field>=<value>]... | init fix <state file> <title> <report> [<Field>=<value>]...'
 SYN_REBASE='state.sh find rebase feat|fix <default> <branch>'
 SYN_FIND="state.sh find feat|fix | ${SYN_REBASE#state.sh }"
-SYN_ALL='state.sh <init|set|log|restore-phase|cycle|retry-used|shipped-verdict|phase2-mode|refused-base|review-summary|find|report-path|inputs|record|snapshot|unchanged> <arguments>'
+SYN_ALL='state.sh <init|set|log|redact-notes|restore-phase|cycle|retry-used|shipped-verdict|phase2-mode|refused-base|review-summary|find|report-path|inputs|record|snapshot|unchanged> <arguments>'
 usage() { printf 'state: usage: %s\n' "${1:-$SYN_ALL}"; exit 2; }
 
 FIELDS=(Branch Worktree Size Agents 'Current phase' Conventions 'Allowed Spec Kit hooks' Map Issue)
@@ -95,16 +97,16 @@ is_field() {
 valid_size() { case $1 in small | medium | large | 'not set') return 0 ;; esac; return 1; }
 
 # canon_gates <skill> <value>: the value is `none` or the skill's canonical
-# gate tokens: `<skill>.<n>[.<reason>][.<size>]=<v>` (n settable, a reason
-# only on the code-review gate feat.7 / fix.4, criterion only on feat.7, v
-# soft or hard), phases ascending, within a phase the size reason (no reason
+# gate tokens: `<skill>.<n>[.<reason>][.<size>]=<v>` (n settable, a finding
+# reason only on the code-review gate feat.7 / fix.4, criterion only on
+# feat.7, design-note only on feat.6, v soft or hard), phases ascending, within a phase the size reason (no reason
 # part) then the reasons in GATE_REASONS order, each one plain token or size
 # tokens in small, medium, large order, never both, each once, one space
 # between. (step.sh holds a copy of this check.)
 GATE_REASONS="bugs spec standards security performance cuts readability prose disagree bug-skip judgement criterion"
 canon_gates() {
   local s=$1 v=$2 t n r z ri x zr k rank prev=-1 pplain=0 pk=-1
-  local re="^([a-z]+)\.([0-9])(\.(${GATE_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
+  local re="^([a-z]+)\.([0-9])(\.(design-note|${GATE_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
   [[ $v == none ]] && return 0
   [[ -n $v && $v != ' '* && $v != *' ' && $v != *'  '* ]] || return 1
   for t in $v; do
@@ -113,7 +115,10 @@ canon_gates() {
     n=${BASH_REMATCH[2]} r=${BASH_REMATCH[4]} z=${BASH_REMATCH[6]}
     case $s:$n in feat:[2-7] | fix:[1-4]) ;; *) return 1 ;; esac
     ri=0
-    if [[ -n $r ]]; then
+    if [[ $r == design-note ]]; then
+      [[ $s:$n == feat:6 ]] || return 1
+      ri=1
+    elif [[ -n $r ]]; then
       case $s:$n in feat:7 | fix:4) ;; *) return 1 ;; esac
       [[ $r != criterion || $s == feat ]] || return 1
       for x in $GATE_REASONS; do
@@ -458,6 +463,27 @@ cmd_log() {
   write_file "$f"
 }
 
+# redact-notes: a /fix bug found to be a security one keeps no note's text in
+# its committed state file (step.sh calls it); the entries and counts stay
+NOTE_GONE='(security bug: text removed)'
+cmd_redact_notes() {
+  (( $# == 1 )) || usage 'state.sh redact-notes <state file>'
+  local f=$1 i p hit=0
+  no_symlink "$f"
+  load "$f"
+  bounds
+  (( LI >= 0 )) || die "$f has no ## Log"
+  for (( i = LI + 1; i < ${#L[@]}; i++ )); do
+    case ${L[i]} in
+      '    - note: '*) p='    - note: ' ;;
+      '    - note shown: '*) p='    - note shown: ' ;;
+      *) continue ;;
+    esac
+    if [[ ${L[i]} != "$p$NOTE_GONE" ]]; then L[i]=$p$NOTE_GONE hit=1; fi
+  done
+  if (( hit )); then write_file "$f"; fi
+}
+
 cmd_restore_phase() {
   (( $# == 1 )) || usage 'state.sh restore-phase <state file>'
   local f=$1 base committed line want='' have
@@ -674,6 +700,58 @@ has_outcome() {
   return 1
 }
 
+# in_list <x> <item>...: 0 when x is one of the items
+in_list() {
+  local x=$1 y
+  shift
+  for y in "$@"; do if [[ $y == "$x" ]]; then return 0; fi; done
+  return 1
+}
+
+# passed_notes: NTS = the PR's lines for the design notes no gate showed, in
+# Log order: every notes entry's `note:` texts, an identical one once, minus
+# the `note shown:` ones; whatever `back to` follows, as it discards no code.
+# A text is printed as a code span, its backticks as ', so that nothing in it
+# is live Markdown. An entry without its text (a security bug) gives its count
+passed_notes() {
+  local line src='' t at=0 n=0 bt='`' sq="'" seen_txt=()
+  local head_re='^- \[x\] [0-9]+ notes — ([^:]+): ([1-9][0-9]*)( \(security bug: text not logged\))?$'
+  NTS=()
+  for line in ${G[@]+"${G[@]}"}; do
+    if [[ $line == '    - note shown: '* ]]; then seen_txt+=("${line#'    - note shown: '}"); fi
+  done
+  for line in ${G[@]+"${G[@]}"}; do
+    case $line in
+      '- '*)
+        src='' n=0
+        if [[ $line =~ $head_re ]]; then
+          src=${BASH_REMATCH[1]}
+          if [[ -n ${BASH_REMATCH[3]} ]]; then notes_count "${#NTS[@]}" "$src" "${BASH_REMATCH[2]}"; fi
+        fi ;;
+      '    - note: '?*)
+        [[ -n $src ]] || continue
+        t=${line#'    - note: '}
+        if [[ $t == "$NOTE_GONE" ]]; then
+          # the entry's one count line, rewritten as its removed texts add up
+          if (( ! n )); then at=${#NTS[@]}; fi
+          n=$((n + 1))
+          notes_count "$at" "$src" "$n"
+        elif ! in_list "$t" ${seen_txt[@]+"${seen_txt[@]}"}; then
+          seen_txt+=("$t")
+          NTS+=("- $src — note: $bt${t//"$bt"/$sq}$bt")
+        fi ;;
+    esac
+  done
+}
+
+# notes_count <index> <source> <n>: that NTS line = the count of notes whose
+# text is not published
+notes_count() {
+  local s=s
+  if (( $3 == 1 )); then s=; fi
+  NTS[$1]="- $2 — $3 note$s (security bug: text not published)"
+}
+
 cmd_review_summary() {
   (( $# == 2 )) || usage 'state.sh review-summary <state file> <phase>'
   [[ $2 =~ ^[0-9]+$ ]] || usage 'state.sh review-summary <state file> <phase>'
@@ -697,10 +775,15 @@ cmd_review_summary() {
     fi
     if has_outcome "$cand"; then o=$i; oseg=$cand; fi
   done
-  if (( o < 0 )); then echo 'Code review was skipped.'; return; fi
+  passed_notes
+  if (( o < 0 )); then
+    echo 'Code review was skipped.'
+    if (( ${#NTS[@]} )); then printf '%s\n' '' '**Decided without asking**' "${NTS[@]}"; fi
+    return
+  fi
 
-  # finding text by id, from the outcome line's sub-lines (answers, overrides
-  # and facts skipped); ids a dropped: sub-line names are left out
+  # finding text by id, from the outcome line's sub-lines (answers, overrides,
+  # design notes and facts skipped); ids a dropped: sub-line names are left out
   # decided: sub-lines (a decision resolved soft) are no finding text: their
   # ids go in the Decided group only
   local f_id=() f_txt=() dropped=' ' d_txt=() decided=' '
@@ -716,6 +799,7 @@ cmd_review_summary() {
         if [[ -n $id && $decided != *" $id "* ]]; then decided+="$id "; d_txt+=("$line"); fi
         continue ;;
       'answer: '* | 'outcome: '* | 'override: '* | 'passed: '* | 'wrote: '*) continue ;;
+      'note: '* | 'note shown: '* | 'notes shown: '*) continue ;;
     esac
     id=${line%% *}
     [[ -n $id ]] || continue
@@ -818,6 +902,7 @@ cmd_review_summary() {
     fi
     dec+=("- $line")
   done
+  if (( ${#NTS[@]} )); then dec+=("${NTS[@]}"); fi
   if (( ${#dec[@]} )); then
     echo '**Decided without asking**'
     printf '%s\n' "${dec[@]}"
@@ -1200,6 +1285,7 @@ case $sub in
   init) cmd_init "$@" ;;
   set) cmd_set "$@" ;;
   log) cmd_log "$@" ;;
+  redact-notes) cmd_redact_notes "$@" ;;
   restore-phase) cmd_restore_phase "$@" ;;
   cycle | retry-used) cmd_cycle "$@" ;;
   shipped-verdict) cmd_shipped_verdict "$@" ;;

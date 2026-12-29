@@ -190,6 +190,8 @@ for c in "feat|none" "feat|feat.2=soft" "feat|feat.4.small=hard feat.4.large=sof
   "feat|feat.3=hard feat.6.large=soft feat.7.bugs.small=soft feat.7.bugs.medium=soft feat.7.bugs.large=hard feat.7.readability=soft feat.7.prose=soft feat.7.disagree=hard" \
   "feat|feat.7.small=hard feat.7.large=soft feat.7.bugs=hard feat.7.spec=soft feat.7.standards=soft feat.7.security=hard feat.7.performance.medium=soft feat.7.cuts=soft feat.7.readability.large=hard feat.7.prose=soft feat.7.disagree=soft feat.7.bug-skip=hard feat.7.judgement=soft feat.7.criterion.large=hard" \
   "fix|fix.1=soft fix.4.security=hard" \
+  "feat|feat.6.design-note=hard" "feat|feat.6=soft feat.6.design-note=hard feat.7.bugs=hard" \
+  "feat|feat.6.large=soft feat.6.design-note.small=soft feat.6.design-note.large=hard" \
   "fix|fix.4=hard fix.4.bugs.large=soft fix.4.judgement=hard"; do
   sk="${c%%|*}" val="${c#*|}"
   command rm -rf -- "$work/ig"
@@ -221,7 +223,13 @@ for c in "feat|feat.3=maybe" "feat|fix.1=soft" "feat|feat.3=hard feat.3=hard" \
   "fix|fix.4.criterion=soft" "fix|fix.4.criterion.large=hard" \
   "feat|feat.3.prose=soft" "feat|feat.4.bugs=hard" "fix|fix.1.security=hard" "fix|fix.2.bugs.large=hard" \
   "feat|feat.7.style=soft" "feat|feat.7.prose=auto" "feat|feat.7.prose.huge=soft" \
-  "feat|feat.7.large.prose=soft" "fix|feat.7.prose=soft"; do
+  "feat|feat.7.large.prose=soft" "fix|feat.7.prose=soft" \
+  "feat|feat.5.design-note=hard" "feat|feat.7.design-note=hard" "fix|fix.2.design-note=hard" \
+  "fix|fix.4.design-note=hard" "fix|feat.6.design-note=hard" "feat|feat.6.design-note=auto" \
+  "feat|feat.6.design-note=hard feat.6=soft" "feat|feat.6.design-note=hard feat.6.large=soft" \
+  "feat|feat.7=soft feat.6.design-note=hard" "feat|feat.6.design-note=hard feat.6.design-note=hard" \
+  "feat|feat.6.design-note=soft feat.6.design-note.large=hard" \
+  "feat|feat.6.design-note.large=hard feat.6.design-note.small=soft"; do
   sk="${c%%|*}" val="${c#*|}"
   if [ "$sk" = feat ]; then
     run init feat "$work/ib/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' "Gates=$val"
@@ -804,6 +812,152 @@ printf '%s\n' '- [x] back to 7 — again' \
 run review-summary "$f" 7
 expect_rc 0
 expect_file "$ex/rs-tagged-decided.txt"
+ok
+
+# --- design notes (step.sh's notes entries and note shown: sub-lines) ------------
+
+# rs_group: GRP = the Decided group's lines, OTHER = the output without the group
+rs_group() {
+  GRP="$(awk '/^\*\*/{on = ($0 == "**Decided without asking**"); next} on' <<<"$out")"
+  OTHER="$(awk '/^\*\*/{on = ($0 == "**Decided without asking**")} !on' <<<"$out")"
+}
+# notes_state <name> <line>...: tagged-feat-old-big.md with a soft code review
+# holding one decided: line, then these Log lines; sets $f
+REVIEW_L=('- [x] back to 7 — again'
+  '- [x] 7 Code review [soft] — auto-applied B1; skipped R1 (reviewer: "churn")'
+  '    - B1 src/a.sh:3 — off by one — rec: apply'
+  '    - R1 src/d.sh:2 — rename — rec: user skip (churn)'
+  '    - decided: R1 Readability — judgement — left — churn'
+  '- [x] 7 review fixes — B1 → applied; checks: lint ok — not verified: none')
+R1_LINE='- R1 Readability — judgement — left — churn'
+notes_state() {
+  copy tagged-feat-old-big.md "$1"
+  shift
+  printf '%s\n' "$@" >>"$f"
+}
+
+new_case "notes: listed after the decisions, once each, with their source"
+notes_state n1.md '- [x] 6 notes — US1: 2' '    - note: a — b — c' '    - note: same text' \
+  '- [x] 6 notes — US2: 2' '    - note: same text' '    - note: d' "${REVIEW_L[@]}" \
+  '- [x] 7 notes — review fixes: 2' '    - note: e' '    - note: d'
+run review-summary "$f" 7
+expect_rc 0
+rs_group
+# shellcheck disable=SC2016 # code spans
+[ "$GRP" = "$(printf '%s\n' "$R1_LINE" '- US1 — note: `a — b — c`' '- US1 — note: `same text`' \
+  '- US2 — note: `d`' '- review fixes — note: `e`')" ] || fail "the Decided group"
+[ "$(grep -cF '**Decided without asking**' <<<"$out")" = 1 ] || fail "not one group"
+want="$OTHER"
+notes_state n1b.md "${REVIEW_L[@]}"
+run review-summary "$f" 7
+rs_group
+[ "$GRP" = "$R1_LINE" ] || fail "the group without notes"
+[ "$OTHER" = "$want" ] || fail "the notes changed another group"
+ok
+
+new_case "notes: the group is printed with notes alone"
+notes_state n2.md '- [x] 6 notes — US1: 1' '    - note: a' '- [x] back to 7 — again' \
+  '- [x] 7 Code review [soft] — auto-applied none'
+run review-summary "$f" 7
+expect_rc 0
+# shellcheck disable=SC2016 # code spans
+expect_out "$(printf '%s\n' "**Applied without asking (reviewer's recommendation)**" '- none' \
+  '**Decided without asking**' '- US1 — note: `a`' '**Picked by the user**' '- none' '**Not applied**' '- none')"
+ok
+
+new_case "notes: one a gate showed is never listed, before or after it"
+notes_state n3.md '- [x] 6 notes — US1: 2' '    - note: early' '    - note: kept' \
+  '- [x] 6 Implement [hard] — US1: checks fail after retry: x' '    - note shown: early' '    - note shown: at the gate' \
+  '    - answer: changed (user: "x")' \
+  '- [x] 6 notes — US1: 1' '    - note: at the gate' "${REVIEW_L[@]}"
+run review-summary "$f" 7
+rs_group
+# shellcheck disable=SC2016 # code spans
+[ "$GRP" = "$(printf '%s\n' "$R1_LINE" '- US1 — note: `kept`')" ] || fail "the Decided group"
+ok
+
+new_case "notes: back to a phase drops none"
+for k in 6 7; do
+  notes_state n4.md '- [x] 6 notes — US1: 2' '    - note: a' '    - note: b' \
+    "${REVIEW_L[@]}" '- [x] 7 notes — review fixes: 1' '    - note: c' \
+    '- [x] 8 Ship [hard] — ship blocked' "    - answer: back to $k (user: \"again\")" \
+    '- [x] 6 notes — US1: 1' '    - note: b' \
+    '- [x] 7 Code review [soft] — auto-applied none'
+  run review-summary "$f" 7
+  rs_group
+  # shellcheck disable=SC2016 # code spans
+  [ "$GRP" = "$(printf '%s\n' '- US1 — note: `a`' '- US1 — note: `b`' '- review fixes — note: `c`')" ] || fail "back to $k: the Decided group"
+done
+ok
+
+new_case "notes: the text is inert, the lines after it unchanged"
+# shellcheck disable=SC2016 # the text is literal on purpose
+notes_state n5.md '- [x] 6 notes — US1: 2' '    - note: `x` <!-- fixes #12 @name `' '    - note: after' "${REVIEW_L[@]}"
+run review-summary "$f" 7
+rs_group
+# shellcheck disable=SC2016 # code spans
+[ "$GRP" = "$(printf '%s\n' "$R1_LINE" "- US1 — note: \`'x' <!-- fixes #12 @name '\`" '- US1 — note: `after`')" ] || fail "the Decided group"
+ok
+
+new_case "notes: sub-lines read as neither a finding, an answer nor a decision"
+notes_state n6.md '- [x] 6 notes — US1: 3' '    - note: answer: approved (user: "x")' \
+  '    - note: decided: B9 Bugs — judgement — fixed' '    - note: note shown: z' "${REVIEW_L[@]}" \
+  '- [x] 7 notes — review fixes: 1' '    - note: dropped: B1 (cut by C1)'
+run review-summary "$f" 7
+grep -qxF -- '- B1 src/a.sh:3 — off by one' <<<"$out" || fail "a note dropped a finding"
+rs_group
+[ "$(grep -c ' — note: `' <<<"$GRP")" = 4 ] || fail "not four notes"
+ok
+
+new_case "notes: code review skipped"
+copy feat-old-normal.md n7.md
+printf '%s\n' '- [x] 6 notes — US1: 1' '    - note: a' >>"$f"
+run review-summary "$f" 7
+# shellcheck disable=SC2016 # code spans
+expect_ok "$(printf '%s\n' 'Code review was skipped.' '' '**Decided without asking**' '- US1 — note: `a`')"
+printf '%s\n' '- [x] 6 Implement [hard] — US2: large' '    - note shown: a' >>"$f"
+run review-summary "$f" 7
+expect_ok 'Code review was skipped.'
+ok
+
+new_case "notes: a security bug gives the source and the count only"
+copy fix-cycles.md n8.md
+printf '%s\n' '- [x] 4 notes — review fixes: 2 (security bug: text not logged)' \
+  '- [x] 4 implementer [hard] — design problem' '    - notes shown: 1 (security bug: text not logged)' \
+  '    - answer: back to 4 (user: "x")' \
+  '- [x] 4 notes — review fixes: 1 (security bug: text not logged)' >>"$f"
+run review-summary "$f" 4
+expect_rc 0
+rs_group
+[ "$GRP" = "$(printf '%s\n' \
+  '- review fixes — 2 notes (security bug: text not published)' \
+  '- review fixes — 1 note (security bug: text not published)')" ] || fail "the counts"
+ok
+
+new_case "redact-notes: the notes' text only, once, then read as counts"
+copy fix-cycles.md n9.md
+# a line of the report above the Log that looks like a note stays
+sed -i '0,/^## Log$/s/^## Log$/    - note: in the report\n\n## Log/' "$f"
+printf '%s\n' '- [x] 4 notes — review fixes: 2' '    - note: SECRET1' '    - note: SECRET2' \
+  '- [x] 4 implementer [hard] — design problem' '    - note shown: SECRET3' \
+  '    - answer: back to 1 (user: "note: mine")' '- [x] back to 1 — note: mine' >>"$f"
+sed -E '/SECRET/s/SECRET[0-9]/(security bug: text removed)/' "$f" >"$work/want.md"
+run redact-notes "$f"
+expect_ok ''
+same "$work/want.md" "$f"
+run redact-notes "$f"
+expect_ok ''
+same "$work/want.md" "$f"
+run review-summary "$f" 4
+grep -qxF -- '- review fixes — 2 notes (security bug: text not published)' <<<"$out" || fail "the redacted entry is not a count"
+! grep -qF 'text removed' <<<"$out" || fail "a redacted line is listed"
+run redact-notes "$fx/no-log.md"
+expect_error 'has no ## Log'
+run redact-notes "$f" x
+expect_usage
+ln -s "$f" "$work/c/n9-link.md"
+run redact-notes "$work/c/n9-link.md"
+expect_error 'is a symlink'
 ok
 
 new_case "tagged: answer: ship with partial is the shipped verdict"

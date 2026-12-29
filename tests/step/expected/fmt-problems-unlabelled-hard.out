@@ -1,0 +1,5 @@
+hard:
+- unparsable: 6-US1-2.md: line 6 (Design problems) — a problem with neither note: nor blocks: (write blocks:)
+unparsable line: 6-US1-2.md: - the plan's parser cannot read nested lists
+stories: US1, US2; next US2
+answer call:	6	@TOP@/specs/x/reports/6-US1-2.md	sum=6-US1-2.md:@SUM@

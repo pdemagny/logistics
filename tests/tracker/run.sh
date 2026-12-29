@@ -664,6 +664,36 @@ expect_out "tracker: gates fix.1=soft fix.2=hard fix.3.large=soft fix.4=hard | a
 expect_no_calls
 ok
 
+new_case "gates design-note"
+# Under feat's implement only, after the size cells whatever the order read;
+# block and flow form, plain and by size; auto writes nothing.
+gates feat <<<'gates:
+  feat:
+    implement:
+      design-note: hard
+      size: { large: soft }
+    code-review: { prose: soft }'
+expect_rc 0
+expect_out "tracker: gates feat.6.large=soft feat.6.design-note=hard feat.7.prose=soft | implement.size.large=soft implement.design-note=hard code-review.prose=soft"
+gates feat <<<'gates:
+  feat:
+    implement: { design-note: { large: hard, small: soft }, size: hard }'
+expect_rc 0
+expect_out "tracker: gates feat.6=hard feat.6.design-note.small=soft feat.6.design-note.large=hard | implement.size=hard implement.design-note.small=soft implement.design-note.large=hard"
+gates feat <<<'gates:
+  feat:
+    implement: { design-note: "soft" }  # the default, written'
+expect_rc 0
+expect_out "tracker: gates feat.6.design-note=soft | implement.design-note=soft"
+gates feat <<<'gates:
+  feat:
+    implement:
+      design-note: auto'
+expect_rc 0
+expect_out "tracker: gates none"
+expect_no_calls
+ok
+
 # bad_gates <text> <want output>: `gates feat` refuses the text, exit 1.
 bad_gates() {
   gates feat <<<"$1"
@@ -730,10 +760,22 @@ bad_gates "${G}    plan: { small: maybe }" "$err_line 3: gates.feat.plan: sizes 
 # a finding reason on a phase but code-review (design-review included)
 bad_gates "${P}      bugs: soft" "$err_line 4: bugs is a code-review reason: gates.feat.plan takes size only"
 bad_gates "${G}    design-review: { prose: soft }" "$err_line 3: prose is a code-review reason: gates.feat.design-review takes size only"
-bad_gates "${G}    implement:"$'\n      criterion: hard' "$err_line 4: criterion is a code-review reason: gates.feat.implement takes size only"
+bad_gates "${G}    implement:"$'\n      criterion: hard' "$err_line 4: criterion is a code-review reason: gates.feat.implement takes size, design-note only"
 bad_gates "${F}    test:"$'\n      bug-skip: soft' "$err_line 4: bug-skip is a code-review reason: gates.fix.test takes size only"
 # criterion under fix, or any other key
 bad_gates "${F}    code-review:"$'\n      criterion: soft' "$err_line 4: unknown reason criterion in gates.fix.code-review ($CR_REASONS)"
+# design-note anywhere but gates.feat.implement, and implement's other keys
+for p in specify plan design-review tasks code-review; do
+  bad_gates "${G}    $p:"$'\n      design-note: hard' "$err_line 4: design-note is a gates.feat.implement reason: gates.feat.$p does not take it"
+done
+for p in assess fix test code-review; do
+  bad_gates "${F}    $p: { design-note: { large: hard } }" "$err_line 3: design-note is a gates.feat.implement reason: gates.fix.$p does not take it"
+done
+bad_gates "${G}    implement:"$'\n      bugs: hard' "$err_line 4: bugs is a code-review reason: gates.feat.implement takes size, design-note only"
+bad_gates "${G}    implement: { style: soft }" "$err_line 3: unknown reason style in gates.feat.implement (size, design-note)"
+bad_gates "${G}    implement:"$'\n      design-note: maybe' "$err_line 4: gates.feat.implement.design-note must be soft, hard, auto or { <size>: <value>, ... } on one line"
+bad_gates "${G}    implement: { design-note: { huge: hard } }" "$err_line 3: unknown size huge in gates.feat.implement.design-note (small, medium or large)"
+bad_gates "${G}    implement: { design-note: soft, design-note: hard }" "$err_line 3: duplicate gates.feat.implement.design-note"
 bad_gates "${F}    assess: { criterion: soft }" "$err_line 3: unknown reason criterion in gates.fix.assess (size)"
 bad_gates "${CR}      style: soft" "$err_line 4: unknown reason style in gates.feat.code-review ($CR_REASONS, criterion)"
 bad_gates "${P}      hard: soft" "$err_line 4: unknown reason hard in gates.feat.plan (size)"

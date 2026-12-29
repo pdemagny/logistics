@@ -90,7 +90,7 @@ Not verified items, and the shipper gets only the counts, as one
 | 1 | Assess      | `feat-bug-assessor` (assess mode)               | `assessment.md`, the proposed size                | **stop** if not a bug; **hard** by default; soft only when nothing needs your call (below)   |
 | 2 | Fix         | `feat-implementer` (bug mode)                   | the code, `fix.md`                                | soft unless a scope deviation from the assessment, a failing check or a status other than `applied` |
 | 3 | Test        | `feat-bug-assessor` (test mode), always fresh   | `test.md` with `verified`, `partial` or `failed`  | soft on `verified`; **hard** on `partial` or an item left unaccounted; `failed` back to 2 once, then **hard**              |
-| 4 | Code review | `feat-code-reviewer` ×1 (small, medium) or ×2–3 | findings B, S, P, C with recommendations; fixes applied, then 3 again | **hard** on a security risk area, `Size: large` (by default), a decision (`user`), a security finding left unfixed or a finding with no leaning; else soft |
+| 4 | Code review | `feat-code-reviewer` ×1 (small, medium) or ×2–3 | findings B, S, P, C with recommendations; fixes applied, then 3 again | **hard** on a security risk area, `Size: large` (by default), a decision (`user`), a security finding left unfixed or a finding with no leaning; else soft; **hard** on a blocker in the fixes |
 | 5 | Ship        | `feat-shipper` (fix mode)                       | one `fix(<scope>)` commit, push, PR               | none                                                                                         |
 
 From phase 2 on (once the assess gate has set the size), each phase starts
@@ -147,7 +147,14 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   (a security `apply` is fixed and listed in the PR). Fixes go to the
   implementer in fix mode, then a fresh test (`after review fixes`) must
   say `verified` again; a security fix taken with no stop that the
-  implementer reverts stops the run there.
+  implementer reverts stops the run there. So does a blocker in the fixes'
+  report (a `blocks:` item, reason `design problem`), before that test: the
+  gate takes `back to` a phase (recommended: `back to 2` or `back to 1`),
+  `approved` or `stop`, no `changed`. Its notes (`note:` items) never stop
+  the run and are listed in the PR body under **Decided without asking**; on
+  a security bug the state file and the PR give only how many there are, and
+  no blocker's text is logged. Phase 2's own report keeps its `scope:` and
+  `detail:` deviations, with no such labels.
 - At every phase, a failed check of the agent's `Wrote:` line (assessment.md,
   fix.md or test.md must be on it) makes the gate hard before any other
   rule, as in `/feat`.

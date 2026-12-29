@@ -4,7 +4,8 @@ Tasks not done:
 Checks:
 - bash tests/a.sh → pass
 Not verified: none
-Design problems: guard failed: tests/a_test.sh::a removed item is never billed — removed items are still billed
+Design problems:
+- blocks: guard failed: tests/a_test.sh::a removed item is never billed — removed items are still billed
 Files changed: 2
 - src/a.sh — the step
 Red runs (tdd):

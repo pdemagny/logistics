@@ -1,0 +1,7 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 2 Fix
+# /fix state: a reported bug
+--
+    - answer: back to 2 (user: "keep the page size")
+- [x] back to 2 — keep the page size

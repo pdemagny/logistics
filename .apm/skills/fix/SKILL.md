@@ -426,6 +426,19 @@ fixes go to a fresh fix-mode implementer (`<who>` `implementer`); then
 phase 3 again, cycle `after review fixes`: `verified` must hold again
 before ship, and a `failed` there is a hard gate, with no retry.
 
+A blocker in the review fixes' report (`design problem`) is a hard stop
+before that phase 3 (harness, Design problems). The gate takes no
+`changed`: recommend "back to 2" (the fix, redone with the user's decision
+and each blocker) or "back to 1" when the assessment is wrong.
+On a security bug (its risk area names security, or is missing):
+- before asking, say that the answer is logged as typed in the committed
+  state file and should name no exploit detail;
+- the text of a note or a blocker goes in no Log line you write, an
+  override's reason included.
+
+When the review fixes go on with notes (`design notes: <n>`), one line says
+`review fixes: <n> design notes`.
+
 ## 5. Ship
 
 `step.sh` sets `done (shipping)` before the shipper spawn, so the copy the

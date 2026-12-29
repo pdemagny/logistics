@@ -229,8 +229,22 @@ resume, and the implementer sends independent tool calls together in one
 turn. Each runs `speckit-implement` over its tasks,
 reads only what they need, runs build, tests and linters, never weakens a
 check, never commits. `step.sh` decides each story's gate and prints the
-next story's spawn: failing checks go back once; a needed design change is
-a hard gate. **Large:** a gate after each story by default.
+next story's spawn: failing checks go back once. **Large:** a gate after
+each story by default.
+
+The implementer lists what the spec or plan got wrong under `Design
+problems:`, one labelled item each. `blocks:` means the work can't be
+finished as specified, or only by changing what the spec or your answers
+decided: a hard gate at once (`US<n>: design problem`), before any retry,
+recommending `changed` with your decision or going back to the tasks or the
+plan; the implementer that redoes the work gets the blocker with your
+decision. `note:` means it found a way within the spec and the checks pass:
+the run goes on, the story's soft line counts the notes, the Log lists them
+and so does the PR body, under **Decided without asking**, unless a gate
+showed them. The notes of an attempt that failed its checks are kept after
+the retry. A project can stop on a story's notes with
+[`design-note: hard`](../../use/configure/gates.md#design-note-at-implement).
+An item with neither label gets the reformat turn and becomes `blocks:`.
 
 A test already red on main is not the story's failure. The first
 implementer, while the tree still equals the base commit, runs the checks
@@ -267,9 +281,9 @@ The implementer reports each new test as `red: <the failure seen>`,
 rather than leave it red for a later story. `guard` is only for a marked
 test that passed before the story's first implementation task; unmarked
 tests, tests added beyond the tasks and review fixes' tests are
-`passed first`. A marked test that does not hold is `red:` plus `guard
-failed: <test> — <behaviour>` under `Design problems:`, which makes the
-story's gate hard even with a failing check, before any retry.
+`passed first`. A marked test that does not hold is `red:` plus a `blocks:
+guard failed: <test> — <behaviour>` item under `Design problems:`: a
+blocker with its own reason, `US<n>: guard failed`.
 
 Only `not run` items land in the Not verified list. `step.sh` counts the
 `passed first` and `guard` ones into a Log sub-line, keeps all these items
@@ -345,13 +359,17 @@ stop that the fixes revert stops the run before ship, as does a failed
 check twice, a path on the report's `Wrote:` line that is not on disk, or
 no `Not verified:` line. The PR body groups the findings as applied
 without asking, decided without asking (each decision a project's
-`soft` let through, with what was done and why), picked by you, and not
-applied (with the reason).
+`soft` let through, with what was done and why, and each design note no gate
+showed, with its story or `review fixes`), picked by you, and not applied
+(with the reason). The notes are listed when code review was skipped too.
 
 `feat-implementer` in fix mode applies the fixes: bugs and security, then
 cuts, then performance (each measured before and after, kept only if it beats
 the noise with tests green, every attempt logged with its numbers), then
-readability one change at a time with tests after each.
+readability one change at a time with tests after each. Its report labels
+design problems as a story's does: a blocker is a hard gate (`design
+problem`) with no retry first; notes never stop, whatever `design-note`
+says.
 
 ## 8 Ship (`feat-shipper`)
 Before each shipper spawn, `/feat` marks the state file `done (shipping)`,

@@ -89,8 +89,10 @@ When on:
   Only `not run` tests are Not verified items at the gate after the
   story; guards and `passed first` tests are only counted, and none of the
   three stops the run on its own. A guard that does not hold, meaning the
-  behaviour it was to protect is not there, does stop the run: either the
-  mark or the plan is wrong, and you are asked what to change. Approving
+  behaviour it was to protect is not there, is a `blocks:` line of the
+  report (`blocks: guard failed: <test> — <behaviour>`) and does stop the
+  run: either the mark or the plan is wrong, and you are asked what to
+  change. Approving
   with that test still failing makes later checks fail (the next stories,
   the review fixes, the ship).
 

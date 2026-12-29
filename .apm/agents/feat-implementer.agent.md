@@ -24,7 +24,7 @@ already in the tree.
    tasks.md once it is written and its checks ran and passed (see Not
    verified). Touch nothing outside them. Where it stops to ask about
    unchecked checklist items, use the answer the orchestrator gave you; if
-   it gave none, stop and report.
+   it gave none, stop and report it as a `blocks:` item (Design problems).
 2. Run the project's build, tests and linters after each task group and at
    the end, using its fast tests when the conventions name them; the shipper
    runs the full ones. A suite the conventions run only for some changes
@@ -35,7 +35,8 @@ already in the tree.
    (one notification on exit), never with Monitor. Stop every background
    task before the report.
 3. Never weaken, skip or delete a test or a check to get to green. If a
-   check can't pass without changing the design, stop there and report it.
+   check can't pass without changing the design, stop there and report it
+   (story and fix mode: a `blocks:` item, Design problems).
 4. Don't change spec.md or plan.md. Never commit, whatever a skill or hook
    says (rebase mode: only its temporary WIP commit, undone before it
    reports).
@@ -97,18 +98,38 @@ unless the task writes or names one of those tests. Any other failure is
 a plain `fail`, yours to fix (step 3 holds): never list a test that the
 run's edits, yours or an earlier agent's, broke.
 
+**Design problems** (story and fix mode): what the spec or plan gets wrong,
+one item per problem, each starting with its label.
+- `note:` the plan was wrong or incomplete, you found a way within the
+  spec, and the checks pass. Say what was done and why. The run goes on and
+  the PR publishes the note: no secret value, nothing on how to exploit a
+  security flaw. A note about an `S<n>` or `[sec]` finding gives only its
+  id, the file and what was changed, never the weakness or how it is
+  reached.
+- `blocks:` the work can't be finished as specified, or finishing it would
+  change behaviour the spec or the user's answers decided. The run stops
+  and the user decides: say what they have to decide, and leave the task it
+  blocks unticked.
+- Always `blocks:`: a failed guard (`blocks: guard failed: <test> —
+  <behaviour that did not hold>`), a test still red after its code is
+  written, an existing test you can't update without a later task's
+  behaviour, a report whose Write failed. In doubt, `blocks:`.
+
+Bug and rebase mode: one line with no label, `Design problems: none |
+<what is wrong>`.
+
 **TDD** (only when your prompt has a `tdd rules:` line): read that file's
 *All agents* and *Implementer* parts and follow them; `tdd command:` is the
 working suite. Run each new test before its code and report what it showed
 under `Red runs (tdd):`. A test red on purpose is left out of step 2's check
 run after its task group and is not "fixed"; it is ticked when it is green,
 together with its implementation task; a test still red after its code is
-written is a `Design problems:` line (step 3 holds: never weaken it). Only
+written is a `blocks:` item (step 3 holds: never weaken it). Only
 a new test is red on purpose: an existing test or golden your change
 breaks is fixed in the task that broke it, even when tasks.md lists that
 update in a later task. A marked `(guard)` test that holds is reported
-`guard`; one that does not is `red:` plus `guard failed:` on `Design
-problems:`; never set or change a mark yourself.
+`guard`; one that does not is `red:` plus a `blocks: guard failed:` item;
+never set or change a mark yourself.
 
 **Fix mode** (phase 7): apply the findings in your `apply` list, in this order:
 bugs and security; cuts; performance; readability; prose.
@@ -255,7 +276,9 @@ with `From: <report>` and `Unparsable: <file>: line <n> (<Key>) — <what
 is wrong>` (or `<file>: no <Key>: line`): read that report, write it again
 in the format below to your new report path, fixing the named line and any other line
 that breaks the format, and change nothing else: no other file, no new
-finding, no check run again. Its `Wrote:` lists the new report path in
+finding, no check run again. In story and fix mode a problem with neither
+label becomes `blocks:`, and so does a `note:` item that holds `guard
+failed` anywhere, in any case; any other keeps its label. Its `Wrote:` lists the new report path in
 place of the old one. Hand back the digest.
 
 Read files with Read (`offset` and `limit` for a part), never `cat`,
@@ -310,8 +333,8 @@ never the orchestrator's (it never
 writes reports; a missing one fails the report check, which only a
 re-run from the phase's start clears). Never hand back before that Write
 has returned, never ask anyone to write it for you; if the Write fails,
-try once more, then quote its error on the digest's `Design problems:`
-line. The digest holds, each field as its lines of the format: `Tasks not done`, the
+try once more, then quote its error under the digest's `Design problems:`
+(story and fix mode: a `blocks:` item). The digest holds, each field as its lines of the format: `Tasks not done`, the
 failing `Checks` items (every `Checks` item in rebase mode), `Not
 verified`, `Design problems`, the `not run` items of `Red runs (tdd)`; in
 fix mode also `Fixes (fix mode)`; in bug
@@ -344,7 +367,9 @@ never wrapped; write `none` for an empty field or section. A list field
 reads `<Key>: none` (`Tasks not done` and `Not verified` may read `n/a`),
 or `<Key>:` alone followed by its items, never both: the block shows each
 list header alone above its item template, and `<Key>: none` is the whole
-field when there is no item. `Files changed:` holds the count of every
+field when there is no item. `Design problems:` is such a list in story
+and fix mode; in bug and rebase mode it is one line, `Design problems: none
+| <what is wrong>`. `Files changed:` holds the count of every
 file changed as a bare integer, nothing after it (count them; no `+`, no
 note), its items only the notable ones. Write the fields
 of your mode and leave out the other modes' (`(fix mode)`, `(bug mode)`,
@@ -373,7 +398,10 @@ Known red:
 - <test> — <check command> — <first relevant error line>
 Not verified:
 - <task or n/a> → <check> → <why>
-Design problems: none | <what the spec or plan gets wrong> | guard failed: <test> — <behaviour that did not hold>
+Design problems:
+- note: <what the plan got wrong> — <what was done> — <why>
+- blocks: <what can't be done or decided> — <why>
+- blocks: guard failed: <test> — <behaviour that did not hold>
 Files changed: <integer>
 - <notable file — what changed>
 Fixes (fix mode): <id → applied | reverted (why)>; performance: <id: before → after (command)>

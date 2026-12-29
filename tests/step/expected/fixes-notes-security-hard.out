@@ -1,0 +1,7 @@
+hard:
+- design problem
+design notes: 2
+design problem: blocks: the plan's parser cannot read nested lists
+design problem: note: the plan gives the pager no default — it takes the spec's page size — B1's fix needs one
+design problem: note: the plan names no exit code — it exits 1 — the callers test it
+answer call:	4-fixes	@TOP@/specs/x/reports/4-fixes.md	sum=4-fixes.md:@SUM@

@@ -68,7 +68,7 @@ holds a size table or a gate table: `step.sh` applies them.
 | 3 | Plan          | `feat-planner`                                                                        | `speckit-plan`                                                     | `plan.md` and design docs                     | none by default (hard for large, opening with the spec summary after a soft phase 2)                                       |
 | 4 | Design review | `feat-design-reviewer` ×1 (small) or ×3, then `feat-planner` writes accepted findings | `security-and-hardening` (cost and design checklists in the agent) | a paraphrase, findings D1… with recommendations | one gate with 3: hard only on a finding that needs you (`user`), a user-call assumption, a constitution violation, a blocker, a size increase, a paraphrase that contradicts the brief or an unchecked checklist item after a soft phase 2, else soft and the `apply` findings are applied (hard for large by default) |
 | 5 | Tasks         | `feat-tasker`                                                                         | `speckit-tasks`, `speckit-analyze`                                 | `tasks.md`, analysis clean                    | hard on CRITICAL/HIGH, analyze not run, a size increase, an unanswered checklist item or tasks.md not matching the tasker's report (`story.sh`); for large by default         |
-| 6 | Implement     | `feat-implementer` ×1 per user story, in turn                                         | `speckit-implement`                                                | the code, tasks ticked when their checks ran, a Not verified list | soft (hard per story for large by default; hard on a design problem or a failed guard)                                     |
+| 6 | Implement     | `feat-implementer` ×1 per user story, in turn                                         | `speckit-implement`                                                | the code, tasks ticked when their checks ran, a Not verified list | soft (hard per story for large by default; hard on a blocker, `blocks:`, a failed guard included; notes are counted and listed in the PR) |
 | 7 | Code review   | `feat-code-reviewer` ×2 (small) or ×5, then `feat-implementer` applies the fixes         | `security-and-hardening`, `performance-optimization`               | findings B, S, P, C, R with recommendations; fixes applied | small/medium: **hard** on a decision (`user`), a security finding left unfixed or a finding with no leaning, else soft (a security `apply` is fixed and listed); large: **hard** by default |
 | 8 | Ship          | `feat-shipper`                                                                        | —                                                                  | docs updated, commits, push, PR               | none                                                                                                                       |
 
@@ -245,6 +245,7 @@ gates:
       size: hard                     # every size: always stop after the plan
     implement:
       size: { large: soft }          # large only: no stop between stories
+      design-note: { large: hard }   # large only: stop after a story with notes
     design-review: { size: { small: hard, large: soft } }  # medium stays auto
     code-review:
       prose: soft                    # prose decisions taken as they lean
@@ -255,6 +256,7 @@ gates:
 ```
 
 - **Reasons.** `size` (every phase) is "this run is this size"; at
+  `/feat`'s `implement`, `design-note` is "this story has a note"; at
   `code-review` the finding reasons also apply: the sections `bugs`,
   `spec`, `standards`, `security`, `performance`, `cuts`, `readability`,
   `prose`, and the whys `disagree`, `bug-skip`, `judgement` and (`/feat`
@@ -264,15 +266,16 @@ gates:
   `medium`, `large` (a size it doesn't name stays `auto`). `size: soft`:
   the size no longer makes the gate stop, every other reason still does;
   `size: hard`: it stops even when nothing else would, with the reason
-  `gates: hard`.
+  `gates: hard`. `design-note: hard`: it stops after each story that has a
+  note, with the reason `US<n>: design-note: hard`; `soft` changes nothing.
 - **Phase names.** `/feat`: `specify`, `plan`, `design-review`, `tasks`,
   `implement`, `code-review` (2–7); `/fix`: `assess`, `fix`, `test`,
   `code-review` (1–4). Ship is never settable, and no setting removes a
   safety reason (the last column below). Comments and quoted values are
   fine; a phase number, a value on a phase, a finding reason outside
-  `code-review` or anything else is refused at setup with its line and the
-  replacement (`tracker: error: .logistics.yml line <n>: <why>`), before
-  anything runs.
+  `code-review`, `design-note` outside `/feat`'s `implement` or anything
+  else is refused at setup with its line and the replacement (`tracker:
+  error: .logistics.yml line <n>: <why>`), before anything runs.
 
 Each `size` reason takes one value for every size or a value per size;
 each cell below applies only to runs of that size.
@@ -283,7 +286,7 @@ each cell below applies only to runs of that size.
 | `feat` `plan` | none (merged with 4) · none · **hard** `large` | large: no gate 3, merged with 4 like small; its reasons are checked at gate 4. Small, medium: nothing | small, medium: the large gate 3, reason `gates: hard`; large: reasons `large; gates: hard`. Gate 4 then skips what gate 3 approved | when gate 3 stops: assumption needs you, constitution, blocker, checklist item (with no gate 3, these are checked at gate 4) |
 | `feat` `design-review` | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | `rec: user`, assumption needs you, constitution, blocker, size increase, paraphrase contradicts, checklist item, fact missing |
 | `feat` `tasks` | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | CRITICAL/HIGH, analyze not run, `story.sh` mismatch, unanswered checklist, size increase, fact missing |
-| `feat` `implement` (per story) | soft* · soft* · **hard** `large` after each story | large: no stop between stories. Small, medium: nothing | stops after each story | Not verified line missing, checks fail after retry, design problem, failed guard (TDD on), known red (once per base) |
+| `feat` `implement` (per story) | soft* · soft* · **hard** `large` after each story | large: no stop between stories. Small, medium: nothing | stops after each story | Not verified line missing, checks fail after retry, a blocker (`design problem`; `guard failed` for a failed guard with TDD on), known red (once per base). A note stops only under `design-note: hard` |
 | `feat` `code-review` | soft* · soft* · **hard** `large` | large: soft* (takes each finding's leaning). Small, medium: nothing | stops (after 7e on medium and large) | a security finding left unfixed, a finding with no leaning, empty diff; by default (finding reasons can change it): a decision (`user`, reviewers disagree, a high-confidence bug skipped, criterion not met). A security `apply` is fixed and listed, no stop |
 | `feat` ship | not settable | — | — | ship blocked |
 | `fix` `assess` (by proposed size) | soft* · **hard** `proposed size` · **hard** `proposed size` | medium, large: soft*. Small: nothing | stops | every other row: untrusted author, needs approval, security risk area, issue to create, needs reproduction, open questions, several bugs, confidence, reproduction, remediations, public behaviour change, sections, slug |
@@ -312,7 +315,18 @@ size.
 - **In the Log.** A gate that stops because of `hard` names `gates: hard`
   among its reasons (`US<n>: gates: hard` after a story); a gate that
   `soft` let pass when its size would have stopped it ends its line with
-  `; gates: soft`.
+  `; gates: soft`. Notes that passed get a `- [x] <N> notes — <source>: <n>`
+  entry, those a gate showed a `note shown:` sub-line ([The state
+  file](state-file.md)).
+
+**Blockers and notes.** In a story's and the review fixes' report, each
+`Design problems:` item starts with `blocks:` or `note:`; anything else
+gets the reformat turn. A blocker stops the run at once, in `/feat` and
+`/fix`, failing checks included, with no retry first and whatever `gates:`
+says: `US<n>: design problem` after a story, `design problem` after the
+review fixes. A note adds no reason (but `design-note: hard`'s, after a
+story); the PR body lists each one no gate showed, once, under **Decided
+without asking**.
 
 **Finding reasons at code review.** A finding is plain (`apply`, `skip`)
 or a decision with a why; each leans `apply` or `skip`. A key written

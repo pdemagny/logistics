@@ -51,7 +51,7 @@ gates:
 | `plan` | the plan | `size` |
 | `design-review` | the design review | `size` |
 | `tasks` | the tasks | `size` |
-| `implement` | each story | `size` |
+| `implement` | each story | `size`, `design-note` |
 | `code-review` | the code review | `size` and the finding reasons below |
 
 | `/fix` phase | Gate after | Reasons |
@@ -70,6 +70,32 @@ at this phase for every size (or the sizes its mapping names); `size:
 soft` lifts the stop the size adds there. It never lifts a safety stop: a
 finding that needs you, a failed check or an unparsable report still
 stops.
+
+### `design-note` at `implement`
+
+A story's implementer labels each problem it met in the spec or the plan:
+
+- `note:` the plan was wrong or incomplete, it found a way within the spec
+  and the checks pass;
+- `blocks:` the work can't be finished as specified, or finishing it would
+  change what the spec or your answers decided.
+
+By default (`soft`, and `auto` is the same) notes never stop the run: each
+story's line counts them, the state file lists them and the PR body lists
+the ones no gate showed under **Decided without asking**. To see them at a
+gate instead, after each story that has one:
+
+```yaml
+gates:
+  feat:
+    implement:
+      design-note: hard            # or for some sizes: { large: hard }
+```
+
+The gate's reason is `US<n>: design-note: hard`. A note from an attempt
+whose checks failed counts after its automatic retry. The key covers
+stories only: notes from the review fixes never stop the run, and `/fix`
+has no such key.
 
 ### Finding reasons at `code-review`
 
@@ -124,6 +150,10 @@ No key reaches these; each always stops and needs its own answer (`fix
   stops them);
 - an unparsable report, a failed check.
 
+A `blocks:` line, after a story or after the review fixes, always stops
+too, whatever `design-note` says: see [When the implementer is
+blocked](../run/answer-a-gate.md#when-the-implementer-is-blocked).
+
 ## Migrating from the numbered form
 
 The old keys are refused with the exact replacement. A scalar or size
@@ -153,6 +183,7 @@ Setup stops with `stop: origin/<default>:.logistics.yml line <n>:
 - a flow line of sizes only (`{ large: soft }` on a phase: they go under
   `size:`);
 - a finding reason outside `code-review` (`design-review` included);
+- `design-note` anywhere but `/feat`'s `implement`;
 - `criterion` under `fix`, an unknown phase, reason or value;
 - a reason twice, a malformed or empty flow line, reasons both on a flow
   line and below it, bad indentation.

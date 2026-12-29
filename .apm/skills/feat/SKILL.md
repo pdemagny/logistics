@@ -297,19 +297,29 @@ separate worktree would miss the spec and earlier stories.
 
 **Soft** after the last story (hard after each one on large by default,
 or as the repository's gates say): `Phase 6 Implement — soft: <step.sh's
-tasks:>`. Under "What you should know" show each story's latest `Not
+tasks:>`. A story's `soft` block that holds `design notes: <n>` gets one
+line, in the same turn as the next spawn: `US<n> — soft: <step.sh's
+tasks:>; <n> design notes`. On the phase's own soft line, name the story:
+`…; US<n>: <n> design notes` (the last story's count, not a total). Under
+"What you should know" show each story's latest `Not
 verified:` list from the digests (`Not verified: none` when empty; at a
-story gate (`US<n>: large` or `US<n>: gates: hard`), it shows that story's
-list).
+story gate (`US<n>: large`, `US<n>: gates: hard` or `US<n>: design-note:
+hard`), it shows that story's list).
 A non-empty list is not a surprise. Failing checks get one retry
-(`step.sh` prints it with the failures); then, or on a design problem or a
-report without its `Not verified:` line, a hard gate, recommending a fresh
-implementer for that story. Never accept a weakened test or check. At a
+(`step.sh` prints it with the failures); then, or on a report without its
+`Not verified:` line, a hard gate, recommending a fresh implementer for
+that story. A blocker (`US<n>: design problem`) gates at once, failing
+checks included, and that recommendation does not apply: recommend
+`changed` with the user's decision (the story runs again with it), `back to
+5` when the tasks are wrong or `back to 3` when the plan is (harness,
+Design problems). Never accept a weakened test or check. At a
 story gate: `approved` → the next story, `changed` → that story again with
-the user's changes, "back to 6" → from the first story. A failed guard
+the user's changes, "back to 6" → from the first story. `US<n>:
+design-note: hard` (the repository stops on notes) is such a gate:
+recommend `approved` unless a note is wrong. A failed guard
 (`US<n>: guard failed`) gates at once, failing checks included: show each
-`guard failed:` entry. Either the mark or the plan is wrong: recommend
-`changed` (the story runs again, and its implementer applies the user's
+`blocks: guard failed:` item, and any other blocker. Either the mark or
+the plan is wrong: recommend `changed` (the story runs again, and its implementer applies the user's
 decision to the test and its mark), or `back to 5` or `back to 3` to redo
 the tasks or the plan. Say that `approved` keeps the story as built, and
 that a guard still failing then fails the checks of the next stories, the
@@ -347,8 +357,13 @@ Next: review fixes, then phase 8 Ship.
 **Review fixes**: `step.sh` retries failing checks once; a second failure,
 a failed report check or a report without its `Not verified:` line is a
 hard stop before phase 8, recommending a fresh implementer with the same
-findings. There, `changed` → a fresh fix-mode implementer with the user's
-instructions; `approved` → phase 8 as it is. A check failing only on known
+findings. A blocker (`design problem`) is a hard stop at once, with no
+retry: recommend `changed` with the user's decision, or going back to the
+phase that is wrong (harness, Design problems), never those same
+instructions. There, `changed` → a fresh fix-mode implementer with the user's
+instructions; `approved` → phase 8 as it is. When the fixes go on with
+notes (`design notes: <n>`), one line says `review fixes: <n> design
+notes`. A check failing only on known
 red tests gets no retry: a `known red on <base7>: <tests>` gate unless the
 user already approved that base's list, as in phase 6.
 

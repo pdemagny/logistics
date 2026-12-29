@@ -340,6 +340,7 @@ is_finding_reason() { [[ " $FINDING_REASONS " == *" $1 "* ]]; }
 phase_reasons() {
   local r
   reasons="size"
+  [ "$1:$2" != feat:implement ] || reasons="size, design-note"
   [ "$2" = code-review ] || return 0
   for r in $FINDING_REASONS; do
     [ "$r" != criterion ] || [ "$1" = feat ] || continue
@@ -442,11 +443,13 @@ gate_flow() {
 # phase (an indent-6 line or a flow pair); adds its cells to $gcells.
 gate_reason() {
   local k="$1" ln="$3" p="gates.$skill.$phase" tok
-  if [ "$k" != size ]; then
+  if [ "$k" = design-note ]; then
+    [ "$skill:$phase" = feat:implement ] || cfg_err "$ln" "$k is a gates.feat.implement reason: $p does not take it"
+  elif [ "$k" != size ]; then
+    phase_reasons "$skill" "$phase"
     if is_finding_reason "$k" && { [ "$k" != criterion ] || [ "$skill" = feat ]; }; then
-      [ "$phase" = code-review ] || cfg_err "$ln" "$k is a code-review reason: $p takes size only"
+      [ "$phase" = code-review ] || cfg_err "$ln" "$k is a code-review reason: $p takes $reasons only"
     else
-      phase_reasons "$skill" "$phase"
       cfg_err "$ln" "unknown reason $k in $p ($reasons)"
     fi
   fi
@@ -565,14 +568,15 @@ parse_config() {
 }
 
 # cmd_gates <skill>: the skill's non-auto cells, canonical (phases
-# ascending; within a phase the size reason, then the finding reasons in
-# FINDING_REASONS order; each a plain token, or size tokens in small, medium,
-# large order), then ` | ` and the same cells by phase name.
+# ascending; within a phase the size reason, then design-note (feat.6 only)
+# or the finding reasons in FINDING_REASONS order; each a plain token, or
+# size tokens in small, medium, large order), then ` | ` and the same cells
+# by phase name.
 cmd_gates() {
   local n r z t out="" shown="" s v
   for n in 1 2 3 4 5 6 7; do
     phase_name "$1" "$n" || continue
-    for r in "" $FINDING_REASONS; do
+    for r in "" design-note $FINDING_REASONS; do
       for z in "" small medium large; do
         t="$1.$n${r:+.$r}${z:+.$z}"
         [[ "$gcells" == *" $t="* ]] || continue

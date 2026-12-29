@@ -1,0 +1,15 @@
+soft
+base: same
+design notes: 1
+design problem: note: the plan gives the pager no default — it takes the spec's page size — B1's fix needs one
+spawn: feat-shipper
+  row: 8
+  mode: ship
+  model: haiku
+  effort: low
+  report: @TOP@/specs/x/reports/8-ship.md
+  continue: fresh
+  ship script: @SKILL@/scripts/ship.sh
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	8	@TOP@/specs/x/reports/8-ship.md
+boundary:	8	@TOP@/specs/x/reports/8-ship.md

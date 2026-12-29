@@ -20,8 +20,8 @@
 # hard: with `- <reason>` lines, stop: <reason>, reformat, answered, refused:
 # <why>), state:, resume:, phase2-mode: or assess gate:, size:, unparsable
 # line:, move:, base:, read:, added:, untracked, not in the diff:, diff:,
-# paraphrase:, note:, counts:, finding:, tasks:, stories:, pr:, command:, the
-# spawn blocks (`spawn: <agent>` then two-space indented keys, the lists' one
+# paraphrase:, note:, counts:, finding:, tasks:, design notes:, design
+# problem:, stories:, pr:, command:, the spawn blocks (`spawn: <agent>` then two-space indented keys, the lists' one
 # `inputs: <path>`: a spawn's lists are in that file, none when all are empty;
 # a code reviewer's `diff file:` (the review diff written to reports/) follows
 # its `diff:`, and the shipper's `ship script:` (/fix: after `security bug:`) and /fix's assess, test and
@@ -284,13 +284,13 @@ load_state() {
 # gate <n> is its cell for the size that applies; auto is 013's tables.
 
 # canon_gates <skill> <value>: the value is none or the skill's canonical
-# tokens, `<skill>.<n>[.<reason>][.<size>]=<v>`, reasons only on feat.7 /
-# fix.4 and in GATE_REASONS order (a copy of state.sh's check: scripts can't
+# tokens, `<skill>.<n>[.<reason>][.<size>]=<v>`, finding reasons only on
+# feat.7 / fix.4 and in GATE_REASONS order, design-note only on feat.6 (a copy of state.sh's check: scripts can't
 # source each other)
 GATE_REASONS="bugs spec standards security performance cuts readability prose disagree bug-skip judgement criterion"
 canon_gates() {
   local s=$1 v=$2 t n r z ri x zr k rank prev=-1 pplain=0 pk=-1
-  local re="^([a-z]+)\.([0-9])(\.(${GATE_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
+  local re="^([a-z]+)\.([0-9])(\.(design-note|${GATE_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
   [[ $v == none ]] && return 0
   [[ -n $v && $v != ' '* && $v != *' ' && $v != *'  '* ]] || return 1
   for t in $v; do
@@ -299,7 +299,10 @@ canon_gates() {
     n=${BASH_REMATCH[2]} r=${BASH_REMATCH[4]} z=${BASH_REMATCH[6]}
     case $s:$n in feat:[2-7] | fix:[1-4]) ;; *) return 1 ;; esac
     ri=0
-    if [[ -n $r ]]; then
+    if [[ $r == design-note ]]; then
+      [[ $s:$n == feat:6 ]] || return 1
+      ri=1
+    elif [[ -n $r ]]; then
       case $s:$n in feat:7 | fix:4) ;; *) return 1 ;; esac
       [[ $r != criterion || $s == feat ]] || return 1
       for x in $GATE_REASONS; do
@@ -451,10 +454,14 @@ qset() {
 
 NEED_SNAP=0
 CM_SET=() # the fields this commit has set so far
+# 1 when this call's assessment makes the bug a security one (dec_fix_1): the
+# text of the notes already logged goes first, so no later failure leaves it
+REDACT=0
 commit() {
   local n=${#LOGQ[@]} m=${#LOG0[@]} i same=1 k
   sf_hash
   [[ $SFH == "$SF_H0" ]] || die 'the state file changed since step.sh read it; call again'
+  if (( REDACT )); then st redact-notes "$SF"; fi
   while (( m > 0 )) && [[ -z ${LOG0[m - 1]} || ${LOG0[m - 1]} == '- [!] step: '* ]]; do m=$((m - 1)); done
   if (( n )); then
     if (( m >= n )); then
@@ -1096,8 +1103,9 @@ schema() {
       # story, fix and bug mode: a missing Not verified line is a gate reason
       l=0; if [[ $m == rebase ]]; then l=1; fi
       sk A "$l" 'Not verified'
-      l=0; if [[ $m == story || $m == fix ]]; then l=1; fi
-      sk 1 "$l" 'Design problems'
+      # story and fix mode: a list of labelled items (problems_want); bug and
+      # rebase mode: one line, optional and not read
+      if [[ $m == story || $m == fix ]]; then sk L 1 'Design problems'; else sk 1 0 'Design problems'; fi
       sk C 0 'Files changed'
       l=0; if [[ $m == fix ]]; then l=1; fi
       sk 1 "$l" 'Fixes (fix mode)'
@@ -1372,6 +1380,25 @@ red_runs_want() {
   done
 }
 
+# problems_want: each Design problems item of a story or fix report is `note:
+# <text>` or `blocks: <text>`, and a note never speaks of a failed guard, in
+# any case (contracts/gates.md of design-notes-blockers, Report field)
+DP_RE='^(note|blocks): .*[^[:space:]]'
+DP_GUARD_RE='[Gg][Uu][Aa][Rr][Dd][[:space:]]+[Ff][Aa][Ii][Ll][Ee][Dd]'
+problems_want() {
+  local it why
+  pitems 'Design problems'
+  for it in ${IT[@]+"${IT[@]}"}; do
+    why=
+    if ! [[ $it =~ $DP_RE ]]; then
+      why='a problem with neither note: nor blocks: (write blocks:)'
+    elif [[ $it == 'note: '* && $it =~ $DP_GUARD_RE ]]; then
+      why='a failed guard as a note (write blocks:)'
+    fi
+    if [[ -n $why ]]; then pbad "$VL" 'Design problems' "- $it" "$why"; return 0; fi
+  done
+}
+
 # repro_want: the assessor's Repro test is `none — <why>` or `<path> → red:
 # <failure>`, the path strictly under the bug dir (SFDIR, compared
 # physically; a file not on disk by its resolved directory) and not one of
@@ -1424,6 +1451,7 @@ validate() {
       pitem_want Checks "$CHECK_RE"
       pitem_want 'Known red' '^.+ — .+ — .+$'
       pitem_want 'Not verified' "$NV_RE"
+      case ${2-} in story | fix) problems_want ;; esac
       if [[ -n $F_TDD ]]; then red_runs_want "${2-}"; fi
       pwant 'Status (bug mode)' '^(applied|partial|not-applied)$'
       pitem_want 'Deviations (bug mode)' '^(scope|detail): .+$'
@@ -2659,6 +2687,132 @@ fail_items() {
   done
 }
 
+# --- design problems --------------------------------------------------------------------
+# data-model.md of design-notes-blockers. A `blocks:` item stops the run at
+# once, whatever the checks show; a `note:` item adds no reason, except that a
+# story with notes stops under a hard feat.6.design-note cell. A report that
+# goes on (its automatic retry included) logs its notes,
+#   - [x] <phase> notes — <source>: <n>
+#       - note: <text>
+# <source> being `US<n>` (the report's key) or `review fixes`. A gate that
+# shows notes logs each as a `    - note shown: <text>` sub-line instead: the
+# PR lists the first kind minus the second (state.sh review-summary). On a
+# /fix security bug the Log, which the PR commits, gets the counts only.
+
+# live_notes <phase> <source> [own]: DP_L = the source's logged notes that
+# still count, an identical one once: those since its last answered gate or a
+# back to its phase or an earlier one. A third argument (`own`) drops the
+# source's last entry when no retry line follows it: a new report finds such
+# an entry only when a commit failed part way and the same report is read
+# again, so its notes are queued again and the commit, which skips Log lines
+# already written, adds none twice.
+DP_L=()
+live_notes() {
+  local i l h='' m in=0 cut=-1
+  DP_L=()
+  for (( i = 0; i < ${#LG[@]}; i++ )); do
+    l=${LG[i]}
+    if [[ -n ${LT[i]} ]]; then head_of "$i"; h=$HD; fi
+    case $l in
+      "- [x] $1 notes — $2: "*) in=1 cut=${#DP_L[@]} ;;
+      "- [x] $1 $2 — checks failed (retry 1 of 1): "*) in=0 cut=-1 ;;
+      '- '*) in=0 ;;
+      '    - note: '*)
+        (( in )) || continue
+        l=${l#'    - note: '}
+        inlist "$l" ${DP_L[@]+"${DP_L[@]}"} || DP_L+=("$l") ;;
+      '    - answer: back to '[0-9]*)
+        m=${l#'    - answer: back to '}
+        m=${m%%[!0-9]*}
+        if (( m <= $1 )); then DP_L=() cut=-1; fi ;;
+      '    - answer: '*)
+        case $1:$h in
+          "$1:$1 $2" | '6:6 Implement' | '4:4 implementer') DP_L=() cut=-1 ;;
+        esac ;;
+    esac
+  done
+  if [[ -n ${3-} ]] && (( cut >= 0 )); then DP_L=(${DP_L[@]+"${DP_L[@]:0:cut}"}); fi
+}
+
+# problems_read <phase> <source>: the parsed story or fix report's Design
+# problems: DP_B = the blockers' texts, DP_GF = 1 when one is a failed guard,
+# DP_L = the source's live notes: the earlier ones first, then the report's
+# new ones. DP_NEW = only those new ones. An identical text appears once.
+DP_B=() DP_NEW=() DP_GF=0
+problems_read() {
+  local it
+  DP_B=() DP_NEW=() DP_GF=0
+  live_notes "$1" "$2" own
+  pitems 'Design problems'
+  for it in ${IT[@]+"${IT[@]}"}; do
+    clean "$it"
+    case $C in
+      'blocks: '*)
+        DP_B+=("${C#blocks: }")
+        if [[ $C == 'blocks: guard failed: '* ]]; then DP_GF=1; fi ;;
+      'note: '*)
+        C=${C#note: }
+        inlist "$C" ${DP_L[@]+"${DP_L[@]}"} || { DP_L+=("$C"); DP_NEW+=("$C"); } ;;
+    esac
+  done
+}
+
+# problems_out: the live notes' count, then a `design problem:` line per
+# blocker and per live note
+problems_out() {
+  local it
+  if (( ${#DP_L[@]} )); then out 17 "design notes: ${#DP_L[@]}"; fi
+  for it in ${DP_B[@]+"${DP_B[@]}"}; do out 17 "design problem: blocks: $it"; done
+  for it in ${DP_L[@]+"${DP_L[@]}"}; do out 17 "design problem: note: $it"; done
+}
+
+# notes_log <phase> <source>: the notes entry of a report that goes on, after
+# its who-line and before its soft or retry line; none without a new note
+notes_log() {
+  local it
+  (( ${#DP_NEW[@]} )) || return 0
+  if notes_hidden; then
+    qlog "- [x] $1 notes — $2: ${#DP_NEW[@]} (security bug: text not logged)"
+    return 0
+  fi
+  qlog "- [x] $1 notes — $2: ${#DP_NEW[@]}"
+  for it in "${DP_NEW[@]}"; do qlog "    - note: $it"; done
+}
+
+# notes_hidden: 0 on a /fix security bug: no note's text in the Log
+notes_hidden() { [[ $SKILL == fix ]] && security_bug; }
+
+# shown_log: the live notes (DP_L) as sub-lines of the gate that shows them
+shown_log() {
+  local it
+  (( ${#DP_L[@]} )) || return 0
+  if notes_hidden; then
+    qlog "    - notes shown: ${#DP_L[@]} (security bug: text not logged)"
+    return 0
+  fi
+  for it in "${DP_L[@]}"; do qlog "    - note shown: $it"; done
+}
+
+# shown_override: the live notes of an overridden soft gate's source, which
+# the user saw there; `6 Implement` is the gate of the latest story above it
+shown_override() {
+  local i src=
+  case $SKILL:$OG_HEAD in
+    feat:'6 US'*) src=${OG_HEAD#6 } ;;
+    feat:'6 Implement')
+      for (( i = OG - 1; i >= 0; i-- )); do
+        [[ ${LG[i]} == '- [x] 6 US'*' — '* ]] || continue
+        head_of "$i"
+        src=${HD#6 }
+        break
+      done ;;
+    feat:'7 review fixes' | fix:'4 implementer') src='review fixes' ;;
+  esac
+  [[ -n $src ]] || return 0
+  live_notes "${OG_HEAD%% *}" "$src"
+  shown_log
+}
+
 # --- known red ------------------------------------------------------------------------
 # A test already red on the run's base commit. An implementer spawned while
 # the tree still equals the base (kr_clean: no run work yet) runs the checks
@@ -3663,12 +3817,13 @@ own_finding() {
   [[ -z ${M_LEAN[$1]} ]] || [[ ${M_SEC[$1]} == Security && ${M_LEAN[$1]} == skip ]]
 }
 
-# reason_cell <reason>: RCL = the cell of a finding reason at the code-review
-# gate (7 /feat, 4 /fix) for Size's column: the size token, else the plain
-# one, else auto (as gate_cfg reads the size reason's)
+# reason_cell <reason> [<n>]: RCL = the cell of a reason at gate n (default:
+# the code-review gate, 7 /feat, 4 /fix) for Size's column: the size token,
+# else the plain one, else auto (as gate_cfg reads the size reason's)
 reason_cell() {
-  local g=" $F_GATES " t=$SKILL.7.$1
-  [[ $SKILL == feat ]] || t=$SKILL.4.$1
+  local g=" $F_GATES " n=${2-} t
+  if [[ -z $n ]]; then n=7; [[ $SKILL == feat ]] || n=4; fi
+  t=$SKILL.$n.$1
   [[ -n ${SC-} ]] || size_col
   RCL=auto
   if [[ $g == *" $t.$SC="* ]]; then
@@ -3982,6 +4137,10 @@ dec_fixes() {
     kr_record
     pitems Checks
     fail_items ${IT[@]+"${IT[@]}"}
+    # a blocker is the user's to decide: hard, never a retry first
+    problems_read "${PH%% *}" 'review fixes'
+    problems_out
+    if (( ${#DP_B[@]} )); then reason 'design problem'; fi
     if [[ $SKILL == feat ]]; then
       if (( ! nv )); then
         reason 'Not verified line missing'
@@ -3989,8 +4148,11 @@ dec_fixes() {
         comma "${FC[@]}"
         if fixes_retry_used; then
           reason "checks fail after retry: $J"
+        elif (( ${#DP_B[@]} )); then
+          reason "checks fail: $J"
         else
           VERDICT=soft
+          notes_log 7 'review fixes'
           qlog "- [x] 7 review fixes [soft] — checks failed (retry 1 of 1): $J"
           log_apply '7 Code review'
           spawn_fixes ${AP[@]+"${AP[@]}"}
@@ -4002,9 +4164,14 @@ dec_fixes() {
       fi
     fi
     sec_reverted "$fx"
+  else
+    # the gate shows the notes of the attempt before the unread report
+    live_notes "${PH%% *}" 'review fixes'
+    problems_out
   fi
-  if (( ${#REASONS[@]} )); then hard_gate "$PH"; answer_call "$1"; return 0; fi
+  if (( ${#REASONS[@]} )); then hard_gate "$PH"; shown_log; answer_call "$1"; return 0; fi
   VERDICT=soft
+  notes_log "${PH%% *}" 'review fixes'
   FAILS=()
   if [[ $SKILL == feat ]]; then enter 8; else enter 3; fi
 }
@@ -4486,7 +4653,7 @@ story_retry_used() {
 }
 
 dec_feat_6() {
-  local f u nv=0 k=0 n=0 nxt=last x done_all=1 checks=pass h gf
+  local f u nv=0 k=0 n=0 nxt=last x done_all=1 checks=pass h retry_fails=
   f=${RP_PATH[0]##*/}
   report_key "$f"
   u=${RK#6-}
@@ -4502,11 +4669,12 @@ dec_feat_6() {
     fail_items ${IT[@]+"${IT[@]}"}
     if (( ${#FC[@]} )); then checks=fail; elif (( ${#KC[@]} )); then checks='pass but known red'; fi
     out 17 "tasks: $n done, $k not verified; checks $checks"
-    # a failed guard (TDD) is the user's to decide: hard before the retry
-    gf=0
-    if [[ -n $F_TDD ]]; then
-      pget 'Design problems'
-      if [[ $V == *'guard failed:'* ]]; then gf=1; reason "$u: guard failed"; fi
+    # a blocker is the user's to decide: hard, never a retry first; with TDD
+    # on, a failed guard is the one reason for all the blockers
+    problems_read 6 "$u"
+    problems_out
+    if (( ${#DP_B[@]} )); then
+      if [[ -n $F_TDD ]] && (( DP_GF )); then reason "$u: guard failed"; else reason "$u: design problem"; fi
     fi
     if (( ! nv )); then
       reason "$u: Not verified line missing"
@@ -4514,21 +4682,28 @@ dec_feat_6() {
       comma "${FC[@]}"
       if story_retry_used "$u"; then
         reason "$u: checks fail after retry: $J"
-      elif (( gf )); then
+      elif (( ${#DP_B[@]} )); then
         reason "$u: checks fail: $J"
       else
-        VERDICT=soft
-        qlog "- [x] 6 $u [soft] — checks failed (retry 1 of 1): $J"
+        # the retry line is queued further down: the notes entry goes before it
+        retry_fails=$J
       fi
     else
       kr_reason "$u: "
-      pget 'Design problems'
-      if (( ! gf )) && [[ $V != none ]]; then reason "$u: design problem"; fi
       size_col
       h=0
       if [[ $SC == large ]]; then h=1; fi
       size_gate 6 "$h" "$u: large" '' "$u: gates: hard"
     fi
+    # a retry keeps the notes: the boundary after it stops on them
+    if [[ -z $retry_fails ]] && (( ${#DP_L[@]} )); then
+      reason_cell design-note 6
+      if [[ $RCL == hard ]]; then reason "$u: design-note: hard"; fi
+    fi
+  else
+    # the gate shows the notes of the attempt before the unread report
+    live_notes 6 "$u"
+    problems_out
   fi
   if stories; then
     for x in ${STORIES[@]+"${STORIES[@]}"}; do
@@ -4541,13 +4716,16 @@ dec_feat_6() {
   else
     reason "story.sh: $STORY_ERR"
   fi
+  if (( ! ${#REASONS[@]} )); then notes_log 6 "$u"; fi
+  if [[ -n $retry_fails ]]; then qlog "- [x] 6 $u [soft] — checks failed (retry 1 of 1): $retry_fails"; fi
   if (( ${#REASONS[@]} )); then
     hard_gate '6 Implement'
+    shown_log
     answer_call 6
     return 0
   fi
-  if [[ $VERDICT == soft ]]; then next_story; answer_call 6; return 0; fi
   VERDICT=soft
+  if [[ -n $retry_fails ]]; then next_story; answer_call 6; return 0; fi
   if (( done_all )); then
     nv_story_count
     soft_mark
@@ -4649,6 +4827,8 @@ assess_pass_text() {
 dec_fix_1() {
   local v s
   if reparse 0 assess; then
+    # security_bug's test, on the report: the Log has no pass text yet
+    if ! pget 'Risk area' || [[ ,${V// /}, == *,security,* ]]; then REDACT=1; fi
     pget Assessment
     if [[ $V == 'none ('*')' ]]; then v=${V#none (}; fix_stop 'done (invalid)' "${v%)}"; return 0; fi
     pget Verdict
@@ -4857,6 +5037,8 @@ dec_fix_3() {
     if (( ! ${#REASONS[@]} )); then
       back_cut
       for (( i = ${#LG[@]} - 1; i >= R0; i-- )); do
+        # a gate line of the same head (a design problem) is no who-line
+        [[ -z ${LT[i]} ]] || continue
         case ${LG[i]} in
           '- [x] 4 implementer — Not verified line missing'*) reason 'review fixes report lacked Not verified line'; break ;;
           '- [x] 4 implementer — '*) break ;;
@@ -5008,6 +5190,7 @@ do_answer() {
     phase_name "$OG_N"
     if [[ $F_PHASE != "$PN_" ]]; then qset 'Current phase' "$PN_"; fi
   fi
+  if (( OG_OVR )); then shown_override; fi
   for (( i = 0; i < ${#A_KIND[@]}; i++ )); do
     qlog "    - answer: ${A_KIND[i]} (user: \"${A_WORDS[i]}\")"
   done
@@ -5393,10 +5576,11 @@ do_resume() {
 }
 
 # show_gate: the open gate (OG) as its decision printed it: hard:, its
-# reasons from the Log line and its answer call (the record's, when it is
-# this gate's; else the token alone, enough for back to and stop)
+# reasons from the Log line, its design problem: lines and its answer call
+# (the record's, when it is this gate's; else no such line, and the token
+# alone, enough for back to and stop)
 show_gate() {
-  local rest=${LG[OG]#*' — '} l w=()
+  local rest=${LG[OG]#*' — '} l d w=() dp=()
   VERDICT=hard
   while [[ -n $rest ]]; do
     reason "${rest%%'; '*}"
@@ -5404,9 +5588,16 @@ show_gate() {
   done
   record_read
   for l in ${RC_OUT[@]+"${RC_OUT[@]}"}; do
+    # the record lists them before its answer call: hold them until that
+    # call's token shows the record is this gate's
+    if [[ $l == 'design problem: '* ]]; then dp+=("$l"); fi
     [[ $l == "answer call:$TAB"* ]] || continue
     IFS=$TAB read -r -a w <<<"${l#"answer call:$TAB"}"
-    if [[ ${w[0]-} == "$OG_TOKEN" ]]; then out_call 23 'answer call:' "${w[@]}"; return 0; fi
+    if [[ ${w[0]-} == "$OG_TOKEN" ]]; then
+      for d in ${dp[@]+"${dp[@]}"}; do out 17 "$d"; done
+      out_call 23 'answer call:' "${w[@]}"
+      return 0
+    fi
   done
   out_call 23 'answer call:' "$OG_TOKEN"
 }

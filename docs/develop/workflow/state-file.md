@@ -35,7 +35,9 @@ or `<skill>.<n>.<size>=<v>` for the size reason (`feat.3=hard`,
 `feat.6.large=soft`), and, at code review only (`feat.7`, `fix.4`),
 `<skill>.<n>.<reason>=<v>` or `<skill>.<n>.<reason>.<size>=<v>` for a
 finding reason (`feat.7.prose=soft`, `feat.7.bugs.large=hard`;
-`criterion` only on `feat.7`), in one canonical order.
+`criterion` only on `feat.7`), in one canonical order. A story's
+`design-note` reason is `feat.6.design-note=<v>` or
+`feat.6.design-note.<size>=<v>`, after `feat.6`'s size tokens.
 
 The `TDD:` header field holds the `tdd.command` of a repository that turned
 TDD on ([Writing tests first](../../use/configure/write-tests-first.md)),
@@ -77,6 +79,32 @@ name, and its sub-lines say what happened at it:
   <file> — <title> — fixed`, with no why); the PR body lists them under
   **Decided without asking**, and the readers of finding sub-lines skip
   them.
+
+The design notes of a story's or the review fixes' report (its `note:`
+items) are logged by what became of them:
+
+```markdown
+- [x] 6 US1 — not verified: none
+- [x] 6 notes — US1: 1
+    - note: the plan names no empty state — an empty list prints none — the spec asks for a line
+- [x] 6 US2 — not verified: none
+- [x] 6 Implement [hard] — US2: design problem
+    - note shown: the plan reads the file twice — it is read once — the two reads could differ
+    - answer: changed (user: "keep one read")
+```
+
+- `- [x] <N> notes — <source>: <n>` (the source is `US<n>` or `review
+  fixes`) follows the line of a report that went on, its automatic retry
+  included, and lists the notes not logged yet for that source;
+- `note shown:` is a note a gate showed, an overridden soft one included.
+  The PR body lists every `note:` text with no `note shown:` line, once,
+  whatever `back to` follows;
+- a blocker's text is never logged: the gate line holds only its reason;
+- on a `/fix` security bug the texts are left out: `- [x] 4 notes — review
+  fixes: <n> (security bug: text not logged)`, and `notes shown: <n>
+  (security bug: text not logged)` under a gate. When a new assessment makes
+  the bug a security one, `state.sh redact-notes` replaces the texts already
+  logged with `(security bug: text removed)`.
 
 `resume` reads the tags and the `answer:` lines, so an answered gate is
 never asked again and an amend it led to is not redone. A gate the user
