@@ -172,3 +172,12 @@ What was decided without the user:
     - R5 .apm/skills/feat/scripts/step.sh:2880 — the rewritten shown_log header comment is one line well past the width of the comments around it — rec: apply
 - [x] 7 review fixes — B1 → applied; S1 → applied; C1 → applied; R1 → applied; R2 → applied; R3 → applied; R4 → applied; R5 → applied; checks: mise run test:step → pass, mise run test:state → pass, mise run test:preflight → pass, mise run test:tracker → pass, mise run lint → pass, mise run test:apm → pass; not verified: none
 - [x] 8 Ship
+- [x] move — 2f5a384 → 3d5cf99 (PR #184): checks pass; not verified: none
+    - resolved: .apm/agents/feat-implementer.agent.md — inputs list keeps instructions and secret hits (main) and assumptions (run)
+    - resolved: .apm/skills/feat/scripts/state.sh — header comment keeps redact-notes (run) and let-through lines (main)
+    - resolved: .apm/skills/feat/scripts/step.sh — shown_override keeps the ship fixes case (main) and the assessment case (run)
+    - resolved: .apm/skills/fix/SKILL.md — phase 2 keeps the inputs file sentence (run) and the list of implementers (main)
+    - resolved: docs/develop/workflow/_index.md — gates table keeps the ship row (main) and the assess row (run)
+    - resolved: tests/step/run.sh — inputs_check and the untagged-records pattern keep both sides
+    - resolved: docs/develop/workflow/state-file.md — secret scan part moved back after the design notes, text unchanged
+    - resolved: docs/develop/workflow/fix.md — answers and assumptions go to every later implementer but the ship fixes one
