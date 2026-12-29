@@ -240,3 +240,10 @@ user has something to decide).
     - outcome: picked S1, A1, C1, C2, C3, R1, R2, [std]1, [std]2
 - [x] 7 review fixes — S1 → applied; A1 → applied; C1 → applied; C2 → applied; C3 → applied; R1 → applied; R2 → applied; [std]1 → applied; [std]2 → applied; checks: rtk mise run lint → pass, rtk mise run test:tracker → pass, rtk mise run test:state → pass, rtk mise run test:step → pass, rtk mise run test:preflight → pass, rtk mise run test:apm → pass; not verified: none
 - [x] 8 Ship
+- [!] step: step: error: boundary 8 8-ship.md is neither the open boundary (8) nor the last decided one with the same report
+- [x] move — 2f5a384 → 5f35ec4 (PR #183): checks pass; not verified: none
+    - resolved: .apm/skills/feat/SKILL.md, .apm/skills/fix/SKILL.md, .apm/skills/feat/references/harness.md — kept both settings, test paths then tool rewrites
+    - resolved: .apm/skills/feat/scripts/preflight.sh, state.sh, tracker.sh — kept both steps, subcommands and init fields
+    - resolved: docs/develop/workflow/_index.md, docs/use/configure/_index.md — kept both paragraphs and table rows
+    - resolved: tests/preflight/run.sh, tests/state/run.sh, tests/step/run.sh, tests/tracker/run.sh — kept both groups of cases
+    - resolved: tests/tracker/run.sh — check fix: the secret-scan usage case expects the usage line to end with tool-rewrites
