@@ -149,10 +149,11 @@ fix`. Steps 1–7 with mode `fix` (`prepare fix`, `publish fix`):
   and test files, numbered attempts included) and the docs of step 1.
   Conventions that ask for more commits win.
 - `Summary:`: the symptom and root cause (assessment.md), the fix
-  (fix.md's summary and any deviations), the verdict with the results of
-  test.md's checks table, the reproduction status and, unless `Security
-  bug: yes`, its steps (status only for a security bug), and the check
-  results. The script adds the shipped verdict, the code review part, the
+  (fix.md's summary and any deviations; with `Security bug: yes`, only the
+  number of deviations, and no text of an assumption or an answer), the
+  verdict with the results of test.md's checks table, the reproduction
+  status and, unless `Security bug: yes`, its steps (status only for a
+  security bug), and the check results. The script adds the shipped verdict, the code review part, the
   state-file link and the `Fixes` line.
 
 **Rebase mode** (`rebase`, both workflows): you are given the worktree,

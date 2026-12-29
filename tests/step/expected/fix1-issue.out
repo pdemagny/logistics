@@ -1,3 +1,4 @@
 hard:
 - issue to create
+remediation: use <= — why: the loop stops one item short
 answer call:	1	@TOP@/specs/x/reports/1-assess.md	sum=1-assess.md:@SUM@

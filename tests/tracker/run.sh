@@ -694,6 +694,45 @@ expect_out "tracker: gates none"
 expect_no_calls
 ok
 
+new_case "gates assess reasons"
+# contracts/config.md of assess-reasons: under fix's assess only, after the
+# size cells, in one order whatever the order read.
+gates fix <<<'gates:
+  fix:
+    assess:
+      question: { small: soft }
+      behaviour-change: soft
+      size: { medium: hard }'
+expect_rc 0
+expect_out "tracker: gates fix.1.medium=hard fix.1.behaviour-change=soft fix.1.question.small=soft | assess.size.medium=hard assess.behaviour-change=soft assess.question.small=soft"
+gates fix <<<'gates:
+  fix:
+    assess: { assumptions: hard, question: "soft", behaviour-change: { large: hard, small: soft }, remediations: hard, size: soft } # c
+    code-review: { prose: soft }'
+expect_rc 0
+expect_out "tracker: gates fix.1=soft fix.1.remediations=hard fix.1.behaviour-change.small=soft fix.1.behaviour-change.large=hard fix.1.question=soft fix.1.assumptions=hard fix.4.prose=soft | assess.size=soft assess.remediations=hard assess.behaviour-change.small=soft assess.behaviour-change.large=hard assess.question=soft assess.assumptions=hard code-review.prose=soft"
+# each key alone, in every accepted value, block and flow
+for k in remediations behaviour-change question assumptions; do
+  for v in soft hard; do
+    for text in $'gates:\n  fix:\n    assess:\n      '"$k: $v" $'gates:\n  fix:\n    assess: { '"$k: $v }"; do
+      gates fix <<<"$text"
+      expect_rc 0
+      expect_out "tracker: gates fix.1.$k=$v | assess.$k=$v"
+    done
+  done
+  gates fix <<<$'gates:\n  fix:\n    assess:\n      '"$k: auto"
+  expect_rc 0
+  expect_out "tracker: gates none"
+  for text in $'gates:\n  fix:\n    assess:\n      '"$k: { large: hard, medium: auto, small: soft }" \
+    $'gates:\n  fix:\n    assess: { '"$k: { large: hard, medium: auto, small: soft } }"; do
+    gates fix <<<"$text"
+    expect_rc 0
+    expect_out "tracker: gates fix.1.$k.small=soft fix.1.$k.large=hard | assess.$k.small=soft assess.$k.large=hard"
+  done
+done
+expect_no_calls
+ok
+
 # bad_gates <text> <want output>: `gates feat` refuses the text, exit 1.
 bad_gates() {
   gates feat <<<"$1"
@@ -776,7 +815,22 @@ bad_gates "${G}    implement: { style: soft }" "$err_line 3: unknown reason styl
 bad_gates "${G}    implement:"$'\n      design-note: maybe' "$err_line 4: gates.feat.implement.design-note must be soft, hard, auto or { <size>: <value>, ... } on one line"
 bad_gates "${G}    implement: { design-note: { huge: hard } }" "$err_line 3: unknown size huge in gates.feat.implement.design-note (small, medium or large)"
 bad_gates "${G}    implement: { design-note: soft, design-note: hard }" "$err_line 3: duplicate gates.feat.implement.design-note"
-bad_gates "${F}    assess: { criterion: soft }" "$err_line 3: unknown reason criterion in gates.fix.assess (size)"
+# the assessment's reasons anywhere but gates.fix.assess, and assess's other keys
+A_REASONS='size, remediations, behaviour-change, question, assumptions'
+for k in remediations behaviour-change question assumptions; do
+  for p in specify plan design-review tasks implement code-review; do
+    bad_gates "${G}    $p:"$'\n      '"$k: hard" "$err_line 4: $k is a gates.fix.assess reason: gates.feat.$p does not take it"
+  done
+  for p in fix test code-review; do
+    bad_gates "${F}    $p: { $k: { large: hard } }" "$err_line 3: $k is a gates.fix.assess reason: gates.fix.$p does not take it"
+  done
+  bad_gates "${F}    assess:"$'\n      '"$k: maybe" "$err_line 4: gates.fix.assess.$k must be soft, hard, auto or { <size>: <value>, ... } on one line"
+  bad_gates "${F}    assess: { $k: { huge: hard } }" "$err_line 3: unknown size huge in gates.fix.assess.$k (small, medium or large)"
+  bad_gates "${F}    assess: { $k: soft, $k: hard }" "$err_line 3: duplicate gates.fix.assess.$k"
+done
+bad_gates "${F}    assess: { prose: soft }" "$err_line 3: prose is a code-review reason: gates.fix.assess takes $A_REASONS only"
+bad_gates "${F}    assess: { criterion: soft }" "$err_line 3: unknown reason criterion in gates.fix.assess ($A_REASONS)"
+bad_gates "${F}    assess: { style: soft }" "$err_line 3: unknown reason style in gates.fix.assess ($A_REASONS)"
 bad_gates "${CR}      style: soft" "$err_line 4: unknown reason style in gates.feat.code-review ($CR_REASONS, criterion)"
 bad_gates "${P}      hard: soft" "$err_line 4: unknown reason hard in gates.feat.plan (size)"
 bad_gates "${G}    code-review: { size: hard, large: soft }" "$err_line 3: unknown reason large in gates.feat.code-review ($CR_REASONS, criterion)"

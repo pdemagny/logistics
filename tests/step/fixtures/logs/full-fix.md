@@ -16,10 +16,12 @@ The last item is missing.
 ## Log
 
 - [x] 0 Setup — tracker: ok; slug 7-page; bug extension 1.0.2; report author OWNER
-- [x] 1 Assess [hard] — security risk area; open questions: 1; proposed size medium; confidence medium; not reproduced; remediations: 2
-    - answer: approved (user: "go")
+- [x] 1 Assess [hard] — security risk area; open questions: 1; confidence medium; not reproduced
+    - notes shown: 2 (security bug: text not logged)
+    - answer: approved (user: "(security bug: text not logged)")
     - passed: gate: valid, medium confidence, not reproduced, 2 remediation(s); size medium; risk area security, data; performance bug yes
-- [x] 1 Assess — security: advisory (user: "an advisory")
+- [x] 1 Assess — assumptions: 0, answers: 1 (security bug: text not logged)
+- [x] 1 Assess — security: advisory (user: "(security bug: text not logged)")
 - [x] 2 implementer — not verified:
     - n/a → live run → no credentials
     - wrote: specs/x/fix.md

@@ -1,0 +1,11 @@
+hard:
+- confidence medium
+question: which page? — recommended: the last
+question: the order? — recommended: by date
+remediation: use <= — why: the loop stops one item short
+alternatives: count from zero
+behaviour change: the last page grows by one
+assumptions: 2
+assumption: an empty list → prints nothing — why: src/list.sh already does
+assumption: where the test goes → tests/page.sh — why: the other paging tests are there
+answer call:	1	@TOP@/specs/x/reports/1-assess.md	sum=1-assess.md:@SUM@

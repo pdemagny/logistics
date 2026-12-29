@@ -7,6 +7,7 @@ spawn: feat-implementer
   effort: low
   report: @TOP@/specs/x/reports/2-fix.md
   continue: fresh
+  security bug: no
   test report: @TOP@/specs/x/test.md
   still failing: the last item is still missing
   trail script: @SKILL@/scripts/trail.sh

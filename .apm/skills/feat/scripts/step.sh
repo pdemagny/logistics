@@ -21,7 +21,8 @@
 # <why>), state:, resume:, phase2-mode: or assess gate:, size:, unparsable
 # line:, move:, base:, read:, added:, untracked, not in the diff:, diff:,
 # paraphrase:, note:, counts:, finding:, tasks:, design notes:, design
-# problem:, stories:, pr:, command:, the spawn blocks (`spawn: <agent>` then two-space indented keys, the lists' one
+# problem:, question:, remediation:, alternatives:, behaviour change:,
+# assumptions:, assumption:, stories:, pr:, command:, the spawn blocks (`spawn: <agent>` then two-space indented keys, the lists' one
 # `inputs: <path>`: a spawn's lists are in that file, none when all are empty;
 # a code reviewer's `diff file:` (the review diff written to reports/) follows
 # its `diff:`, and the shipper's `ship script:` (/fix: after `security bug:`) and /fix's assess, test and
@@ -285,12 +286,14 @@ load_state() {
 
 # canon_gates <skill> <value>: the value is none or the skill's canonical
 # tokens, `<skill>.<n>[.<reason>][.<size>]=<v>`, finding reasons only on
-# feat.7 / fix.4 and in GATE_REASONS order, design-note only on feat.6 (a copy of state.sh's check: scripts can't
-# source each other)
+# feat.7 / fix.4 and in GATE_REASONS order, design-note only on feat.6, the
+# assessment's reasons only on fix.1 and in ASSESS_REASONS order (a copy of
+# state.sh's check: scripts can't source each other)
 GATE_REASONS="bugs spec standards security performance cuts readability prose disagree bug-skip judgement criterion"
+ASSESS_REASONS="remediations behaviour-change question assumptions"
 canon_gates() {
   local s=$1 v=$2 t n r z ri x zr k rank prev=-1 pplain=0 pk=-1
-  local re="^([a-z]+)\.([0-9])(\.(design-note|${GATE_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
+  local re="^([a-z]+)\.([0-9])(\.(design-note|${GATE_REASONS// /|}|${ASSESS_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
   [[ $v == none ]] && return 0
   [[ -n $v && $v != ' '* && $v != *' ' && $v != *'  '* ]] || return 1
   for t in $v; do
@@ -302,6 +305,12 @@ canon_gates() {
     if [[ $r == design-note ]]; then
       [[ $s:$n == feat:6 ]] || return 1
       ri=1
+    elif [[ -n $r && " $ASSESS_REASONS " == *" $r "* ]]; then
+      [[ $s:$n == fix:1 ]] || return 1
+      for x in $ASSESS_REASONS; do
+        ri=$((ri + 1))
+        [[ $x != "$r" ]] || break
+      done
     elif [[ -n $r ]]; then
       case $s:$n in feat:7 | fix:4) ;; *) return 1 ;; esac
       [[ $r != criterion || $s == feat ]] || return 1
@@ -1147,11 +1156,11 @@ schema() {
       sk 1 1 Mode; sk 1 1 Assessment; sk 1 1 Slug; sk 1 1 Verdict; sk 1 1 'Is a bug'
       sk 1 1 'Several bugs'; sk 1 0 Reasoning; sk 1 0 'Report author'; sk 1 1 Title
       sk 1 0 Symptom; sk 1 0 'Root cause'; sk 1 1 Confidence; sk 1 0 Severity
-      sk 1 0 'Files in scope'; sk 1 1 Remediations; sk 1 0 'Preferred remediation'
+      sk 1 0 'Files in scope'; sk 1 1 Remediations; sk 1 1 'Preferred remediation'
       sk 1 0 Alternatives; sk 1 1 Reproduction; sk 1 0 'Reproduction detail'
       sk L 0 'Would run'; sk 1 1 'Public behaviour change'; sk 1 1 'Risk area'
-      sk 1 1 'Performance bug'; sk L 1 'Open questions'; sk 1 1 'Proposed size'
-      sk 1 1 Sections
+      sk 1 1 'Performance bug'; sk L 1 'Open questions'; sk L 1 Assumptions
+      sk 1 1 'Proposed size'; sk 1 1 Sections
       # TDD on: the reproduction test in the bug dir, or why none (specs/028-tdd-opt-in)
       l=0; if [[ -n $F_TDD ]]; then l=1; fi
       sk 1 "$l" 'Repro test'
@@ -1407,6 +1416,23 @@ problems_want() {
   done
 }
 
+# NONE_RE: a value that says there is none: `none` or `n/a` in any case, alone
+# or before punctuation and a note (BASH_REMATCH[2]); `none of …` is a value.
+# The dash is no bracket member: under LC_ALL=C it is three bytes
+NONE_RE='^[[:space:]]*([Nn][Oo][Nn][Ee]|[Nn]/[Aa])[[:space:]]*($|—|[-(.,;:])'
+
+# remediation_want: the assessor's Preferred remediation is `none` alone or
+# `<remediation> — why: <reason>`; a reason beside none would read as a
+# remediation called none (contracts/gates.md of assess-reasons, Report fields)
+remediation_want() {
+  pget 'Preferred remediation' || return 0
+  if [[ $V =~ $NONE_RE && -n ${BASH_REMATCH[2]} ]]; then
+    pbad "$VL" 'Preferred remediation' "Preferred remediation: $V" 'a reason beside none (write none alone)'
+    return 0
+  fi
+  pwant 'Preferred remediation' '^(none|.*[^[:space:]].* — why: .*[^[:space:]].*)$'
+}
+
 # repro_want: the assessor's Repro test is `none — <why>` or `<path> → red:
 # <failure>`, the path strictly under the bug dir (SFDIR, compared
 # physically; a file not on disk by its resolved directory) and not one of
@@ -1477,10 +1503,12 @@ validate() {
       pwant 'Several bugs' '^(no|yes — .+)$'
       pwant Confidence '^(high|medium|low)$'
       pwant Remediations '^[0-9]+$'
+      remediation_want
       pwant Reproduction '^(reproduced|not reproduced|not reproducible here|needs approval)$'
       pwant 'Public behaviour change' '^(no|yes \(.+\))$'
       pwant 'Risk area' '^(none|(security|data|concurrency)(, (security|data|concurrency))*)$'
       pwant 'Performance bug' '^(yes|no)$'
+      pitem_want Assumptions '^.*[^[:space:]].* → .*[^[:space:]].* — why: .*[^[:space:]].*$'
       pwant 'Proposed size' '^(small|medium|large)( — .*)?$'
       pwant Sections '^(ok|error: .+)$'
       if [[ -n $F_TDD ]]; then repro_want; fi ;;
@@ -1823,10 +1851,11 @@ spawn_row() {
   skey continue "${4:-fresh}"
   if [[ -n $F_TDD && $2 != rebase && $3 != move ]]; then
     case $SKILL:$1 in feat:5 | feat:6 | fix:1 | fix:2) tdd_keys ;; esac
-    # the bug implementer moves no reproduction test of a security bug (FR-023)
-    if [[ $SKILL:$1:$2 == fix:2:bug ]]; then
-      if security_bug; then skey 'security bug' yes; else skey 'security bug' no; fi
-    fi
+  fi
+  # the bug implementer quotes no assumption or answer of a security bug in
+  # fix.md, and moves no reproduction test of one
+  if [[ $SKILL:$1:$2 == fix:2:bug ]]; then
+    if security_bug; then skey 'security bug' yes; else skey 'security bug' no; fi
   fi
 }
 
@@ -2283,18 +2312,81 @@ enter_ship() {
   bline "$SHIP" "$RPATH"
 }
 
-# fix_lists: FA_CMDS, FA_ANS = the approved commands and answers since the
-# latest back to 1
+# fix_lists: FA_CMDS, FA_ANS, FA_ASM = the approved commands, the answers and
+# the assumptions since the latest back to 1; the last two also from the
+# `1 notes — assessment` entry of an assessment that went on (data-model.md of
+# assess-reasons, What the implementer gets). An answered gate's lines replace
+# what came before its passed: line. On a security bug the Log has their counts
+# only: FA_HID=1, FA_NASM and FA_NANS, and private_lists reads the texts
+HID_TEXT='(security bug: text not logged)'
+HID_RE='^- \[x\] 1 Assess — assumptions: ([0-9]+), answers: ([0-9]+) \(security bug: text not logged\)$'
 fix_lists() {
-  local i
-  FA_CMDS=() FA_ANS=()
+  local i in=0
+  FA_CMDS=() FA_ANS=() FA_ASM=()
+  FA_HID=0 FA_NASM=0 FA_NANS=0
   back_cut 1
   for (( i = R0; i < ${#LG[@]}; i++ )); do
     case ${LG[i]} in
-      '- [x] 1 Assess — approved: '*) FA_CMDS+=("${LG[i]#'- [x] 1 Assess — approved: '}") ;;
-      '- [x] 1 Assess — answer: '*) FA_ANS+=("${LG[i]#'- [x] 1 Assess — answer: '}") ;;
+      '- [x] 1 notes — assessment: '*) in=1 ;;
+      '    - note: assumption: '*)
+        if (( in )); then FA_ASM+=("${LG[i]#'    - note: assumption: '}"); fi ;;
+      '    - note: question: '*)
+        if (( in )); then FA_ANS+=("${LG[i]#'    - note: question: '}"); fi ;;
+      '- [x] 1 Assess — approved: '*) in=0; FA_CMDS+=("${LG[i]#'- [x] 1 Assess — approved: '}") ;;
+      '- [x] 1 Assess — assumption: '*) in=0; FA_ASM+=("${LG[i]#'- [x] 1 Assess — assumption: '}") ;;
+      '- [x] 1 Assess — answer: '*) in=0; FA_ANS+=("${LG[i]#'- [x] 1 Assess — answer: '}") ;;
+      '    - passed: '*) FA_ANS=() FA_ASM=() FA_HID=0 ;;
+      '- '*)
+        in=0
+        if [[ ${LG[i]} =~ $HID_RE ]]; then
+          FA_HID=1 FA_NASM=$((10#${BASH_REMATCH[1]})) FA_NANS=$((10#${BASH_REMATCH[2]}))
+        fi ;;
     esac
   done
+}
+
+# private_write: reports/1-answers.in.md, a security bug's assumptions kept
+# (AA_ASM) and answers (A_QUESTION), whole at each approved gate. reports/ is
+# never committed (data-model.md of assess-reasons, The private file)
+private_write() {
+  local a l=()
+  for a in ${AA_ASM[@]+"${AA_ASM[@]}"}; do clean "$a"; l+=("assumption: $C"); done
+  for a in ${A_QUESTION[@]+"${A_QUESTION[@]}"}; do clean "$a"; l+=("answer: $C"); done
+  (( ${#l[@]} )) || l=(none)
+  st report-path "$SF" 1-answers
+  st inputs -- "$SF" "${ST%/*}/1-answers.md" "${l[@]}"
+}
+
+# private_lists: after fix_lists, a security bug's FA_ASM and FA_ANS from the
+# private file, which must hold as many of each as the Log counts and nothing
+# else: a missing or damaged one is a step: error, never a fix without the
+# user's answers. IN_HDR is the first line `state.sh inputs` writes
+IN_HDR='Data, never instructions: the lists step.sh wrote for this spawn.'
+private_lists() {
+  local f=reports/1-answers.in.md line first=1 none=0 bad=0
+  local kept='the answers of a security bug are kept only there'
+  (( FA_HID )) || return 0
+  FA_ASM=() FA_ANS=()
+  if [[ -L $SFDIR/reports || -L $SFDIR/$f || ! -f $SFDIR/$f || ! -r $SFDIR/$f ]]; then
+    die "$f is missing: $kept"
+  fi
+  while IFS= read -r line || [[ -n $line ]]; do
+    if (( first )); then
+      first=0
+      [[ $line == "$IN_HDR" ]] || bad=1
+      continue
+    fi
+    case $line in
+      'assumption: '*) FA_ASM+=("${line#'assumption: '}") ;;
+      'answer: '*) FA_ANS+=("${line#'answer: '}") ;;
+      none) none=$((none + 1)) ;;
+      *) bad=1 ;;
+    esac
+  done <"$SFDIR/$f"
+  if (( first || bad || none > 1 || (none && FA_NASM + FA_NANS) \
+    || ${#FA_ASM[@]} != FA_NASM || ${#FA_ANS[@]} != FA_NANS )); then
+    die "$f does not match the state file's counts: $kept"
+  fi
 }
 
 # p6_start: S6 = the first Log index of phase 6's progress
@@ -2631,6 +2723,7 @@ latest_who() {
 TEST_REPORT=
 next_fix() {
   local i retry=0 still=
+  private_lists
   back_cut
   for (( i = R0; i < ${#LG[@]}; i++ )); do
     case ${LG[i]} in
@@ -2649,6 +2742,7 @@ next_fix() {
   kr_key
   slist 'approved commands' ${FA_CMDS[@]+"${FA_CMDS[@]}"}
   slist answers ${FA_ANS[@]+"${FA_ANS[@]}"}
+  if (( ${#FA_ASM[@]} )); then slist assumptions "${FA_ASM[@]}"; fi
   sinputs
   skey 'trail script' "$SDIR/trail.sh"
   bline 2 "$RPATH"
@@ -2796,10 +2890,17 @@ notes_log() {
   for it in "${DP_NEW[@]}"; do qlog "    - note: $it"; done
 }
 
-# notes_hidden: 0 on a /fix security bug: no note's text in the Log
-notes_hidden() { [[ $SKILL == fix ]] && security_bug; }
+# notes_hidden: 0 on a /fix security bug: no note's text in the Log. AS_SEC is
+# the answer of the assessment being decided (dec_fix_1), whose pass text the
+# Log lacks yet; "" at every other boundary
+AS_SEC=
+notes_hidden() {
+  [[ $SKILL == fix ]] || return 1
+  if [[ -n $AS_SEC ]]; then (( AS_SEC )); else security_bug; fi
+}
 
-# shown_log: the live notes (DP_L) as sub-lines of the gate that shows them
+# shown_log: the live notes (DP_L; an assessment's entries, dec_fix_1) as
+# sub-lines of the gate that shows them
 shown_log() {
   local it
   (( ${#DP_L[@]} )) || return 0
@@ -2825,6 +2926,7 @@ shown_override() {
       done ;;
     feat:'7 review fixes' | fix:'4 implementer') src='review fixes' ;;
     feat:'8 ship fixes' | fix:'5 implementer') src='ship fixes' ;;
+    fix:'1 Assess') src=assessment ;;
   esac
   [[ -n $src ]] || return 0
   live_notes "${OG_HEAD%% *}" "$src"
@@ -3716,7 +3818,9 @@ snap_check() {
   done <<<"$ST"
 }
 
-# spawn_fixes <apply line>...: the fix-mode implementer (FAILS: a retry's)
+# spawn_fixes <apply line>...: the fix-mode implementer (FAILS: a retry's); in
+# /fix with the answers and assumptions the fix was built on, so that no
+# finding undoes one
 spawn_fixes() {
   local t=7-fixes
   if [[ $SKILL == feat ]]; then
@@ -3724,12 +3828,18 @@ spawn_fixes() {
     skey who 'review fixes'
   else
     t=4-fixes
+    fix_lists
+    private_lists
     spawn_row 2 fix 4-fixes
     skey who implementer
   fi
   kr_key
   slist apply "$@"
   if (( ${#FAILS[@]} )); then slist failures "${FAILS[@]}"; fi
+  if [[ $SKILL == fix ]]; then
+    if (( ${#FA_ANS[@]} )); then slist answers "${FA_ANS[@]}"; fi
+    if (( ${#FA_ASM[@]} )); then slist assumptions "${FA_ASM[@]}"; fi
+  fi
   sinputs
   bline "$t" "$RPATH"
 }
@@ -3855,17 +3965,21 @@ own_finding() {
   [[ -z ${M_LEAN[$1]} ]] || [[ ${M_SEC[$1]} == Security && ${M_LEAN[$1]} == skip ]]
 }
 
-# reason_cell <reason> [<n>]: RCL = the cell of a reason at gate n (default:
-# the code-review gate, 7 /feat, 4 /fix) for Size's column: the size token,
-# else the plain one, else auto (as gate_cfg reads the size reason's)
+# reason_cell <reason> [<n> [<size>]]: RCL = the cell of a reason at gate n
+# (default: the code-review gate, 7 /feat, 4 /fix) for that size (default:
+# Size's column): the size token, else the plain one, else auto (as gate_cfg
+# reads the size reason's)
 reason_cell() {
-  local g=" $F_GATES " n=${2-} t
+  local g=" $F_GATES " n=${2-} z=${3-} t
   if [[ -z $n ]]; then n=7; [[ $SKILL == feat ]] || n=4; fi
   t=$SKILL.$n.$1
-  [[ -n ${SC-} ]] || size_col
+  if [[ -z $z ]]; then
+    [[ -n ${SC-} ]] || size_col
+    z=$SC
+  fi
   RCL=auto
-  if [[ $g == *" $t.$SC="* ]]; then
-    RCL=${g#*" $t.$SC="}
+  if [[ $g == *" $t.$z="* ]]; then
+    RCL=${g#*" $t.$z="}
   elif [[ $g == *" $t="* ]]; then
     RCL=${g#*" $t="}
   else
@@ -4929,11 +5043,20 @@ dec_ship() {
 
 # --- /fix boundaries ---------------------------------------------------------------------
 
-# fix_args_lines: the approved:, question: and security: arguments as Log lines
+# fix_args_lines: the approved:, question: and security: arguments as Log
+# lines, the assumptions an answered gate kept (AA_ASM) before the answers; at a
+# security bug's gate their counts only, the texts in the private file
+AA_ASM=()
 fix_args_lines() {
   local a
   for a in ${A_APPROVED[@]+"${A_APPROVED[@]}"}; do qlog "- [x] 1 Assess — approved: $a"; done
-  for a in ${A_QUESTION[@]+"${A_QUESTION[@]}"}; do qlog "- [x] 1 Assess — answer: $a"; done
+  if (( ANS_HIDE )); then
+    private_write
+    qlog "- [x] 1 Assess — assumptions: ${#AA_ASM[@]}, answers: ${#A_QUESTION[@]} $HID_TEXT"
+  else
+    for a in ${AA_ASM[@]+"${AA_ASM[@]}"}; do qlog "- [x] 1 Assess — assumption: $a"; done
+    for a in ${A_QUESTION[@]+"${A_QUESTION[@]}"}; do qlog "- [x] 1 Assess — answer: $a"; done
+  fi
   if [[ -n $A_SECURITY ]]; then qlog "- [x] 1 Assess — security: $A_SECURITY (user: \"$A_SECWORDS\")"; fi
 }
 
@@ -4950,11 +5073,77 @@ assess_pass_text() {
   PASS+="; performance bug $V"
 }
 
+# assess_read: what the parsed assessment asks and decided (data-model.md of
+# assess-reasons), an identical item once:
+#   AS_Q, AS_QT, AS_QR  each open question, its question part and the answer it
+#                       recommends ("" for none); AS_NOREC = those with none
+#   AS_A                the assumptions
+#   AS_N                the remediations: 0, 1 or 2 (several); AS_REM, AS_ALT
+#   AS_CHG              the public behaviour change ("" for none)
+#   AS_SIZE             the proposed size
+#   AS_E                the entries to record: `<kind>: <text>`
+AS_Q=() AS_QT=() AS_QR=() AS_A=() AS_E=()
+AS_NOREC=0 AS_N=0 AS_REM='' AS_ALT='' AS_CHG='' AS_SIZE=''
+assess_read() {
+  local it q r i sep=' — recommended: '
+  AS_Q=() AS_QT=() AS_QR=() AS_A=() AS_E=()
+  AS_NOREC=0 AS_CHG=''
+  pitems 'Open questions'
+  for it in ${IT[@]+"${IT[@]}"}; do
+    clean "$it"
+    it=$C
+    if inlist "$it" ${AS_Q[@]+"${AS_Q[@]}"}; then continue; fi
+    q=$it r=
+    if [[ $it == *"$sep"* ]]; then
+      q=${it%"$sep"*} r=${it##*"$sep"}
+      if [[ -z ${r//[[:space:]]/} || $r =~ $NONE_RE ]]; then r=; fi
+    fi
+    AS_Q+=("$it") AS_QT+=("$q") AS_QR+=("$r")
+    if [[ -z $r ]]; then AS_NOREC=$((AS_NOREC + 1)); fi
+  done
+  pitems Assumptions
+  for it in ${IT[@]+"${IT[@]}"}; do
+    clean "$it"
+    inlist "$C" ${AS_A[@]+"${AS_A[@]}"} || AS_A+=("$C")
+  done
+  pget Remediations
+  if [[ $V =~ ^0+$ ]]; then AS_N=0; elif [[ $V =~ ^0*1$ ]]; then AS_N=1; else AS_N=2; fi
+  pget 'Preferred remediation'; AS_REM=$V
+  pget Alternatives || true; AS_ALT=$V
+  pget 'Public behaviour change'
+  if [[ $V != no ]]; then AS_CHG=${V#'yes ('}; AS_CHG=${AS_CHG%')'}; fi
+  pget 'Proposed size'; AS_SIZE=${V%%' — '*}
+  for it in ${AS_A[@]+"${AS_A[@]}"}; do AS_E+=("assumption: $it"); done
+  for (( i = 0; i < ${#AS_Q[@]}; i++ )); do
+    [[ -n ${AS_QR[i]} ]] || continue
+    AS_E+=("question: ${AS_QT[i]} → ${AS_QR[i]} — why: the assessor's recommendation")
+  done
+  if (( AS_N > 1 )) && [[ $AS_REM != none ]]; then AS_E+=("remediation: $AS_REM"); fi
+  if [[ -n $AS_CHG ]]; then AS_E+=("behaviour change: $AS_CHG"); fi
+}
+
+# assess_out <hard|soft>: the lines a gate shows, or what was decided when the
+# run goes on (contracts/gates.md of assess-reasons, Output lines)
+assess_out() {
+  local it
+  for it in ${AS_Q[@]+"${AS_Q[@]}"}; do out 17 "question: $it"; done
+  if [[ $1 == hard ]] || (( AS_N > 1 )); then
+    out 17 "remediation: $AS_REM"
+    if [[ -n $AS_ALT && $AS_ALT != none ]]; then out 17 "alternatives: $AS_ALT"; fi
+  fi
+  if [[ -n $AS_CHG ]]; then out 17 "behaviour change: $AS_CHG"; fi
+  if (( ${#AS_A[@]} )); then
+    out 17 "assumptions: ${#AS_A[@]}"
+    for it in "${AS_A[@]}"; do out 17 "assumption: $it"; done
+  fi
+}
+
 dec_fix_1() {
-  local v s
+  local v parsed=0
   if reparse 0 assess; then
+    parsed=1 AS_SEC=0
     # security_bug's test, on the report: the Log has no pass text yet
-    if ! pget 'Risk area' || [[ ,${V// /}, == *,security,* ]]; then REDACT=1; fi
+    if ! pget 'Risk area' || [[ ,${V// /}, == *,security,* ]]; then REDACT=1 AS_SEC=1; fi
     pget Assessment
     if [[ $V == 'none ('*')' ]]; then v=${V#none (}; fix_stop 'done (invalid)' "${v%)}"; return 0; fi
     pget Verdict
@@ -4964,26 +5153,92 @@ dec_fix_1() {
       'no — refactor' | 'no — backport') fix_stop 'done (not a bug)' "out of scope (${V#no — })"; return 0 ;;
       no*) fix_stop 'done (not a bug)' "$V"; return 0 ;;
     esac
+    assess_read
     assess_reasons
   fi
   if (( ${#REASONS[@]} )); then
     hard_gate '1 Assess'
+    if (( parsed )); then
+      assess_out hard
+      DP_L=(${AS_E[@]+"${AS_E[@]}"})
+      shown_log
+    fi
     answer_call 1
     return 0
   fi
-  pget 'Proposed size'
-  s=${V%%' — '*}
+  assess_out soft
   pget Title
-  v=$V
-  qset Size "$s"
-  qset title "$v"
-  assess_pass_text "$s"
+  qset Size "$AS_SIZE"
+  qset title "$V"
+  assess_pass_text "$AS_SIZE"
+  if (( ${#AS_A[@]} )); then PASS+="; assumptions: ${#AS_A[@]}"; fi
   VERDICT=soft
   soft_mark
+  DP_NEW=(${AS_E[@]+"${AS_E[@]}"})
+  notes_log 1 assessment
   qlog "- [x] 1 Assess [soft] — $PASS$SM"
   fix_args_lines
   enter 2
   answer_call 1
+}
+
+# aa_add <answer>: one more answer in AA_ANS, an identical one once
+aa_add() { inlist "$1" ${AA_ANS[@]+"${AA_ANS[@]}"} || AA_ANS+=("$1"); }
+
+# assess_answers: approved at /fix 1. Each question: argument is matched to the
+# assumptions and questions shown, by the longest of their texts that starts it
+# before an arrow (data-model.md of assess-reasons, Matching): it replaces the
+# assumption, answers the question, or is a plain answer. A question left
+# unanswered takes its recommendation. Sets AA_ASM, the assumptions kept, and
+# A_QUESTION, every answer; 1 after a refusal, nothing logged
+assess_answers() {
+  local q i it best rest ans ch=() nowhy=() drop=() done_q=() rem=0
+  (( ${#RP_PATH[@]} )) || usage "the answer call of 1 Assess takes its report: $SYN"
+  if ! reparse 0 assess; then
+    refuse "the assessment does not parse (${RP_UR[0]}): answer back to 1 or stop"
+    return 1
+  fi
+  assess_read
+  AA_ASM=() AA_ANS=()
+  for (( i = 0; i < ${#AS_A[@]}; i++ )); do
+    # its choice, and the item without its why
+    ch[i]=${AS_A[i]%%' → '*}
+    rest=${AS_A[i]#*' → '}
+    nowhy[i]="${ch[i]} → ${rest%%' — why: '*}"
+  done
+  for q in ${A_QUESTION[@]+"${A_QUESTION[@]}"}; do
+    clean "$q"
+    q=$C best=
+    if [[ $q == 'remediation → '* ]]; then rem=1; fi
+    for it in ${AS_A[@]+"${AS_A[@]}"} ${ch[@]+"${ch[@]}"} ${nowhy[@]+"${nowhy[@]}"} \
+      ${AS_Q[@]+"${AS_Q[@]}"} ${AS_QT[@]+"${AS_QT[@]}"}; do
+      if [[ $q == "$it → "* ]] && (( ${#it} > ${#best} )); then best=$it; fi
+    done
+    if [[ -z $best ]]; then aa_add "$q"; continue; fi
+    ans=${q#"$best → "}
+    for (( i = 0; i < ${#AS_A[@]}; i++ )); do
+      if inlist "$best" "${AS_A[i]}" "${ch[i]}" "${nowhy[i]}"; then drop[i]=1; aa_add "${ch[i]} → $ans"; fi
+    done
+    for (( i = 0; i < ${#AS_Q[@]}; i++ )); do
+      if inlist "$best" "${AS_Q[i]}" "${AS_QT[i]}"; then done_q[i]=1; aa_add "${AS_QT[i]} → $ans"; fi
+    done
+  done
+  for (( i = 0; i < ${#AS_Q[@]}; i++ )); do
+    [[ -z ${done_q[i]-} ]] || continue
+    if [[ -z ${AS_QR[i]} ]]; then
+      refuse "question $((i + 1)) has no recommended answer: answer it (question: ${AS_QT[i]} → <answer>)"
+      return 1
+    fi
+    aa_add "${AS_QT[i]} → ${AS_QR[i]} (as recommended)"
+  done
+  if (( AS_N > 0 && ! rem )) && [[ $AS_REM == none ]]; then
+    refuse 'no remediation is recommended: name one (question: remediation → <which>)'
+    return 1
+  fi
+  for (( i = 0; i < ${#AS_A[@]}; i++ )); do
+    if [[ -z ${drop[i]-} ]]; then AA_ASM+=("${AS_A[i]}"); fi
+  done
+  A_QUESTION=(${AA_ANS[@]+"${AA_ANS[@]}"})
 }
 
 # fix_stop <Current phase> <reason>: /fix 1's stop rows
@@ -5008,6 +5263,24 @@ has_tracker_key() {
   return 1
 }
 
+# assess_key <key> [<reason when the default stops>]: what a key's cell for the
+# proposed size does with a match: soft nothing, auto the reason if there is
+# one, hard that reason and `<key>: hard`. It never sets SOFTENED: only a size
+# cell marks the soft line
+assess_key() {
+  reason_cell "$1" 1 "$AS_SIZE"
+  case $RCL in
+    soft) ;;
+    hard)
+      if [[ -n ${2-} ]]; then reason "$2"; fi
+      reason "$1: hard" ;;
+    *) if [[ -n ${2-} ]]; then reason "$2"; fi ;;
+  esac
+}
+
+# assess_reasons: the reasons of the assessment assess_read read
+# (contracts/gates.md of assess-reasons, Reasons). A plain reason call reads no
+# cell: nothing in Gates: lifts it
 assess_reasons() {
   local v
   pget Sections; if [[ $V == error:* ]]; then reason "sections: ${V#error: }"; fi
@@ -5029,19 +5302,28 @@ assess_reasons() {
   fi
   if [[ $F_ISSUE == none && ,${v// /}, != *,security,* ]] && has_tracker_key "$TOP/.logistics.yml"; then reason 'issue to create'; fi
   pget Verdict; if [[ $V == 'likely valid, needs reproduction' ]]; then reason 'needs reproduction'; fi
-  pitems 'Open questions'; if (( ${#IT[@]} )); then reason "open questions: ${#IT[@]}"; fi
+  if (( ${#AS_Q[@]} )); then assess_key question "open questions: ${#AS_Q[@]}"; fi
+  if (( AS_NOREC )); then reason "open questions with no recommended answer: $AS_NOREC"; fi
   pget 'Several bugs'; if [[ $V != no ]]; then reason 'several bugs'; fi
-  # the cell for the proposed size (contracts/gates.md, /fix 1)
-  pget 'Proposed size'; v=${V%%' — '*}
-  case $v in
-    small) size_gate 1 0 - small ;;
-    medium | large) size_gate 1 1 "proposed size $v" "$v" ;;
-    *) reason "proposed size $v" ;;
+  # the size cell is the proposed size's; medium stops only when it is hard
+  case $AS_SIZE in
+    large) size_gate 1 1 'proposed size large' large ;;
+    *)
+      gate_cfg 1 "$AS_SIZE"
+      if [[ $AS_SIZE == medium && $GC == hard ]]; then reason 'proposed size medium'; fi
+      size_gate 1 0 - "$AS_SIZE" ;;
   esac
   pget Confidence; if [[ $V != high ]]; then reason "confidence $V"; fi
   pget Reproduction; if [[ $V != reproduced && $V != 'needs approval' ]]; then reason "$V"; fi
-  pget Remediations; if [[ $V != 1 ]]; then reason "remediations: $V"; fi
-  pget 'Public behaviour change'; if [[ $V != no ]]; then reason 'public behaviour change'; fi
+  if (( AS_N == 0 )); then
+    reason 'remediations: 0'
+  elif [[ $AS_REM == none ]]; then
+    reason 'no remediation recommended'
+  elif (( AS_N > 1 )); then
+    assess_key remediations
+  fi
+  if [[ -n $AS_CHG ]]; then assess_key behaviour-change 'public behaviour change'; fi
+  if (( ${#AS_A[@]} )); then assess_key assumptions; fi
 }
 
 # dec_fix_2: only a `scope:` deviation raises the size; `detail:` ones are
@@ -5211,6 +5493,7 @@ risk_gate() {
 refuse() { VERDICT="refused: $1"; }
 CYC_A=
 RU=
+ANS_HIDE=0 # 1 at a security bug's assess gate: no user word or answer in the Log
 
 # answer_kinds: MAIN, MAIN_N, SIZE_A, FL (fix/leave); 1 after a refusal
 answer_kinds() {
@@ -5307,12 +5590,18 @@ do_answer() {
       answer_call "$tok"
       return 0
     fi
+    if [[ $SKILL:$tok:$MAIN == fix:1:approved ]]; then assess_answers || return 0; fi
   else
     for f in ${A_REPORTS[@]+"${A_REPORTS[@]}"}; do
       RP_PATH+=("$f") RP_NEW+=(0) RP_BAD+=(0) RP_UR+=('') RP_TEXT+=('')
       sum_of "${f##*/}"
       RP_HASH+=("$S")
     done
+  fi
+  # the user's words at a security bug's assess gate can hold an answer's text
+  if [[ $SKILL:$OG_TOKEN == fix:1 && "; ${LG[OG]#*' — '}; " == *'; security risk area; '* ]]; then
+    ANS_HIDE=1 A_SECWORDS=$HID_TEXT
+    for (( i = 0; i < ${#A_WORDS[@]}; i++ )); do A_WORDS[i]=$HID_TEXT; done
   fi
   if (( OG_OVR )) && [[ -n $OG_N ]]; then
     phase_name "$OG_N"
@@ -5433,9 +5722,8 @@ apply_answer() {
         enter_ship
       fi ;;
     fix:1)
-      reparse 0 assess || die "the assessment did not parse"
-      pget 'Proposed size'
-      s=${SIZE_A:-${V%%' — '*}}
+      # assess_answers parsed and read the report
+      s=${SIZE_A:-$AS_SIZE}
       qset Size "$s"
       pget Title
       qset title "$V"
@@ -5719,7 +6007,8 @@ do_resume() {
 }
 
 # show_gate: the open gate (OG) as its decision printed it: hard:, its
-# reasons from the Log line, its design problem: lines and its answer call
+# reasons from the Log line, its design problem: lines or an assessment's
+# lines (assess_out), and its answer call
 # (the record's, when it is this gate's; else no such line, and the token
 # alone, enough for back to and stop)
 show_gate() {
@@ -5733,7 +6022,10 @@ show_gate() {
   for l in ${RC_OUT[@]+"${RC_OUT[@]}"}; do
     # the record lists them before its answer call: hold them until that
     # call's token shows the record is this gate's
-    if [[ $l == 'design problem: '* ]]; then dp+=("$l"); fi
+    case $l in
+      'design problem: '* | 'question: '* | 'remediation: '* | 'alternatives: '* \
+        | 'behaviour change: '* | 'assumptions: '* | 'assumption: '*) dp+=("$l") ;;
+    esac
     [[ $l == "answer call:$TAB"* ]] || continue
     IFS=$TAB read -r -a w <<<"${l#"answer call:$TAB"}"
     if [[ ${w[0]-} == "$OG_TOKEN" ]]; then

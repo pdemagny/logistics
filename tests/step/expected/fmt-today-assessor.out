@@ -8,7 +8,7 @@ spawn: feat-bug-assessor
   report: @TOP@/specs/x/reports/1-assess-2.md
   continue: fresh
   from: @TOP@/specs/x/reports/1-assess.md
-  unparsable: 1-assess.md: line 29 (Wrote) — not a "- " item at column 0
+  unparsable: 1-assess.md: line 30 (Wrote) — not a "- " item at column 0
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
   boundary:	1	@TOP@/specs/x/reports/1-assess-2.md
 boundary:	1	@TOP@/specs/x/reports/1-assess-2.md

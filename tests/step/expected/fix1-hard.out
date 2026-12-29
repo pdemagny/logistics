@@ -1,8 +1,9 @@
 hard:
 - security risk area
 - open questions: 1
-- proposed size medium
 - confidence medium
 - not reproduced
-- remediations: 2
+question: keep the debug flag? — recommended: no
+remediation: drop the line — why: nothing reads it
+alternatives: mask it
 answer call:	1	@TOP@/specs/x/reports/1-assess.md	sum=1-assess.md:@SUM@

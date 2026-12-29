@@ -23,11 +23,16 @@ be a missing feature stops at the first gate and points to `/brief #N`.
 ## The gates you see
 
 - **Assess**: the root cause, its confidence, whether it was reproduced,
-  the remediation and the proposed size. It stops for you unless all of
-  it is plain and safe; it always stops when the report comes from
-  someone who is not an owner, member or collaborator of the repo
-  (nothing from it runs unless you approve it), for a security bug, and
-  before it creates an issue for a `"<symptom>"` with board tracking.
+  the remediation and the proposed size. It stops when you have something
+  to decide: an open question, a change in public behaviour or a large
+  size. It always stops when the bug isn't reproduced with high
+  confidence, when the report comes from someone who is not an owner,
+  member or collaborator of the repo (nothing from it runs unless you
+  approve it), for a security bug, and before it creates an issue for a
+  `"<symptom>"` with board tracking. A medium size, or several possible
+  remediations with one recommended, doesn't stop it. A project can change
+  the first list, never the second:
+  [assessment reasons](../configure/gates.md#assessment-reasons-at-assess).
 - **Fix**: shown when the fix deviates from the assessment or a check
   fails.
 - **Test**: it also tries each check the fix could not run, and one it
@@ -45,6 +50,32 @@ The same answers work at every gate (`back to N`, `size <s>`, `stop`;
 can't be skipped. `/fix resume` finds the unfinished run in this checkout
 or any of its worktrees (it asks when there are several) and continues
 where it stopped.
+
+## Questions and assumptions
+
+The assessment asks you a question only when the options lead to different
+behaviour for users and neither the report, the code nor the project's
+conventions settle it. Each question comes with a recommended answer when
+there is one.
+
+Any other choice that changes what gets built or tested, and that a
+reviewer could want otherwise, is an **assumption**: the choice, the answer
+taken and why, on one line. For example `where the test goes → beside the
+parser's tests — why: that folder covers this module`.
+
+- **When the run stops** after the assessment, for whatever reason, the gate
+  shows every question, the recommended remediation and the alternatives,
+  the change in behaviour and all the assumptions. Correct any of them
+  there: [At `/fix`'s
+  assessment](answer-a-gate.md#at-fixs-assessment).
+- **When it goes on**, one line gives the number of assumptions, and the PR
+  body lists each under **Decided without asking**, with the remediation
+  picked out of several. A security bug always stops, and its PR lists no
+  such text.
+
+The fix, its retry and the review fixes all follow your answers and the
+assumptions. A review finding that contradicts one is not applied, and is
+reported.
 
 How `/fix` works inside, with its models and board moves:
 [/fix](../../develop/workflow/fix.md).

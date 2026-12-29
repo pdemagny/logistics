@@ -3,4 +3,5 @@
 - Current phase: 1 Assess
 # /fix state: a reported bug
 --
-- [x] 1 Assess [hard] — security risk area; open questions: 1; proposed size medium; confidence medium; not reproduced; remediations: 2
+- [x] 1 Assess [hard] — security risk area; open questions: 1; confidence medium; not reproduced
+    - notes shown: 2 (security bug: text not logged)

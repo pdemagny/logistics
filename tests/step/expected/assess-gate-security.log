@@ -1,0 +1,9 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 2 Fix
+# /fix state: Off-by-one on the last page
+--
+    - answer: approved (user: "(security bug: text not logged)")
+    - passed: gate: valid, high confidence, reproduced, 2 remediation(s); size medium; risk area security; performance bug no
+- [x] 1 Assess — assumptions: 1, answers: 3 (security bug: text not logged)
+- [x] 1 Assess — security: advisory (user: "(security bug: text not logged)")

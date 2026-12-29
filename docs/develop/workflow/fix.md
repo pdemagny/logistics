@@ -91,7 +91,7 @@ Not verified items, and the shipper gets only the counts, as one
 | # | Phase       | Runs in                                         | Produces                                          | Gate                                                                                         |
 | - | ----------- | ----------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | 0 | Setup       | coordinator                                     | worktree on `fix-<slug>`, state file              | hard only if a hook would branch or commit                                                   |
-| 1 | Assess      | `feat-bug-assessor` (assess mode)               | `assessment.md`, the proposed size                | **stop** if not a bug; **hard** by default; soft only when nothing needs your call (below)   |
+| 1 | Assess      | `feat-bug-assessor` (assess mode)               | `assessment.md`, the proposed size, the assumptions | **stop** if not a bug; **hard** on an open question, a public behaviour change, a large size or a reason no setting lifts (below); else soft |
 | 2 | Fix         | `feat-implementer` (bug mode)                   | the code, `fix.md`                                | soft unless a scope deviation from the assessment, a failing check or a status other than `applied` |
 | 3 | Test        | `feat-bug-assessor` (test mode), always fresh   | `test.md` with `verified`, `partial` or `failed`  | soft on `verified`; **hard** on `partial` or an item left unaccounted; `failed` back to 2 once, then **hard**              |
 | 4 | Code review | `feat-code-reviewer` ×1 (small, medium) or ×2–3 | findings B, S, P, C with recommendations; fixes applied, then 3 again | **hard** on a security risk area, `Size: large` (by default), a decision (`user`), a security finding left unfixed or a finding with no leaning; else soft; **hard** on a blocker in the fixes |
@@ -108,12 +108,32 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
 
 - **Assess** stops the run when the report is not a bug (a missing
   feature points to `/brief #N`), invalid or unintelligible; the issue is
-  left untouched. By default it is soft only for a small fix with high confidence, a
-  reproduced bug, one remediation, no public behaviour change, a trusted
-  report author, no open question, no security risk and no issue to
-  create. Nothing from the report (command, script or code) runs unless
-  you approve it, and only an `OWNER`, `MEMBER` or `COLLABORATOR` of this
-  repo's issue (or you, for a typed symptom) counts as trusted. A security bug is always hard: it
+  left untouched. By default an open question, a public behaviour change
+  (also one the report asks for) and a large proposed size make it hard; a
+  medium size, several remediations with one recommended and assumptions
+  don't. The [assessment
+  reasons](../../use/configure/gates.md#assessment-reasons-at-assess) move
+  those five. No setting lifts the others: several bugs, a confidence that
+  isn't high, a bug not reproduced, a security risk area, an untrusted
+  author, a command to approve, an issue to create, a slug mismatch, a
+  missing section, a question with no recommended answer, no remediation or
+  none recommended. Nothing from the report (command, script or code) runs
+  unless you approve it, and only an `OWNER`, `MEMBER` or `COLLABORATOR` of
+  this repo's issue (or you, for a typed symptom) counts as trusted.
+
+  The assessor asks only what leads to different behaviour for users and
+  that nothing settles; any other choice that matters to the fix goes on its
+  `Assumptions:` list. A hard gate shows both, with the remediation, its
+  alternatives and the behaviour change, whatever stopped it. "ok" takes the
+  recommended answers left; `question: <assumption> → <answer>` replaces an
+  assumption, with no re-assessment. `step.sh` refuses "ok" while a question
+  or the remediation has no recommendation and no answer. On a soft gate the
+  line counts the assumptions, and what was decided goes in the Log and the
+  PR body ([The state file](state-file.md#what-the-assessment-decided)).
+  Every later spawn of the implementer but the ship fixes' gets the answers
+  and the assumptions: the fix, its retry, a redone fix and the review fixes.
+
+  A security bug is always hard: it
   suggests a private security advisory instead of an issue and states the
   repo's visibility. The assessor makes this boundary's `step.sh` call
   itself, so the gate (or phase 2's spawn) arrives in its hand-back;
@@ -157,7 +177,10 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   `approved` or `stop`, no `changed`. Its notes (`note:` items) never stop
   the run and are listed in the PR body under **Decided without asking**; on
   a security bug the state file and the PR give only how many there are, and
-  no blocker's text is logged. Phase 2's own report keeps its `scope:` and
+  no blocker's text is logged. The review fixes get the answers and
+  assumptions of phase 1 beside the findings: one that contradicts them is
+  not applied, and is reported `reverted (contradicts answer <n>)` or
+  `(contradicts assumption <n>)`. Phase 2's own report keeps its `scope:` and
   `detail:` deviations, with no such labels.
 - **Ship** stops when `ship.sh` is blocked. When the secret scan stopped on
   a file, `changed` spawns a fresh implementer in fix mode with your
@@ -170,11 +193,16 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
 - At every phase, a failed check of the agent's `Wrote:` line (assessment.md,
   fix.md or test.md must be on it) makes the gate hard before any other
   rule, as in `/feat`.
+- On a security bug, every hard gate of phases 2 to 5 says before asking
+  that the answer is logged as typed in the committed state file: it should
+  name no exploit detail, assumption or answer text, and refer to an
+  assumption by its number.
 - "skip 1", "skip 2" and "skip 3" are refused; "skip 4" on a security bug
   still asks for the go-ahead to ship; every "back to N" is logged and
   starts a new test cycle. Only "back to 1" drops what the assess gate
-  recorded (the assessment's facts, the approved commands and the
-  answers), since the assessment runs again.
+  recorded (the assessment's facts, the approved commands, the answers, the
+  assumptions and what the PR would list of them), since the assessment runs
+  again.
 
 The size matrix, with the phase 4 reviewer groups, is on the overview: [/fix size matrix](_index.md#fix-size-matrix).
 
@@ -190,9 +218,14 @@ The size matrix, with the phase 4 reviewer groups, is on the overview: [/fix siz
 - **Fewer reviewers than `/feat`.** A fix is a small diff against a known
   root cause; readability (7e) and the design review are left out, and
   performance joins only for a performance bug.
-- **A hard assess gate by default.** Running a stranger's reproduction
-  steps, opening a public issue for a security bug or fixing the wrong
-  thing costs more than one stop.
+- **The assess gate stops for a decision, not for every bug.** Over 145
+  `/feat` and `/fix` runs it stopped at least once in each `/fix` run, and
+  the user nearly always took the recommendation; a gate always approved
+  gets approved unread. So a choice that doesn't change behaviour for users
+  is an assumption, listed in the PR, and a medium size no longer stops.
+- **Some assess reasons no setting lifts.** Running a stranger's
+  reproduction steps, opening a public issue for a security bug or fixing
+  the wrong thing costs more than one stop.
 
 ## Board moments
 

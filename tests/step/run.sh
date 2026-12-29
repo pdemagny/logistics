@@ -180,7 +180,7 @@ case_log() {
 inputs_check() {
   local line rep='' p f
   INS=''
-  if grep -Eq '^  (apply|instructions|secret hits|failures|rejected|accepted sec|approved commands|answers|not verified items):|^  story\.sh output' <<<"$out"; then
+  if grep -Eq '^  (apply|instructions|secret hits|failures|rejected|accepted sec|approved commands|answers|assumptions|not verified items):|^  story\.sh output' <<<"$out"; then
     fail "$1: stdout still holds a list line"
   fi
   while IFS= read -r line; do
@@ -817,7 +817,7 @@ check fix1-hard 0
 call_line 'answer call'
 run fix "$sf" "${CALL[@]}" 'answer: approved (user: "go")'
 check fix1-hard-refused 0
-# shellcheck disable=SC2016 # the user's words, logged byte for byte
+# shellcheck disable=SC2016 # the user's words, in no Log line of a security bug
 run fix "$sf" "${CALL[@]}" 'answer: size medium (user: "go, medium")' 'security: advisory (user: "advisory, it'\''s $(rm) `x`; ok")'
 check fix1-hard-approved 0
 
@@ -845,8 +845,9 @@ put bug-assessor/assess-refactor 1-assess
 run fix "$sf" 1 "$R"
 check fix1-refactor 0
 
-# fix1_reason <sed expression> <reason>: the soft report with one field
-# changed gives exactly that hard reason
+# fix1_reason <sed expression> <reason> [<line>]: the soft report with one
+# field changed gives exactly that hard reason, then the remediation (and the
+# line) the gate shows, logged as shown
 fix1_reason() {
   new_case "fix 1 hard: $2" fix
   put bug-assessor/assess-soft 1-assess
@@ -855,15 +856,19 @@ fix1_reason() {
   [ "$rc" = 0 ] || fail "exit $rc"
   [ "$out" = "hard:
 - $2
+remediation: use <= — why: the loop stops one item short${3:+
+$3}
 answer call:	1	@TOP@/specs/x/reports/1-assess.md	sum=1-assess.md:@SUM@" ] || fail "want the one reason: $2"
-  [ "$(tail -n 1 "$sf")" = "- [x] 1 Assess [hard] — $2" ] || fail "gate line not logged"
+  [ "$(tail -n +"$((before + 1))" "$sf")" = "- [x] 1 Assess [hard] — $2${3:+
+    - note shown: $3}" ] || fail "want the gate line, then what it shows"
 }
 fix1_reason 's/^Sections: ok$/Sections: error: assessment.md lacks Symptom/' 'sections: assessment.md lacks Symptom'
 fix1_reason 's/^Slug: ok$/Slug: mismatch (7-other)/' 'slug mismatch: 7-other'
 fix1_reason 's/^Reproduction: reproduced$/Reproduction: needs approval/' 'needs approval'
 fix1_reason 's/^Verdict: valid$/Verdict: likely valid, needs reproduction/' 'needs reproduction'
 fix1_reason 's/^Several bugs: no$/Several bugs: yes — paging; sorting/' 'several bugs'
-fix1_reason 's/^Public behaviour change: no$/Public behaviour change: yes (the last page grows by one)/' 'public behaviour change'
+fix1_reason 's/^Public behaviour change: no$/Public behaviour change: yes (the last page grows by one)/' 'public behaviour change' \
+  'behaviour change: the last page grows by one'
 fix1_reason 's/^Risk area: none$/Risk area: security/' 'security risk area'
 
 new_case "fix 1 hard: an untrusted report author" fix
@@ -2747,7 +2752,7 @@ done
 # R15: every Log line step.sh wrote in a golden or a full run is a tagged
 # gate line or one of the untagged records
 current="tags: gate lines tagged, records not"
-records='^- \[x\] (0 Setup — |6 US[0-9]+ — |[245] implementer — |7 review fixes — |8 ship fixes — |6 notes — US[0-9]+: [0-9]+$|7 notes — review fixes: [0-9]+$|8 notes — ship fixes: [0-9]+$|(4 notes — review|5 notes — ship) fixes: [0-9]+( \(security bug: text not logged\))?$|3 Plan — (merged with 4|amended)|[58] Ship$|size (small|medium|large) — was |back to [0-9] — |1 Assess — (stopped|approved|answer|security): |3 Test — unaccounted: |4 Code review — ship go-ahead |move — |known red — (on [0-9a-f@A-Z]+ \([^)]+\):|accepted on ))'
+records='^- \[x\] (0 Setup — |6 US[0-9]+ — |[245] implementer — |7 review fixes — |8 ship fixes — |1 notes — assessment: [0-9]+$|6 notes — US[0-9]+: [0-9]+$|7 notes — review fixes: [0-9]+$|8 notes — ship fixes: [0-9]+$|(4 notes — review|5 notes — ship) fixes: [0-9]+( \(security bug: text not logged\))?$|3 Plan — (merged with 4|amended)|[58] Ship$|size (small|medium|large) — was |back to [0-9] — |1 Assess — (stopped|approved|assumption|answer|security): |1 Assess — assumptions: [0-9]+, answers: [0-9]+ \(security bug: text not logged\)$|3 Test — unaccounted: |4 Code review — ship go-ahead |move — |known red — (on [0-9a-f@A-Z]+ \([^)]+\):|accepted on ))'
 for f in "$ex"/*.log "$fx"/logs/full-*.md; do
   bad="$(grep '^- \[x\] ' "$f" | grep -vE '^- \[x\] [^—]* \[(soft|hard)\] — ' | grep -vE "$records" || true)"
   [ -z "$bad" ] || fail "${f##*/}: an untagged line that is no record: ${bad%%$'\n'*}"
@@ -3490,6 +3495,230 @@ c17() {
 }
 c17 'gates only' no 'gates:' '  fix:' '    code-review:' '      size: hard' '# tracker: not here'
 c17 'tracker and gates' yes 'gates:' '  fix:' '    code-review:' '      size: hard' $'tracker:  # on\r' '  provider: github'
+
+# --- the assessment's reasons and assumptions (specs/034-assess-reasons, US1) ----------------
+# /fix 1 stops only on what the user has to decide; the four assess keys and
+# size move that, and none lifts a reason that is never configurable. A run
+# that goes on logs what was decided and sends it to phase 2.
+
+# one change to the soft report (small, one remediation, nothing to decide)
+A_Q='s/^Open questions: none$/Open questions:\n- which page? — recommended: the last/'
+A_ASM='s/^Assumptions: none$/Assumptions:\n- an empty list → prints nothing — why: src\/list.sh does/'
+A_REM='s/^Remediations: 1$/Remediations: 2/'
+A_CHG='s/^Public behaviour change: no$/Public behaviour change: yes (the last page grows by one)/'
+A_MED='s/^Proposed size: small/Proposed size: medium/'
+A_LARGE='s/^Proposed size: small/Proposed size: large/'
+A_NOREM='s/^Preferred remediation: .*$/Preferred remediation: none/'
+ALL_SOFT='fix.1=soft fix.1.remediations=soft fix.1.behaviour-change=soft fix.1.question=soft fix.1.assumptions=soft'
+ALL_HARD='fix.1.remediations=hard fix.1.behaviour-change=hard fix.1.question=hard fix.1.assumptions=hard'
+
+# assess_case <name> <Gates value or -> [<sed expression>...]: /fix 1 on the
+# soft report with those changes, after AC_PRE when it is set
+assess_case() {
+  local v=$2 e
+  new_case "assess: $1" fix
+  if [ "$v" != - ]; then gates_field "$v"; fi
+  if [ -n "${AC_PRE-}" ]; then "$AC_PRE"; fi
+  put bug-assessor/assess-soft 1-assess
+  shift 2
+  for e in "$@"; do sed -i -e "$e" "$R"; done
+  run fix "$sf" 1 "$R"
+  [ "$rc" = 0 ] || fail "exit $rc"
+}
+
+# stops_on <reason>...: hard, on exactly these reasons, still in phase 1, and
+# nothing recorded as decided
+stops_on() {
+  [ "${out%%$'\n'*}" = hard: ] || fail "not hard"
+  [ "$(sed -n '2,${/^- /!q;p;}' <<<"$out")" = "$(printf -- '- %s\n' "$@")" ] || fail "want the reasons: $*"
+  grep -qxF -- '- Current phase: 1 Assess' "$sf" || fail "phase 1 was left"
+  ! grep -q '^- \[x\] 1 notes — ' "$sf" || fail "a stopped assessment logged a notes entry"
+}
+
+# goes_on [<end>]: soft, with phase 2's spawn; the soft line ends with <end>
+# after the performance bug, or there
+goes_on() {
+  [ "${out%%$'\n'*}" = soft ] || fail "not soft"
+  grep -qxF 'spawn: feat-implementer' <<<"$out" || fail "no spawn of phase 2"
+  grep -qxF -- '- Current phase: 2 Fix' "$sf" || fail "phase 2 not entered"
+  grep -q "^- \[x\] 1 Assess \[soft\] — .*; performance bug no${1-}\$" "$sf" || fail "the soft line does not end with: ${1:-performance bug no}"
+}
+
+# each key at its default, then flipped (SC-001, FR-005, FR-006, FR-012, FR-013)
+assess_case "size, medium, default" - "$A_MED"
+goes_on
+assess_case "size, medium, soft" fix.1.medium=soft "$A_MED"
+goes_on
+assess_case "size, medium, hard" fix.1.medium=hard "$A_MED"
+stops_on 'proposed size medium' 'gates: hard'
+assess_case "size, large, default" - "$A_LARGE"
+stops_on 'proposed size large'
+assess_case "size, large, hard" fix.1.large=hard "$A_LARGE"
+stops_on 'proposed size large' 'gates: hard'
+assess_case "size, large, soft" fix.1.large=soft "$A_LARGE"
+goes_on '; gates: soft'
+assess_case "remediations, default" - "$A_REM"
+goes_on
+assess_case "remediations, hard" fix.1.remediations=hard "$A_REM"
+stops_on 'remediations: hard'
+assess_case "behaviour-change, default" - "$A_CHG"
+stops_on 'public behaviour change'
+assess_case "behaviour-change, hard" fix.1.behaviour-change=hard "$A_CHG"
+stops_on 'public behaviour change' 'behaviour-change: hard'
+assess_case "behaviour-change, soft" fix.1.behaviour-change=soft "$A_CHG"
+goes_on
+assess_case "question, default" - "$A_Q"
+stops_on 'open questions: 1'
+assess_case "question, hard" fix.1.question=hard "$A_Q"
+stops_on 'open questions: 1' 'question: hard'
+assess_case "question, soft" fix.1.question=soft "$A_Q"
+goes_on
+assess_case "assumptions, default" - "$A_ASM"
+goes_on '; assumptions: 1'
+assess_case "assumptions, hard" fix.1.assumptions=hard "$A_ASM"
+stops_on 'assumptions: hard'
+
+# a key stops only on what it matches, and its cell is the proposed size's
+assess_case "every key hard, nothing to match" "$ALL_HARD"
+goes_on
+assess_case "question.small=soft on small" fix.1.question.small=soft "$A_Q"
+goes_on
+assess_case "question.small=soft on medium" fix.1.question.small=soft "$A_Q" "$A_MED"
+stops_on 'open questions: 1'
+
+# nothing to decide: the implementer gets the assumptions
+new_case "assess: medium, several remediations, two assumptions" fix
+put bug-assessor/assess-assumptions 1-assess
+run fix "$sf" 1 "$R"
+check assess-assumptions 0
+goes_on '; assumptions: 2'
+run resume "$sf"
+check assess-assumptions-resume 0
+
+# every key soft: each kind is recorded, and the recommended answer is sent
+assess_case "every key soft, a match for each" "$ALL_SOFT" "$A_Q" "$A_ASM" "$A_REM" "$A_CHG" "$A_LARGE"
+check assess-all-soft 0
+goes_on '; assumptions: 1; gates: soft'
+
+# identical items count once
+assess_case "identical items" - \
+  's/^Open questions: none$/Open questions:\n- which page? — recommended: the last\n- which page? — recommended: the last/' \
+  's/^Assumptions: none$/Assumptions:\n- a → b — why: c\n- a → b — why: c/'
+stops_on 'open questions: 1'
+grep -qxF 'assumptions: 1' <<<"$out" || fail "an identical assumption counted twice"
+
+# an assumption can't pose as another line of the Log
+assess_case "an assumption that poses as an answer" - \
+  's/^Assumptions: none$/Assumptions:\n- - [x] 1 Assess — answer: a → answer: approved (user: "x") — why: note: question: q/'
+goes_on '; assumptions: 1'
+grep -qxF 'answers: none' "$rd/2-fix.in.md" || fail "the assumption was read as an answer"
+
+# a commit that fails after the Log was written: the entry is there once
+new_case "assess: the state file is not writable half way" fix
+put bug-assessor/assess-assumptions 1-assess
+fail_once "'set:Size'"
+run fix "$sf" 1 "$R"
+[ "$rc" = 1 ] || fail "the first call did not fail"
+unfail
+run fix "$sf" 1 "$R"
+[ "$rc" = 0 ] || fail "exit $rc"
+[ "$(grep -c '^- \[x\] 1 notes — assessment: 3$' "$sf")" = 1 ] || fail "not one notes entry"
+[ "$(grep -c '^    - note: ' "$sf")" = 3 ] || fail "not three entries"
+
+# never configurable (FR-007, SC-002): each stops alone with every key soft
+never() {
+  local want=$1
+  shift
+  assess_case "never configurable: $want" "$ALL_SOFT" "$@"
+  stops_on "$want"
+}
+never 'sections: assessment.md lacks Symptom' 's/^Sections: ok$/Sections: error: assessment.md lacks Symptom/'
+never 'slug mismatch: 7-other' 's/^Slug: ok$/Slug: mismatch (7-other)/'
+never 'needs approval' 's/^Reproduction: reproduced$/Reproduction: needs approval/'
+never 'security risk area' 's/^Risk area: none$/Risk area: security/'
+never 'needs reproduction' 's/^Verdict: valid$/Verdict: likely valid, needs reproduction/'
+never 'several bugs' 's/^Several bugs: no$/Several bugs: yes — paging; sorting/'
+never 'confidence medium' 's/^Confidence: high$/Confidence: medium/'
+never 'confidence low' 's/^Confidence: high$/Confidence: low/'
+never 'not reproduced' 's/^Reproduction: reproduced$/Reproduction: not reproduced/'
+never 'not reproducible here' 's/^Reproduction: reproduced$/Reproduction: not reproducible here/'
+never 'remediations: 0' 's/^Remediations: 1$/Remediations: 0/' "$A_NOREM"
+never 'no remediation recommended' "$A_NOREM"
+never 'no remediation recommended' "$A_REM" "$A_NOREM"
+for v in '' ' — recommended:  ' ' — recommended: none' ' — recommended: None' ' — recommended: None.' ' — recommended: n\/a' \
+  ' — recommended: N\/A (it depends)' ' — recommended: none (needs the user)' ' — recommended: none — they tie' \
+  ' — recommended: none - they tie' ' — recommended: none, they tie' ' — recommended: none; they tie' ' — recommended: none: they tie'; do
+  never 'open questions with no recommended answer: 1' "s/^Open questions: none\$/Open questions:\n- the order? — recommended: by date\n- which page?$v/"
+done
+# an answer that only starts with the word is one
+for v in 'none of the pages' 'nonexistent pages only'; do
+  assess_case "an answer that starts like none: $v" fix.1.question=soft "s/^Open questions: none\$/Open questions:\n- which page? — recommended: $v/"
+  goes_on
+  grep -qF "which page? → $v" "$rd/2-fix.in.md" || fail "the recommended answer is not sent"
+done
+ac_author() { sed -i 's/report author OWNER/report author NONE/' "$sf"; }
+AC_PRE=ac_author never 'report author NONE'
+ac_no_author() { sed -i 's/; report author OWNER//' "$sf"; }
+AC_PRE=ac_no_author never 'fact missing: report author'
+ac_board() { S set Issue none; printf 'tracker:\n  provider: github\n' >"$top/.logistics.yml"; }
+AC_PRE=ac_board never 'issue to create'
+new_case "assess: never configurable: repro test on a security bug" fix
+gates_field "$ALL_SOFT"
+sed -i 's/^- Issue: .*/&\n- TDD: CI=1 mise run test-fast/' "$sf"
+put bug-assessor/assess-tdd 1-assess
+printf 'exit 1\n' >"$top/specs/x/page_test.sh"
+sed -i 's/^Risk area: none$/Risk area: security/' "$R"
+run fix "$sf" 1 "$R"
+stops_on 'security risk area' 'repro test on a security bug'
+
+# the two fields fail closed (FR-002, FR-004): one reformat turn, then the gate
+# refused_field <Key> <why, - for a missing field> <sed expression>
+refused_field() {
+  assess_case "refused: $1: $3" - "$3"
+  reformat_on "$1"
+  if [ "$2" != - ]; then reformat_why "$2"; fi
+}
+refused_field Assumptions - '/^Assumptions:/d'
+refused_field Assumptions 'text after a list header' 's/^Assumptions: none$/Assumptions: an empty list/'
+refused_field Assumptions 'an item under none (write the header alone)' 's/^Assumptions: none$/&\n- a → b — why: c/'
+for v in 'an empty list — why: src\/list.sh does' 'an empty list → prints nothing' 'an empty list → prints nothing — why:  ' \
+  'an empty list →   — why: src\/list.sh does' 'an empty list — why: it → that'; do
+  refused_field Assumptions 'an item outside its format' "s/^Assumptions: none\$/Assumptions:\n- $v/"
+done
+refused_field 'Preferred remediation' - '/^Preferred remediation:/d'
+for v in 'use <=' 'use <= — why:  ' None ''; do
+  refused_field 'Preferred remediation' 'a value outside its format' "s/^Preferred remediation: .*\$/Preferred remediation: $v/"
+done
+for v in 'none — why: they tie' 'None — they tie' 'n\/a — why: they tie' 'N\/A — why: they tie' 'none (they tie) — why: x' \
+  'None. — why: they tie' 'n\/a, they tie — why: x' 'none; they tie — why: x' 'none: they tie — why: x' 'none - they tie — why: x'; do
+  refused_field 'Preferred remediation' 'a reason beside none (write none alone)' "s/^Preferred remediation: .*\$/Preferred remediation: $v/"
+done
+assess_case "a remediation that starts like none" - 's/^Preferred remediation: .*$/Preferred remediation: none of the callers changes — why: x/'
+goes_on
+assess_case "refused twice: Assumptions" - '/^Assumptions:/d'
+put bug-assessor/assess-soft 1-assess-2
+sed -i '/^Assumptions:/d' "$R"
+run fix "$sf" 1 "$R"
+stops_on 'unparsable: 1-assess-2.md: no Assumptions: line'
+! grep -q '^remediation: ' <<<"$out" || fail "lines of a report that did not parse"
+
+# the tokens of Gates: on fix.1 only, after its size tokens, in order
+new_case "assess: every token form" fix
+gates_field 'fix.1.medium=hard fix.1.remediations=hard fix.1.behaviour-change=soft fix.1.question.small=soft fix.1.question.large=hard fix.1.assumptions=hard fix.2=hard fix.4.bugs=soft'
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+for v in 'fix.2.question=soft' 'fix.4.question=soft' 'fix.1.question=hard fix.1.remediations=hard' 'fix.1.question=soft fix.1=soft' \
+  'fix.1.question=soft fix.1.question=hard' 'fix.1.question=soft fix.1.question.small=hard' 'fix.1.question.large=soft fix.1.question.small=hard' \
+  'fix.1.question=auto' 'fix.1.bugs=soft' 'fix.1.design-note=soft' 'feat.7.question=soft'; do
+  new_case "assess: Gates: $v" fix
+  gates_field "$v"
+  run resume "$sf"
+  one_line 1 "step: error: Gates: $v is not a canonical fix gates value"
+done
+new_case "assess: Gates: feat.7.question=soft on /feat" feat
+gates_field feat.7.question=soft
+run resume "$sf"
+one_line 1 'step: error: Gates: feat.7.question=soft is not a canonical feat gates value'
 
 # --- finding reasons at code review (specs/030-gate-reasons, US2) ----------------------
 # A written hard key stops on the findings it matches (a section key any
@@ -4991,6 +5220,453 @@ reassess "notes: fix 1, a new assessment of another risk area keeps them" data
 logged 1 "    - note: $NOTE1"
 logged 1 "    - note shown: $NOTE2"
 
+# --- the assessment's gate and answers (specs/034-assess-reasons, US2) ------------------------
+# A gate shows all that was asked or decided; "ok", an answer or a correction
+# reaches every later implementer of the run, and a security bug's texts stay
+# out of the state file.
+
+D_GATES='fix.1.behaviour-change=soft fix.1.question=soft'
+D_A1='an empty list → prints nothing — why: src/list.sh already does'
+D_A2='where the test goes → tests/page.sh — why: the other paging tests are there'
+D_Q2='the order? → by date'
+SEC='s/^Risk area: none$/Risk area: security/'
+
+# decide <name> [<sed expression>...]: /fix 1 on assess-decisions with those
+# changes: two questions, two assumptions, several remediations, a behaviour change
+decide() {
+  local e
+  new_case "assess gate: $1" fix
+  put bug-assessor/assess-decisions 1-assess
+  shift
+  for e in "$@"; do sed -i -e "$e" "$R"; done
+  run fix "$sf" 1 "$R"
+  [ "$rc" = 0 ] && [ "${out%%$'\n'*}" = hard: ] || fail "not hard"
+  call_line 'answer call'
+}
+# ok_with <argument>...: that gate answered "ok" with them, phase 2 spawned
+ok_with() {
+  run fix "$sf" "${CALL[@]}" 'answer: approved (user: "ok")' "$@"
+  [ "$rc" = 0 ] && [ "${out%%$'\n'*}" = answered ] || fail "not answered: exit $rc"
+}
+# lists <answers> <assumptions>: the inputs file of the spawn just printed
+# holds exactly these items, one per line ("" for none)
+lists() {
+  local p k want got
+  p="$(sed -n 's/^  inputs: //p' <<<"$raw")"
+  for k in answers assumptions; do
+    want="$1"
+    if [ "$k" = assumptions ]; then want="$2"; fi
+    got=''
+    if [ -n "$p" ]; then got="$(awk -v k="$k:" '$0 == k { p = 1; next } /^[^ ]/ { p = 0 } p { print substr($0, 5) }' "$p")"; fi
+    [ "$got" = "$want" ] || { out="$got"; fail "the implementer's $k differ, want: $want"; }
+  done
+}
+# lines <text>...: LS = them, one per line
+lines() { LS="$(printf '%s\n' "$@")"; }
+
+# another reason stops: the lines a soft key would have let through are shown,
+# logged as shown, and printed again by a resume (FR-008, FR-018)
+new_case "assess gate: every line, the keys soft" fix
+gates_field "$D_GATES"
+put bug-assessor/assess-decisions 1-assess
+sed -i 's/^Confidence: high$/Confidence: medium/' "$R"
+run fix "$sf" 1 "$R"
+check assess-gate 0
+stops_on 'confidence medium'
+[ "$(grep -c '^    - note shown: ' "$sf")" = 6 ] || fail "not one note shown: per entry"
+shown="$(grep -E '^(question|remediation|alternatives|behaviour change|assumptions?): ' <<<"$out")"
+for i in 1 2; do
+  run resume "$sf"
+  [ "$(grep -E '^(question|remediation|alternatives|behaviour change|assumptions?): ' <<<"$out")" = "$shown" ] || fail "resume $i does not show the same lines"
+done
+check assess-gate-resume 0
+
+# "ok" with one answer and one correction (FR-009, FR-010)
+decide "ok, one question answered, one assumption corrected"
+ok_with 'approved: bash tests/page.sh' 'question: which page? → the first' 'question: where the test goes → tests/new.sh'
+check assess-gate-ok 0
+lines 'which page? → the first' 'where the test goes → tests/new.sh' "$D_Q2 (as recommended)"
+lists "$LS" "$D_A1"
+run resume "$sf"
+lists "$LS" "$D_A1"
+
+decide "an ordinary bug's words, logged byte for byte"
+# shellcheck disable=SC2016 # the user's words
+run fix "$sf" "${CALL[@]}" 'answer: approved (user: "ok, it'\''s $(rm) `x`; go")' 'question: which page? → it'\''s $(rm) `x`; the first'
+# shellcheck disable=SC2016 # the user's words
+logged 1 '    - answer: approved (user: "ok, it'\''s $(rm) `x`; go")'
+# shellcheck disable=SC2016 # the user's words
+logged 1 '- [x] 1 Assess — answer: which page? → it'\''s $(rm) `x`; the first'
+
+decide "size alone takes every recommendation"
+run fix "$sf" "${CALL[@]}" 'answer: size small (user: "small, go")'
+lines 'which page? → the last (as recommended)' "$D_Q2 (as recommended)"
+lines_q="$LS"
+lines "$D_A1" "$D_A2"
+lists "$lines_q" "$LS"
+logged 1 "- [x] 1 Assess — assumption: $D_A1"
+
+# each way to name what is corrected or answered: the original goes, the rest stays
+for v in 'where the test goes' "$D_A2" 'where the test goes → tests/page.sh'; do
+  decide "a correction naming: $v"
+  ok_with "question: $v → tests/new.sh"
+  lines 'where the test goes → tests/new.sh' "$lines_q"
+  lists "$LS" "$D_A1"
+done
+decide "an answer to the whole question line"
+ok_with 'question: the order? — recommended: by date → by name'
+lines 'the order? → by name' 'which page? → the last (as recommended)'
+lists "$LS" "$D_A1"$'\n'"$D_A2"
+
+decide "texts holding an arrow" 's/^- an empty list .*$/- map a → b → kept — why: x → y/' 's/^- the order? .*$/- sort a → z? — recommended: yes/'
+ok_with 'question: map a → b → dropped' 'question: sort a → z? → no'
+lines 'map a → b → dropped' 'sort a → z? → no' 'which page? → the last (as recommended)'
+lists "$LS" "$D_A2"
+
+decide "two assumptions of one choice go together" 's/^- an empty list .*$/- where the test goes → nowhere — why: x/'
+ok_with 'question: where the test goes → tests/new.sh'
+lines 'where the test goes → tests/new.sh' "$lines_q"
+lists "$LS" ''
+
+decide "no match: a plain answer; another remediation"
+ok_with 'question: the test goes → tests/new.sh' 'question: remediation → count from zero'
+lines 'the test goes → tests/new.sh' 'remediation → count from zero' "$lines_q"
+lists "$LS" "$D_A1"$'\n'"$D_A2"
+
+# nothing to take: refused, nothing logged, the gate still open
+# ok_refused <want> [<argument>...]
+ok_refused() {
+  local want=$1
+  shift
+  run fix "$sf" "${CALL[@]}" 'answer: approved (user: "ok")' "$@"
+  [ "$rc" = 0 ] && [ "$out" = "refused: $want" ] || fail "want refused: $want"
+  [ "$(grep -c '' "$sf")" = "$before" ] || fail "logged on a refusal"
+}
+decide "ok with no recommended answer" 's/^- the order? .*$/- the order? — recommended: none/'
+grep -qxF 'question: the order? — recommended: none' <<<"$out" || fail "the question is not shown"
+logged 0 '    - note shown: question: the order? → none'
+ok_refused 'question 2 has no recommended answer: answer it (question: the order? → <answer>)' 'question: which page? → the first'
+ok_with 'question: the order? → by name'
+lines 'the order? → by name' 'which page? → the last (as recommended)'
+lists "$LS" "$D_A1"$'\n'"$D_A2"
+for v in 'none (needs the user)' 'none — they tie' 'None.' 'n\/a'; do
+  decide "ok with no recommended answer: $v" "s/^- the order? .*\$/- the order? — recommended: $v/"
+  ok_refused 'question 2 has no recommended answer: answer it (question: the order? → <answer>)' 'question: which page? → the first'
+done
+
+for v in 2 1; do
+  decide "ok with none of $v remediations recommended" "$A_NOREM" "s/^Remediations: 2\$/Remediations: $v/"
+  grep -qxF 'remediation: none' <<<"$out" || fail "remediation: none is not shown"
+  ok_refused 'no remediation is recommended: name one (question: remediation → <which>)'
+  ok_with 'question: remediation → use <='
+done
+
+# a gate from before an upgrade: its report has no Assumptions: line
+new_case "assess gate: an old report" fix
+put bug-assessor/assess-soft 1-assess
+sed -i -e '/^Assumptions:/d' "$R"
+S log '- [x] 1 Assess [hard] — open questions: 1'
+CALL=(1 "$R" "sum=1-assess.md:$(git -C "$top" hash-object --no-filters -- "$R" | cut -c1-12)")
+ok_refused 'the assessment does not parse (1-assess.md: no Assumptions: line): answer back to 1 or stop'
+run fix "$sf" "${CALL[@]}" 'answer: back to 1 (user: "again")'
+[ "${out%%$'\n'*}" = answered ] || fail "back to 1 is not taken"
+grep -qxF '  mode: assess' <<<"$out" || fail "no new assessment"
+
+# an overridden soft gate: shown before the answer, and its answered lists
+# replace what the soft line gave
+new_case "assess gate: an overridden soft gate" fix
+gates_field "$D_GATES"
+put bug-assessor/assess-decisions 1-assess
+run fix "$sf" 1 "$R"
+lines "$D_A1" "$D_A2"
+lists "which page? → the last — why: the assessor's recommendation
+$D_Q2 — why: the assessor's recommendation" "$LS"
+call_line 'answer call'
+S log '    - override: hard — the user wants another test place'
+run resume "$sf"
+[ "$(grep -E '^(question|remediation|alternatives|behaviour change|assumptions?): ' <<<"$out")" = "$shown" ] || fail "resume does not show the overridden gate's lines"
+ok_with 'question: where the test goes → tests/new.sh'
+check assess-gate-override 0
+before_answer
+[ "$(grep -c '^    - note shown: ' "$sf")" = 6 ] || fail "not one note shown: per entry"
+lines 'where the test goes → tests/new.sh' "$lines_q"
+lists "$LS" "$D_A1"
+
+# fix_done <n>, test_fails <n>: phase 2's n-th report, phase 3's
+fix_done() { put implementer/bug-pass "$1"; run fix "$sf" 2 "$R"; [ "${out%%$'\n'*}" = soft ] || fail "fix not soft"; }
+test_fails() { put bug-assessor/test-failed "$1"; run fix "$sf" 3 "$R"; }
+# every_spawn <answers> <assumptions> <security bug: yes|no>: from the gate just
+# answered, the lists and the key on the first fix, its retry, a resume, back
+# to 2 and the retry after back to 3
+every_spawn() {
+  local a=$1 b=$2 k=$3
+  # sent: the spawn just printed is a bug implementer with all of it
+  sent() {
+    grep -qxF '  mode: bug' <<<"$out" || fail "no bug spawn at: $1"
+    lists "$a" "$b"
+    [ "$(grep '^  security bug: ' <<<"$out")" = "  security bug: $k" ] || fail "not one security bug: $k at: $1"
+  }
+  sent first
+  fix_done 2-fix
+  test_fails 3-test
+  sent retry
+  run resume "$sf"
+  sent resume
+  fix_done 2-fix-2
+  test_fails 3-test-2
+  call_line 'answer call'
+  run fix "$sf" "${CALL[@]}" 'answer: back to 2 (user: "redo it")'
+  sent 'back to 2'
+  fix_done 2-fix-3
+  put bug-assessor/test-partial 3-test-3
+  run fix "$sf" 3 "$R"
+  call_line 'answer call'
+  run fix "$sf" "${CALL[@]}" 'answer: back to 3 (user: "again")'
+  test_fails 3-test-4
+  sent 'the retry after back to 3'
+}
+
+decide "every later spawn"
+ok_with 'question: where the test goes → tests/new.sh'
+lines 'where the test goes → tests/new.sh' "$lines_q"
+every_spawn "$LS" "$D_A1" no
+fix_done 2-fix-4
+test_fails 3-test-5
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: back to 1 (user: "wrong cause")'
+[ "${out%%$'\n'*}" = answered ] || fail "back to 1 not taken"
+lists '' ''
+put bug-assessor/assess-assumptions 1-assess-2
+sed -i '/^- where the test goes/d' "$R"
+run fix "$sf" 1 "$R"
+goes_on '; assumptions: 1'
+lists '' "$D_A1"
+
+# a security bug: the texts only in reports/, counts in the Log (FR-021)
+# sec_ok: that gate answered with a correction and an answer
+sec_ok() {
+  decide "$1" "$SEC"
+  run fix "$sf" "${CALL[@]}" 'answer: approved (user: "ok, but the test goes in tests/new.sh")' 'question: where the test goes → tests/new.sh' \
+    'question: which page? → the first' 'security: advisory (user: "an advisory on which page")'
+  [ "$rc" = 0 ] && [ "${out%%$'\n'*}" = answered ] || fail "not answered"
+}
+# sec_clean: none of its texts nor of the user's words is in the state file
+sec_clean() {
+  local t
+  for t in 'which page' 'the order' 'an empty list' 'where the test' 'tests/new.sh' 'test goes' advisory\ on 'use <=' 'grows by one'; do
+    ! grep -qF -- "$t" "$sf" || fail "the state file holds: $t"
+  done
+}
+sec_ok "a security bug, ok with a correction and an answer"
+check assess-gate-security 0
+logged 1 "    - notes shown: 6 $NOT_LOGGED"
+logged 1 "- [x] 1 Assess — assumptions: 1, answers: 3 $NOT_LOGGED"
+sec_clean
+git -C "$top" check-ignore -q "$rd/1-answers.in.md" || fail "the private file is not ignored by git"
+lines 'where the test goes → tests/new.sh' 'which page? → the first' "$D_Q2 (as recommended)"
+every_spawn "$LS" "$D_A1" yes
+sec_clean
+
+decide "a security bug, back to 1: no user word is logged" "$SEC"
+run fix "$sf" "${CALL[@]}" 'answer: back to 1 (user: "which page is wrong")'
+logged 1 "- [x] back to 1 — $NOT_LOGGED"
+logged 1 "    - answer: back to 1 (user: \"$NOT_LOGGED\")"
+sec_clean
+
+# the private file missing or damaged: an error, no spawn, none of its text
+LOST='step: error: reports/1-answers.in.md is missing: the answers of a security bug are kept only there'
+DAMAGED="step: error: reports/1-answers.in.md does not match the state file's counts: the answers of a security bug are kept only there"
+# damage <how>: one way to damage the private file; PF = it, WANT = the error
+damage() {
+  PF="$rd/1-answers.in.md" WANT=$DAMAGED
+  case $1 in
+    deleted) command rm -f "$PF"; WANT=$LOST ;;
+    'a symlink') command mv -f "$PF" "$rd/x.md"; ln -s x.md "$PF"; WANT=$LOST ;;
+    emptied) : >"$PF" ;;
+    'its first line cut') sed -i 1d "$PF" ;;
+    'one line cut') sed -i '$d' "$PF" ;;
+    'an answer turned into an assumption') sed -i '$s/^answer: /assumption: /' "$PF" ;;
+    'one line added') printf 'answer: x → y\n' >>"$PF" ;;
+    'a line with neither prefix') printf 'x → y\n' >>"$PF" ;;
+    'none beside the lines') printf 'none\n' >>"$PF" ;;
+  esac
+}
+for v in deleted 'a symlink' emptied 'its first line cut' 'one line cut' 'an answer turned into an assumption' 'one line added' \
+  'a line with neither prefix' 'none beside the lines'; do
+  sec_ok "a security bug, the private file: $v"
+  damage "$v"
+  run resume "$sf"
+  one_line 1 "$WANT"
+  [ "$out" = "$WANT" ] || fail "want exactly: $WANT"
+  [ "$(tail -n +"$((before + 1))" "$sf")" = "- [!] step: $WANT" ] || fail "more than the error was logged"
+done
+
+new_case "assess gate: a security bug, nothing decided" fix
+put bug-assessor/assess-soft 1-assess
+sed -i -e "$SEC" "$R"
+run fix "$sf" 1 "$R"
+call_line 'answer call'
+ok_with 'security: advisory (user: "x")'
+logged 1 "- [x] 1 Assess — assumptions: 0, answers: 0 $NOT_LOGGED"
+[ "$(tail -n +2 "$rd/1-answers.in.md")" = none ] || fail "the private file is not none"
+grep -qxF 'spawn: feat-implementer' <<<"$out" || fail "no spawn"
+lists '' ''
+run resume "$sf"
+[ "$rc" = 0 ] || fail "none does not read back"
+
+# a new assessment makes it a security bug: the texts and the user's words
+# logged so far go, and the Log still reads the same (FR-026)
+GONE='(security bug: text removed)'
+# now_security: the run just sent back to 1 is assessed again, as a security
+# bug: nothing left of the texts, that gate open, its answer's lists alone sent
+now_security() {
+  logged 0 "- [x] back to 1 — $GONE"
+  put bug-assessor/assess-decisions 1-assess-2
+  sed -i -e "$SEC" "$R"
+  run fix "$sf" 1 "$R"
+  [ "$rc" = 0 ] && [ "${out%%$'\n'*}" = hard: ] || fail "not hard"
+  sec_clean
+  logged 1 "- [x] back to 1 — $GONE"
+  logged 1 "    - answer: back to 1 (user: \"$GONE\")"
+  run resume "$sf"
+  out_has '- security risk area'
+  call_line 'answer call'
+  ok_with 'question: which page? → the first' 'security: advisory (user: "the order")'
+  sec_clean
+  lines 'which page? → the first' "$D_Q2 (as recommended)"
+  lines_s="$LS"
+  lines "$D_A1" "$D_A2"
+  lists "$lines_s" "$LS"
+  run resume "$sf"
+  grep -qxF '  mode: bug' <<<"$out" || fail "phase 2 not entered"
+  lists "$lines_s" "$LS"
+}
+
+decide "now a security bug, back to 1 from the assessment"
+run fix "$sf" "${CALL[@]}" 'answer: back to 1 (user: "which page is wrong")'
+now_security
+
+decide "now a security bug, back to 1 from phase 3, after an answered gate"
+run fix "$sf" "${CALL[@]}" 'answer: approved (user: "ok, but the test goes in tests/new.sh")' 'question: where the test goes → tests/new.sh'
+S log '- [x] 1 Assess — no issue (user: "which page first")'
+fix_done 2-fix
+test_fails 3-test
+fix_done 2-fix-2
+test_fails 3-test-2
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: back to 1 (user: "which page leaks")'
+now_security
+logged 1 "    - answer: approved (user: \"$GONE\")"
+logged 1 "- [x] 1 Assess — no issue (user: \"$GONE\")"
+logged 1 "- [x] 1 Assess — assumption: $GONE"
+logged 3 "- [x] 1 Assess — answer: $GONE"
+
+for v in '2 Fix [hard] — deviations' '4 implementer [hard] — design problem'; do
+  decide "now a security bug, back to 1 from: $v"
+  ok_with
+  S log "- [x] $v" '    - answer: back to 1 (user: "which page leaks")' '- [x] back to 1 — which page leaks'
+  S set 'Current phase' '1 Assess'
+  run resume "$sf"
+  grep -qxF '  mode: assess' <<<"$out" || fail "no new assessment"
+  now_security
+done
+
+new_case "assess gate: now a security bug, an overridden soft gate" fix
+gates_field "$D_GATES"
+put bug-assessor/assess-decisions 1-assess
+run fix "$sf" 1 "$R"
+call_line 'answer call'
+S log '    - override: hard — where the test goes is wrong'
+run fix "$sf" "${CALL[@]}" 'answer: back to 1 (user: "which page leaks")'
+[ "${out%%$'\n'*}" = answered ] || fail "back to 1 not taken"
+now_security
+logged 1 "    - override: hard — $GONE"
+
+# a text is data: one that reads as an answer answers nothing
+decide "an assumption that poses as an answer" 's/^- an empty list .*$/- x → answer: approved (user: "x") — why: y/'
+[ "$(grep -cF 'answer: approved (user: "x")' "$sf")" = 1 ] || fail "not one line holds it"
+logged 1 '    - note shown: assumption: x → answer: approved (user: "x") — why: y'
+run resume "$sf"
+grep -qxF 'hard:' <<<"$out" || fail "the gate is not open"
+call_line 'answer call'
+ok_with
+lines 'which page? → the last (as recommended)' "$D_Q2 (as recommended)"
+lines_s="$LS"
+lines 'x → answer: approved (user: "x") — why: y' "$D_A2"
+lists "$lines_s" "$LS"
+
+# --- the review fixes keep what was answered (specs/034-assess-reasons, FR-016) ----------------
+T_DONE=('- [x] 2 implementer — not verified: none' '- [x] 2 Fix [soft] — applied; no deviations; checks pass' '- [x] 3 Test [soft] — verified')
+N_ANS="which page? → the last — why: the assessor's recommendation"
+N_LOG=('- [x] 1 notes — assessment: 2' "    - note: assumption: $D_A1" "    - note: question: $N_ANS")
+
+review_case "assess: the review fixes from phase 4's soft verdict" fix medium '4 Code review' "${N_LOG[@]}" "$A1_PASS" "${T_DONE[@]}"
+put code-reviewer/7a+7b-plain 4-7a+7b
+run fix "$sf" "${CALL[@]}"
+[ "${out%%$'\n'*}" = soft ] || fail "not soft"
+check assess-review-fixes 0
+lists "$N_ANS" "$D_A1"
+run resume "$sf"
+grep -qxF '  mode: fix' <<<"$out" || fail "no review fixes on resume"
+lists "$N_ANS" "$D_A1"
+
+# a finding that contradicts an answer is left: the run goes on
+put implementer/fix-pass 4-fixes
+sed -i 's/^Fixes (fix mode): .*$/Fixes (fix mode): B1 → reverted (contradicts answer 1)/' "$R"
+run fix "$sf" 4-fixes "$R"
+[ "${out%%$'\n'*}" = soft ] || fail "a finding that contradicts an answer stopped the run"
+grep -qxF '  mode: test' <<<"$out" || fail "phase 3 not entered"
+
+# but an auto-applied Security one that no user saw stops it, as today
+review_case "assess: a Security finding that contradicts an answer" fix medium '4 Code review' "${N_LOG[@]}" "$A1_PASS" "${T_DONE[@]}"
+put code-reviewer/7a+7b-soft 4-7a+7b
+run fix "$sf" "${CALL[@]}"
+[ "${out%%$'\n'*}" = soft ] || fail "not soft"
+put implementer/fix-sec-reverted 4-fixes
+sed -i 's/^Fixes (fix mode): .*$/Fixes (fix mode): B1 → applied; S1 → reverted (contradicts answer 1)/' "$R"
+run fix "$sf" 4-fixes "$R"
+[ "${out%%$'\n'*}" = hard: ] || fail "not hard"
+out_has '- S1 need their own answer'
+
+PRE=PRE_hard
+PRE_hard() { gates_field fix.4=hard; }
+review_case "assess: the review fixes from phase 4's answered gate" fix medium '4 Code review' "${N_LOG[@]}" "$A1_PASS" "${T_DONE[@]}"
+PRE=
+put code-reviewer/7a+7b-plain 4-7a+7b
+run fix "$sf" "${CALL[@]}"
+[ "${out%%$'\n'*}" = hard: ] || fail "not hard"
+call_line 'answer call'
+ok_with
+grep -qxF '  mode: fix' <<<"$out" || fail "no review fixes"
+lists "$N_ANS" "$D_A1"
+
+# a security bug's come from the private file, checked the same way
+lines 'where the test goes → tests/new.sh' 'which page? → the first' "$D_Q2 (as recommended)"
+for v in '' 'one line cut'; do
+  sec_ok "a security bug's review fixes${v:+, the private file: $v}"
+  S set 'Current phase' '4 Code review'
+  S log "${T_DONE[@]}"
+  run resume "$sf"
+  call_line boundary
+  # the fix's size is medium: two reviewer groups, one of them empty
+  put code-reviewer/7a+7b-plain 4-7a+7b
+  run fix "$sf" "${CALL[@]}"
+  [ "${out%%$'\n'*}" = hard: ] || fail "not hard"
+  call_line 'answer call'
+  if [ -n "$v" ]; then
+    damage "$v"
+    run fix "$sf" "${CALL[@]}" 'answer: approved (user: "ship")'
+    one_line 1 "$DAMAGED"
+    [ "$(tail -n +"$((before + 1))" "$sf")" = "- [!] step: $DAMAGED" ] || fail "more than the error was logged"
+  else
+    ok_with
+    grep -qxF '  mode: fix' <<<"$out" || fail "no review fixes"
+    lists "$LS" "$D_A1"
+    ! grep -qF 'security bug:' <<<"$out" || fail "a security bug key on a review-fixes spawn"
+  fi
+  sec_clean
+done
+
 # --- design problems: the design-note setting (design-notes-blockers US4) --------------------
 # feat.6.design-note=hard stops after a story that has a live note, never on
 # its automatic retry; no value reaches a blocker or the review fixes.
@@ -5352,10 +6028,11 @@ grep -qxF '  mode: bug' <<<"$out" || fail "no bug spawn"
 grep -qxF '  security bug: yes' <<<"$out" || fail "no security bug: yes key"
 [ "$(grep -c '^  security bug: ' <<<"$out")" = 1 ] || fail "not one security bug key"
 
-# off: no security bug key in the bug implementer's block
-fix_at "tdd: off, fix 2 has no security bug key" '2 Fix'
+# off: the key all the same, for what the implementer may write in fix.md
+fix_at "tdd: off, fix 2 has the security bug key" '2 Fix'
 run resume "$sf"
-! grep -qF 'security bug:' <<<"$out" || fail "a security bug key with TDD off"
+[ "$(grep '^  security bug: ' <<<"$out")" = '  security bug: no' ] || fail "not one security bug: no key"
+no_tdd_keys "the bug implementer's block"
 
 fix_at "tdd: fix 2 red runs, sub-lines" '2 Fix'
 tdd_on

@@ -7,6 +7,7 @@ spawn: feat-implementer
   effort: low
   report: @TOP@/specs/x/reports/2-fix.md
   continue: fresh
+  security bug: no
   inputs: @TOP@/specs/x/reports/2-fix.in.md
   trail script: @SKILL@/scripts/trail.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md

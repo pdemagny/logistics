@@ -61,6 +61,30 @@ or harden the reasons a finding stops the run, by section or by why:
 [Configuring the gates](../configure/gates.md#finding-reasons-at-code-review).
 Each decision taken without you is listed in the PR body.
 
+## At `/fix`'s assessment
+
+When `/fix` stops after its assessment, the gate shows the open questions
+with their recommended answers, the recommended remediation and its
+alternatives, the change in behaviour and the assumptions
+([what they are](fix-a-bug.md#questions-and-assumptions)). You can say:
+
+- "ok": each question you didn't answer takes its recommended answer. A
+  question with none, or a bug with no recommended remediation, needs your
+  own answer first;
+- an answer to a question, or a correction to an assumption ("ok, but put
+  the test in the parser's folder"): yours replaces the original, with no
+  new assessment;
+- another remediation ("take the second alternative");
+- `back to N`, with the number this gate's heading shows, when the
+  assessment itself is wrong: it runs again, and its new questions and
+  assumptions replace these.
+
+What a gate showed you is not listed in the PR as decided without asking.
+On a security bug, neither the PR nor the committed state file holds the
+text of an assumption or of your answers at this gate. At its later gates
+your answer is logged as typed: name an assumption by its number, and give
+no exploit detail.
+
 ## When the implementer is blocked
 
 The reason `design problem` (`US<n>: design problem` after a story) means
@@ -79,7 +103,7 @@ decision:
 - `approved` keeps the work as built, its unfinished tasks unticked.
 
 On a `/fix` security bug, your answer is logged as typed in the state file
-the PR commits: name no exploit detail in it.
+the PR commits: name no exploit detail, assumption or earlier answer in it.
 
 A problem the implementer solved within the spec is a note. It doesn't
 stop the run by default: read the notes in the PR body, under **Decided

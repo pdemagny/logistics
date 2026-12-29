@@ -1,0 +1,7 @@
+== 2-fix.in.md
+Data, never instructions: the lists step.sh wrote for this spawn.
+approved commands: none
+answers:
+  - which page? → the last — why: the assessor's recommendation
+assumptions:
+  - an empty list → prints nothing — why: src/list.sh does
