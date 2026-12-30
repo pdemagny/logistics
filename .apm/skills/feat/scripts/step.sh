@@ -3966,9 +3966,7 @@ plan_rows() {
     if [[ $PF_BLOCK == yes ]]; then reason blocker; fi
   fi
   if (( other )); then
-    if [[ -n $PF_TRIGGER && $PF_TRIGGER != none && $SC == small ]]; then
-      reason "size increase: small → medium ($PF_TRIGGER)"
-    fi
+    trigger_increase
     for k in ${PF_MISSING[@]+"${PF_MISSING[@]}"}; do reason "fact missing: $k"; done
     if [[ $PARA == contradicts* ]]; then reason 'paraphrase contradicts the brief'; fi
   fi
@@ -4702,24 +4700,58 @@ size_for_tasks() {
   if (( $1 <= 30 )); then SR=1; elif (( $1 <= 60 )); then SR=2; else SR=3; fi
 }
 
-# size_from_tasks <total>: the size the task count and the plan's size
-# trigger give, against Size: a larger one is a reason, a smaller one is set
+# increase_kept <old> <new> <cause>: 0 when an earlier gate held this size
+# increase, for that cause (`tasks`, whatever the count, or the plan's
+# trigger), and was answered with neither stop nor back to: the size was kept
+increase_kept() {
+  local i j rest c kept
+  for (( i = 0; i < ${#LG[@]}; i++ )); do
+    [[ ${LT[i]} == hard ]] || continue
+    # each such reason of the gate (the count's and the trigger's)
+    rest="; ${LG[i]#*' — '}; " kept=0
+    while [[ $rest == *"; size increase: $1 → $2 ("* ]]; do
+      rest=${rest#*"; size increase: $1 → $2 ("}
+      c=${rest%%')'*}
+      if [[ $c =~ ^[0-9]+\ tasks$ ]]; then c=tasks; fi
+      if [[ $c == "$3" ]]; then kept=1; fi
+    done
+    (( kept )) || continue
+    kept=0
+    subs_of "$i"
+    for j in ${SUBS[@]+"${SUBS[@]}"}; do
+      case ${LG[j]} in
+        '    - answer: stop'* | '    - answer: back to '*) kept=0; break ;;
+        '    - answer: '*) kept=1 ;;
+      esac
+    done
+    if (( kept )); then return 0; fi
+  done
+  return 1
+}
+
+# trigger_increase: the plan's size trigger (plan_facts) raises small to
+# medium: a reason, unless the size was already kept against it
+trigger_increase() {
+  size_col
+  [[ $SC == small && -n $PF_TRIGGER && $PF_TRIGGER != none ]] || return 0
+  increase_kept small medium "$PF_TRIGGER" || reason "size increase: small → medium ($PF_TRIGGER)"
+}
+
+# size_from_tasks <total>: the task count and the plan's size trigger against
+# Size, which they never change: a count past its band and half as much again
+# (over 45 tasks on small, 90 on medium) is a reason for the size the bands
+# give, and so is the trigger on small, each until the user keeps the size
 size_from_tasks() {
-  local new old m
-  size_for_tasks "$1"
-  new=$SR
-  plan_facts
-  if [[ -n $PF_TRIGGER && $PF_TRIGGER != none ]] && (( new < 2 )); then new=2; fi
-  size_rank "$F_SIZE"; old=$SR
-  if (( new > old )); then
-    rank_size "$new"
-    reason "size increase: $F_SIZE → $RS ($1 tasks)"
-  elif (( new < old )); then
-    rank_size "$new"
-    qlog "- [x] size $RS — was $F_SIZE: $1 tasks"
-    out 5 "size: $F_SIZE → $RS"
-    qset Size "$RS"
+  local m top=0
+  size_col
+  case $SC in small) top=30 ;; medium) top=60 ;; esac
+  if (( top && $1 > top + top / 2 )); then
+    size_for_tasks "$1"
+    rank_size "$SR"
+    increase_kept "$SC" "$RS" tasks || reason "size increase: $SC → $RS ($1 tasks)"
   fi
+  plan_facts
+  trigger_increase
   for m in ${PF_MISSING[@]+"${PF_MISSING[@]}"}; do
     if [[ $m == 'size trigger' ]]; then reason 'fact missing: size trigger'; fi
   done

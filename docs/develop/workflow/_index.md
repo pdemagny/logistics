@@ -311,9 +311,8 @@ each cell below applies only to runs of that size.
 failed report check, an unparsable report or files changed outside the
 reports also make it hard.
 
-The cell that applies is the run's size at the time of the gate (after a
-decrease, the smaller size's); at `/fix` 1, the assessment's proposed
-size.
+The cell that applies is the run's size at the time of the gate (after
+`size <s>`, the new size's); at `/fix` 1, the assessment's proposed size.
 
 - **Setup reads it once.** Setup reads the `gates:` section of
   `origin/<default>`'s `.logistics.yml` with the hooks, so a setting takes

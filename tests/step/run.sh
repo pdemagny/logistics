@@ -593,13 +593,13 @@ put tasker/match 5-tasks
 run feat "$sf" 5 "$R"
 check feat5-soft 0
 
-new_case "feat 5 medium to small: a decrease" feat
+new_case "feat 5 medium with 6 tasks: the size holds" feat
 S set 'Current phase' '5 Tasks'
 S log '- [x] 2 Specify [soft] — spec.md written' '    - Unchecked checklist items: none' '- [x] 3 Plan — merged with 4; assumptions needing you: none; constitution: pass; blockers: none; size trigger: none'
 put_analyze
 put tasker/match 5-tasks
 run feat "$sf" 5 "$R"
-check feat5-decrease 0
+check feat5-size-holds 0
 
 new_case "feat 5 hard: findings, analyze, story.sh groups, checklist, facts missing" feat
 S set Size small
@@ -2674,8 +2674,8 @@ full_go shipper/pr
 [ "$(printf '%s\n' "$out" | tail -n 1)" = 'done: PR #42' ] || fail "not shipped"
 full_end 7
 
-# big_tasks: the tasker's report R and tasks.md at 62 tasks, so a large run
-# stays large at gate 5
+# big_tasks: the tasker's report R and tasks.md at 62 tasks, a large run's
+# count
 # shellcheck disable=SC2016 # the backticks are tasks.md's, not a command
 big_tasks() {
   local i
@@ -3214,8 +3214,8 @@ zero_reports() {
   done
 }
 
-# many_tasks <n> [HIGH]: tasks.md with n tasks (T001 setup, the others US1)
-# and the tasker's report on it as reports/5-tasks.md; R = its path
+# many_tasks <n> [HIGH] [<key>]: tasks.md with n tasks (T001 setup, the others
+# US1) and the tasker's report on it as reports/<key>.md (5-tasks); R = its path
 many_tasks() {
   local i t
   # shellcheck disable=SC2016 # the backticks are tasks.md's, not a command
@@ -3224,7 +3224,7 @@ many_tasks() {
     for ((i = 2; i <= $1; i++)); do printf -- '- [ ] T%03d [US1] Write `src/a.sh`\n' "$i"; done
   } >"$top/specs/x/tasks.md"
   t=$(printf 'T%03d' "$1")
-  R="$rd/5-tasks.md"
+  R="$rd/${3:-5-tasks}.md"
   printf '%s\n' "Tasks: $top/specs/x/tasks.md" "Total tasks: $1" 'Per story:' '- setup/foundational: T001' "- US1: T002–$t" \
     'MVP slice: T001–T002' 'Analyze: ran' \
     "Analyze metrics: 8 requirements, $1 tasks, 100% coverage, 0 ambiguities, 0 duplications, 0 critical" 'Fixed: none' >"$R"
@@ -3397,8 +3397,7 @@ c3 feat7 f7 feat.7.large=soft
 c3 feat7-sec f7 feat.7.large=soft sec
 c3 fix4 x4 fix.4.large=soft
 c3 fix4-sec x4 fix.4.large=soft sec
-# gate 5: a large Size stays large only past 60 tasks, where medium would
-# grow: the large run is checked against the rows themselves
+# gate 5: the large run is checked against the rows themselves
 current="case 3: feat5"
 gate_at c3-feat5-large f5 large feat.5.large=soft 61
 [ "$(sed -n 1p "$work/keep-c3-feat5-large.out")" = soft ] || fail "feat 5 large soft: not soft"
@@ -3409,6 +3408,90 @@ gate_at c3-feat5-high f5 large feat.5.large=soft 61+HIGH
 gate_at c3-feat5-auto f5 large - 61
 [ "$(sed -n '1,2p' "$work/keep-c3-feat5-auto.out")" = 'hard:
 - large' ] || fail "feat 5 large auto: want large"
+
+# --- the task count against Size (#166) ---------------------------------------------
+# The confirmed size holds: a lower count changes nothing, a higher one is a
+# reason only past the band and half as much again, and an increase the user
+# declined is not asked again for the same cause.
+
+# want_reasons <size> [<reason>]...: the call kept Size, printed no size: line
+# and gave exactly these reasons (none: soft)
+want_reasons() {
+  local z=$1 want='' got r
+  shift
+  for r in "$@"; do want+="${want:+$'\n'}- $r"; done
+  [ "$rc" = 0 ] || fail "exit $rc"
+  got="$(grep '^- ' <<<"$out" || true)"
+  [ "$got" = "$want" ] || fail "want the reasons: ${want:-none}"
+  [ "${out%%$'\n'*}" = "$(if [ "$#" = 0 ]; then echo soft; else echo hard:; fi)" ] || fail "wrong verdict"
+  ! grep -q '^size: ' <<<"$out" || fail "a size: line"
+  grep -qx -- "- Size: $z" "$sf" || fail "Size is no longer $z"
+}
+
+# size_at <size> <n tasks> [<reason>]...: gate 5 of that size with n tasks
+size_at() {
+  gate_at "size-$1-$2" f5 "$1" - "$2"
+  want_reasons "$1" "${@:3}"
+}
+for t in 28 30 63 65 73 90; do size_at medium "$t"; done
+size_at medium 91 'size increase: medium → large (91 tasks)'
+size_at large 40 large
+size_at large 91 large
+size_at small 45
+size_at small 46 'size increase: small → medium (46 tasks)'
+size_at small 60 'size increase: small → medium (60 tasks)'
+size_at small 61 'size increase: small → large (61 tasks)'
+
+# declined at the gate, then the tasker's amend, its count grown since
+gate_at size-declined f5 medium - 91
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: changed (user: "keep medium, merge the doc tasks")'
+[ "$rc" = 0 ] || fail "changed: exit $rc"
+many_tasks 95 '' 5-tasks-2
+run feat "$sf" 5 "$R"
+want_reasons medium
+grep -qxF -- '- [x] 5 Tasks [soft] — 95 tasks; story.sh: match; analyze ran' "$sf" || fail "no soft line with the count"
+
+# after_gate <gate line's head and reasons> <answer> <n tasks>: gate 5 on
+# small, that hard gate answered so earlier in the Log
+after_log() { S log "- [x] $AG_LINE" "    - answer: $AG_ANS (user: \"as I said\")"; }
+after_gate() {
+  AG_LINE="$1" AG_ANS="$2"
+  PRE=after_log gate_at size-after f5 small - "$3"
+}
+S2M='size increase: small → medium'
+after_gate "5 Tasks [hard] — 1 CRITICAL/HIGH findings; $S2M (46 tasks)" approved 50
+want_reasons small
+after_gate "5 Tasks [hard] — $S2M (46 tasks)" stop 46
+want_reasons small "$S2M (46 tasks)"
+after_gate "5 Tasks [hard] — $S2M (46 tasks)" 'back to 3' 46
+want_reasons small "$S2M (46 tasks)"
+# another new size, or another cause, is another question
+after_gate "5 Tasks [hard] — $S2M (46 tasks)" approved 61
+want_reasons small 'size increase: small → large (61 tasks)'
+after_gate "4 Design review [hard] — $S2M (service)" approved 46
+want_reasons small "$S2M (46 tasks)"
+
+# the plan's trigger: asked once, named as the reason
+P3_KEEP="$P3_FACTS"
+P3_FACTS="${P3_KEEP/size trigger: none/size trigger: service}"
+[ "$P3_FACTS" != "$P3_KEEP" ] || fail "no size trigger fact to replace"
+size_at small 10 "$S2M (service)"
+size_at medium 10
+after_gate "4 Design review [hard] — $S2M (service)" approved 10
+want_reasons small
+after_gate "4 Design review [hard] — $S2M (permissions)" approved 10
+want_reasons small "$S2M (service)"
+after_gate "5 Tasks [hard] — $S2M (46 tasks)" approved 10
+want_reasons small "$S2M (service)"
+after_gate "5 Tasks [hard] — $S2M (46 tasks); $S2M (service)" approved 50
+want_reasons small
+gate_at size-trigger-4 f4 small -
+want_reasons small "$S2M (service)"
+AG_LINE="4 Design review [hard] — $S2M (service)" AG_ANS=approved
+PRE=after_log gate_at size-trigger-4-kept f4 small -
+want_reasons small
+P3_FACTS="$P3_KEEP"
 
 # case 7 (FR-005): gate 3 softened on large merges with 4; gate 4 (auto)
 # then holds large and the plan3_rows reasons
@@ -4082,7 +4165,6 @@ check gates-fix4-hard-small 0
 # US2 scenario 8, FR-023: a cell hard for small only changes no other size
 c2 feat2-small-hard-on-medium f2 medium feat.2.small=hard
 c2 feat3-small-hard-on-large f3 large feat.3.small=hard
-# (40 tasks keep Size medium: fewer would set it small first, as today)
 c2 feat5-small-hard-on-medium f5 medium feat.5.small=hard 40
 c2 feat6-small-hard-on-large f6 large feat.6.small=hard
 c2 feat7-small-hard-on-medium f7 medium feat.7.small=hard

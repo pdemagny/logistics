@@ -217,10 +217,16 @@ hard gate showing both sides, and the task count for the size check comes
 from the script.
 Last cheap moment to change direction.
 
-**Size changes** are checked at the plan (size trigger) and here (task
-count). An increase is always a hard gate: it names the old and new size and
-what changes. A decrease is applied, logged with its reason and mentioned at
-the next gate; `size <s>` reverses it.
+**Size changes** are checked at the plan (size trigger, small only) and here
+(task count, and a trigger not asked yet). The size you confirmed holds: a
+lower count never changes it, and a higher one proposes a larger size only
+past the band and half as much again (more than 45 tasks on small, more than
+90 on medium). The size proposed is the one the ordinary bands give (small
+with 61 tasks or more → large). An increase is always a hard gate: it names
+the old and new size, the reason and what changes. If you keep the size, the
+same increase is not asked again for the same reason, even when the count
+has grown; after `stop` or `back to N` it is. Only `size <s>` lowers the
+size.
 
 ## 6 Implement (`feat-implementer` per story)
 One implementer per user story, one after the other (setup tasks with the

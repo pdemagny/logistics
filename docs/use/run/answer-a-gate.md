@@ -40,8 +40,9 @@ recommendation:
 On small and medium features, plan and design review share one gate,
 which stops only when something needs your call. "ok" applies every
 `apply` and leaves every `skip`; a `user` finding needs its own answer. A
-size increase is always asked on its own; a decrease is applied and
-logged.
+size increase is always asked on its own: keep the size and the same
+increase isn't asked again for the same reason. The run never lowers the
+size by itself.
 
 When the spec leaves no question open, the run doesn't stop to ask. The
 next gate (after the plan, on large features by default) opens with the
