@@ -30,8 +30,9 @@ tracker:
 Exactly this shape: comments and quoted values are fine, other keys (but
 a `gates:` section, [Configuring the gates](gates.md), a `humanize:`
 line, [Humanizing the prose](humanize-the-prose.md), a `tdd:` section,
-[Writing tests first](write-tests-first.md), and a `review:` section,
-[Files your tools rewrite](tool-rewrites.md)) or indents are
+[Writing tests first](write-tests-first.md), a `review:` section,
+[Files your tools rewrite](tool-rewrites.md), and a `move:` line,
+[Moving onto a new main](moves.md)) or indents are
 refused. Commit and push it: `/feat` builds in a worktree branched from
 `origin/<default>`, which only sees what is pushed (without it the run
 says so and skips its moves).

@@ -30,9 +30,16 @@ own reports, from the digests (never a report file).
   <reason>`; that line is the PR's result and `rebase` pushes nothing for
   it after it.
 - **The move's outcome**, from the rebase-mode digest: its `Move` line
-  (kept `<old> → <new>`, `undone (…)`, `nothing to do`, `repaired`) for
-  step 5; every `Checks` item for the PR note's `checks <result>` (`pass`,
-  or `fail: <the first failing check>`); `Resolved alone`, `Decided` and
+  (kept `<old> → <new>`, `undone (…)`, `commit refused (…)`, `nothing to
+  do`, `repaired`) for step 5; after `commit refused`, its `Refused
+  command` for the rule to show, `Bash(<the command> *)`, only when it is
+  exactly `git -c commit.gpgsign=false commit --no-verify -m
+  "logistics-wip:`, single spaces between its words, git by name or
+  absolute path, with at most a `-C <absolute path>` after it, both paths
+  made only of `A-Z a-z 0-9 . _ @ + - /` and without `..` (else show the
+  command, no rule);
+  every `Checks` item for the PR note's `checks <result>` (`pass`, or
+  `fail: <the first failing check>`); `Resolved alone`, `Decided` and
   `Needs decision` for the note and the move gate.
 
 1. **Targets, from the JSON alone, before any other git command.** Once:
@@ -110,7 +117,7 @@ own reports, from the digests (never a report file).
      Rebased onto <new> (<date>): resolved alone <files | none>; decided
      <file → answer | none>; checks <result>[; not verified: <items>]`;
    - `nothing to do`: "nothing to do", next PR;
-   - `undone`: step 6.
+   - `undone` or `commit refused`: step 6.
 
    The shipper's digest gets the `Wrote:` check (above). After the
    shipper's report, whatever it says, `S set '<state file>'
@@ -126,6 +133,12 @@ own reports, from the digests (never a report file).
    after the last, one **hard gate** lists every waiting PR's items under
    `PR #<n>` headings; then 4 with the decisions, PR by PR. A refused PR
    stays as it is (its `stayed on` line is logged, not pushed).
+   `Move: commit refused` goes the same way: with an argument, the refused
+   commit gate (move.md), its `stay` leaving the PR as it is. Without one,
+   the PR waits, and in the one gate its heading's only item is "the
+   permission check refused the move's temporary commit", with the rule to
+   add once for all such PRs (or the command, when it gets no rule). "ok" is 4 again for each, once the user has
+   added the rule; never add it for them.
 
    ```
    ## Main moved under <k> PRs — needs your call

@@ -387,6 +387,11 @@ which files a review's boundary puts back (above), and no gate, agent or
 size row:
 [Files your tools rewrite](../../use/configure/tool-rewrites.md).
 
+A top-level `move: ship` line is read and fixed the same way, into the state
+file's `Move:` field. The base check then logs a main that moved instead of
+moving onto it; no gate, agent or size row changes:
+[Moving onto a new main](../../use/configure/moves.md).
+
 ## /fix size matrix
 
 Each cell: model · effort, printed by `step.sh` in every spawn block and

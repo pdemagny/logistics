@@ -1,0 +1,7 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: done (shipping)
+# /fix state: a reported bug
+--
+- [x] move — main moved: left for the ship (@OLD@ → @NEW@)
+- [x] 5 Ship

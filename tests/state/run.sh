@@ -358,7 +358,7 @@ same "$fx/feat-old-normal.md" "$f"
 # the unknown field message names TDD
 run init fix "$work/ib/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' 'Colour=red'
 expect_usage
-[[ "$out" == *"Humanize, TDD, Test paths, Tool rewrites)"* ]] || fail "the field list lacks TDD, Test paths or Tool rewrites"
+[[ "$out" == *"Humanize, TDD, Test paths, Tool rewrites, Move)"* ]] || fail "the field list lacks TDD, Test paths, Tool rewrites or Move"
 ok
 
 new_case "init: Test paths field"
@@ -446,6 +446,39 @@ expect_usage
 same "$fx/feat-old-normal.md" "$f"
 ok
 
+new_case "init: Move field"
+# Move=ship writes `- Move: ship` last in the header; Move=auto writes the
+# same file as no field; any other value is refused.
+for sk in feat fix; do
+  if [ "$sk" = feat ]; then
+    init=("$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify')
+  else
+    init=(t r Branch=b Size=small 'Current phase=1 Assess')
+  fi
+  command rm -rf -- "$work/im" "$work/im0" "$work/im1"
+  run init "$sk" "$work/im/feat-state.md" "${init[@]}" 'Move=ship' 'Tool rewrites=[]'
+  expect_ok ""
+  run init "$sk" "$work/im0/feat-state.md" "${init[@]}" 'Tool rewrites=[]'
+  expect_ok ""
+  run init "$sk" "$work/im1/feat-state.md" "${init[@]}" 'Move=auto' 'Tool rewrites=[]'
+  expect_ok ""
+  [ "$(sed -n 13p "$work/im/feat-state.md")" = '- Move: ship' ] || fail "$sk: no Move line at line 13"
+  [ "$(sed 13d "$work/im/feat-state.md")" = "$(cat "$work/im0/feat-state.md")" ] || fail "$sk: more than the Move line differs"
+  same "$work/im0/feat-state.md" "$work/im1/feat-state.md"
+  for val in '' on Ship 'ship now'; do
+    run init "$sk" "$work/ib/feat-state.md" "${init[@]}" "Move=$val"
+    expect_error "Move must be auto or ship, not: $val"
+    [ ! -e "$work/ib" ] || fail "$val: a refused init created something"
+  done
+done
+# set refuses it: it is fixed for the run.
+copy feat-old-normal.md move-set.md
+run set "$f" Move ship
+expect_usage
+[[ "$out" == *"unknown field Move"* ]] || fail "set took Move"
+same "$fx/feat-old-normal.md" "$f"
+ok
+
 new_case "init fix: golden, defaults"
 # shellcheck disable=SC2016
 run init fix "$work/i2/feat-state.md" "It's broken" 'it crashes; then $(nothing) runs' \
@@ -469,9 +502,9 @@ names() {
   done
 }
 tmpl="$(names "$harness" '/^```markdown$/,/^## /p')"
-# every field init can write: Humanize only with Humanize=on, TDD, Test paths and
-# Tool rewrites only when given
-run init fix "$work/i2h/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' Humanize=on 'TDD=make test' 'Test paths=e2e/' 'Tool rewrites=[]'
+# every field init can write: Humanize only with Humanize=on, Move only with
+# Move=ship, TDD, Test paths and Tool rewrites only when given
+run init fix "$work/i2h/feat-state.md" t r Branch=b Size=small 'Current phase=1 Assess' Humanize=on 'TDD=make test' 'Test paths=e2e/' 'Tool rewrites=[]' Move=ship
 expect_ok ""
 init_names="$(names "$work/i2h/feat-state.md" '1,/^## /p')"
 [ -n "$tmpl" ] || fail "no template in harness.md"

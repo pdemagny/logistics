@@ -29,6 +29,15 @@ before the step, with the move undone and the run on its old base:
 | `stay`        | the step runs on the old base; asked again once main moves on   |
 | `stop`        | pause, as at any gate                                           |
 
+When the ship's own rebase conflicted, `stay` is refused until a move goes
+through: the ship would meet the same conflict again.
+
+A move saves the run's work in a temporary commit, which auto mode may
+refuse. The run then stops with nothing moved and names the permission rule to
+add: answer `ok` once you have added it, or `stay` to go on without the move.
+To give the permission beforehand, or to have runs leave main for the ship
+(`move: ship`): [Moving onto a new main](../configure/moves.md).
+
 ## After the pull request
 
 When another PR merges first, yours may conflict with the new main.
