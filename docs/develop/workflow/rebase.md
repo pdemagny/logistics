@@ -42,6 +42,29 @@ read only by a `rebase` run.
 - **Uncommitted work**: set aside in a temporary `logistics-wip:` commit
   and a pre-move ref, never the stash and never pushed, both gone once the
   move reports.
+- **A refused commit**: Claude Code's permission check may refuse that
+  commit. The agent then puts the index back (`git reset`, never `--hard`:
+  no pre-move ref exists yet and the working tree holds the only copy),
+  tries no other way to save the work, and reports `commit refused` with the
+  command it typed. `step.sh` stops at a gate of its own: `approved` (the
+  move again), `stay` or `stop`; `changed` is refused. It builds the
+  `permission rule:` line from that command only when it is exactly that
+  commit: git by name or absolute path, at most a `-C <absolute path>`,
+  single spaces, and both paths made of a fixed list of characters
+  (`refused_rule`). Any other command is shown on a `refused command:` line,
+  with no rule. `preflight.sh` names the rule at setup (`move
+  note:`) when no settings file holds one. Nothing in logistics writes a
+  permission rule.
+- **`stay` after a ship conflict**: refused until a move is kept, since the
+  ship would only conflict again. `step.sh` marks each move that didn't go
+  through there `at ship` in the Log (undone, commit refused, report check
+  failed, or interrupted and resumed), and `ship_waits` reads those marks
+  back to the latest ship line, so the order of the moves doesn't matter.
+- **`move: ship`** in `.logistics.yml` ([Moving onto a new
+  main](../../use/configure/moves.md)): the base check still fetches, but a
+  main that moved gets `base: left for the ship` and one Log line per new
+  main instead of a move. The shipper's rebase brings it in, a conflict
+  there starts a move as usual, and `rebase` ignores the setting.
 - **Undo and repair**: when you refuse a recommendation at the move's
   gate, or stop there, the run stays on the old base: the move was undone
   before it asked, the WIP commit too, so tracked files and the index are

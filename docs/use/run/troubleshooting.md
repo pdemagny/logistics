@@ -32,6 +32,8 @@ it lists what is missing and how to fix it.
 | A run stops with `tdd is on and <command> isn't found` | Install the tool the command starts with, or fix its first word; a quoted value with a space or a leading `cd` confuses the check: put them in a script or task and name that ([Writing tests first](../configure/write-tests-first.md#what-setup-checks-and-what-it-doesnt)) |
 | A run stops with `unknown key in secret-scan (test-paths)` | `test-paths` is the only key under `secret-scan:` in `.logistics.yml`: fix the line it names and push ([The secret scan](../configure/secret-scan.md#test-files)) |
 | A run stops with `secret-scan.test-paths must be a one-line list of paths` or `secret-scan.test-paths: an entry can't be …` | Write the list on one line, as `["e2e/", "*.stories.ts"]`, with `?` or `*` for a refused character, and push ([The secret scan](../configure/secret-scan.md#test-files)) |
+| Setup says main moving needs a temporary commit that auto mode may refuse | The run goes on. Add the rule it names to your Claude Code settings, or set `move: ship` ([Moving onto a new main](../configure/moves.md)) |
+| A run stops with `move must be auto … or ship …` or `move is a top-level key` | Write `move: auto` or `move: ship` in `.logistics.yml` with no indentation, and push ([Moving onto a new main](../configure/moves.md#leave-main-for-the-ship)) |
 | `tracker: error: …` at the start of a run | Check `.logistics.yml` is committed and pushed, and `gh auth refresh -s project` ([Board tracking](../configure/board-tracking.md)); setup's `origin/<default>:.logistics.yml line <n>: …` names a line of the file as pushed (its `gates:` section included): fix that line and push it ([Configuring the gates](../configure/gates.md)) |
 | `/feat <name>` says it found no brief | It names every path it searched: give the brief's path instead, or check its short name |
 | `/feat` refuses a tiny brief | Run `/brief <its path>` to grow it into a full brief, or `/tiny <its path>` |
@@ -42,6 +44,7 @@ it lists what is missing and how to fix it.
 | --- | --- |
 | A `[!] tracker:` line at a gate | A board move failed; the run went on. Move the card by hand |
 | A `[!] move — git fetch failed` line at a gate | Check the network; the run went on, on the base it had |
+| A gate says the permission check refused a move's temporary commit | Nothing moved and your work is as it was. Add the rule the gate names, then answer `ok`; or answer `stay`, unless the ship itself conflicted ([Moving onto a new main](../configure/moves.md#when-the-commit-is-refused)) |
 | A gate lists a check as Not verified | The agent could not run it (no credentials, a service down, a manual step). Run it yourself and tick its task; the PR body lists it too |
 | The run stopped and you are not sure why | Read the gate's **Your call** lines: an empty or ambiguous answer is never taken as approval ([Answering a gate](answer-a-gate.md)) |
 | The session closed, crashed or ran out of context mid-run | `/feat resume` (or `/fix resume`) continues from the state file ([Resuming a run](resume.md)) |

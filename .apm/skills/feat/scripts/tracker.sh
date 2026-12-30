@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Board tracking for /brief, /feat, /fix and /tiny: moves the feature's issue across the
 # GitHub Projects board named in <repo root>/.logistics.yml. That file holds the
-# `tracker`, `gates`, `tdd`, `secret-scan` and `review` sections, and a
-# top-level `humanize:` that tracker.sh ignores (read by preflight.sh).
+# `tracker`, `gates`, `tdd`, `secret-scan` and `review` sections, a top-level
+# `move:`, and a top-level `humanize:` that tracker.sh ignores (read by
+# preflight.sh).
 #
 #   tracker.sh check
 #   tracker.sh read-issue <ref>
@@ -12,6 +13,7 @@
 #   tracker.sh tdd                     (the config text on stdin; no gh, no repo)
 #   tracker.sh secret-scan             (the config text on stdin; no gh, no repo)
 #   tracker.sh tool-rewrites           (the config text on stdin; no gh, no repo)
+#   tracker.sh move                    (the config text on stdin; no gh, no repo)
 #
 # One line on stdout ("tracker: ..." or read-issue's JSON), nothing on
 # stderr. Exit 0 ok/off/no change, 1 failure, 2 usage error. Only gh is
@@ -126,7 +128,7 @@ J_SET='.data.updateProjectV2ItemFieldValue.projectV2Item.id'
 say() { printf 'tracker: %s\n' "$1"; }
 die() { say "error: $1"; exit "${2:-1}"; }
 usage() {
-  die "usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites" 2
+  die "usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites | move" 2
 }
 
 # Invisible format characters, as patterns over their UTF-8 bytes (so any
@@ -184,6 +186,9 @@ tdd_enabled="" tdd_command="" has_tdd=0
 test_paths=""
 # review.tool-rewrites as `[<path>, <path>]` or `[]`; empty without the key.
 tool_rewrites=""
+# move: auto (the default, a run follows main) or ship (main comes in at the
+# ship).
+move_mode=auto
 
 # status_name <brief|building|review>: sets $sname.
 sname=""
@@ -598,9 +603,10 @@ check_rewrite() {
 }
 
 # parse_config: reads $config (tracker, gates, tdd, secret-scan and review,
-# each optional, any order, and a top-level humanize: that tracker.sh ignores:
-# preflight.sh reads it). Sets the tracker values (their checks only when
-# tracker is present), $gcells, $test_paths, $tool_rewrites and the tdd values
+# each optional, any order, a top-level move:, and a top-level humanize: that
+# tracker.sh ignores: preflight.sh reads it). Sets the tracker values (their
+# checks only when tracker is present), $gcells, $test_paths, $tool_rewrites,
+# $move_mode and the tdd values
 # (their meaning only in
 # cmd_tdd).
 parse_config() {
@@ -649,6 +655,9 @@ parse_config() {
       0:tracker | 0:gates) path="$key" top="$key" skill="" section="" ;;
       0:tdd) path=tdd top=tdd skill="" section="" has_tdd=1 ;;
       0:review) path=review top=review skill="" section="" ;;
+      # a value of its own: a line indented under it is no section's
+      0:move) path=move top="" skill="" section="" ;;
+      *:move) cfg_err "$n" "move is a top-level key: write it with no indentation" ;;
       2:tool-rewrites) path=review.tool-rewrites ;;
       2:enabled | 2:command)
         path="tdd.$key"
@@ -696,6 +705,13 @@ parse_config() {
       tracker | gates | gates.feat | gates.fix | tdd | secret-scan | review) no_value "$rest" "$n" "$path" ;;
       secret-scan.test-paths) path_list "$rest" "$n" ;;
       review.tool-rewrites) parse_rewrites "$rest" "$n" ;;
+      move)
+        parse_value "$rest" "$n" "$path" empty
+        case "$val" in
+          auto | ship) move_mode="$val" ;;
+          *) cfg_err "$n" "move must be auto (a run follows main) or ship (main comes in at the ship)" ;;
+        esac
+        ;;
       tdd.enabled) parse_value "$rest" "$n" "$path" empty; tdd_enabled="$val" ;;
       tdd.command) parse_value "$rest" "$n" "$path" empty; tdd_command="$val" ;;
       tracker.statuses) no_value "$rest" "$n" "$path"; section=statuses ;;
@@ -778,6 +794,9 @@ cmd_secret_scan() {
 
 # cmd_tool_rewrites: the list the file sets, or `default` without the key.
 cmd_tool_rewrites() { say "tool-rewrites ${tool_rewrites:-default}"; }
+
+# cmd_move: auto (also without the key) or ship.
+cmd_move() { say "move $move_mode"; }
 
 # --- gh plumbing --------------------------------------------------------------
 
@@ -1178,6 +1197,14 @@ case "$sub" in
     config=/dev/stdin
     parse_config
     cmd_tool_rewrites
+    exit 0
+    ;;
+  move)
+    [ "$#" -eq 0 ] || usage
+    # The config text on stdin: no repo read, no gh.
+    config=/dev/stdin
+    parse_config
+    cmd_move
     exit 0
     ;;
   *) usage ;;

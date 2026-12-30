@@ -15,8 +15,8 @@
 # Mode 1 classifies the argument (kind: brief, issue, symptom, resume,
 # rebase, empty, or a refused one), then runs the steps that kind needs:
 # brief lookup and fields, install, board check, default branch and fetch,
-# gates, humanize, tdd, secret-scan, tool rewrites, hooks, issue title and
-# author, slug. Worktree mode checks its arguments,
+# gates, humanize, tdd, secret-scan, tool rewrites, move, hooks, issue title
+# and author, slug. Worktree mode checks its arguments,
 # the bug dir (/fix), renames the branch and checks .logistics.yml; it makes
 # no network call.
 #
@@ -24,10 +24,10 @@
 # steps run in: kind, usage, rebase target, brief, candidate, brief in
 # checkout, title, size, size note, short name, map, issue, behaviour,
 # acceptance, github, author, install, bug extension, board, gates, humanize, tdd,
-# test paths, tool rewrites, default, fetch,
+# test paths, tool rewrites, move, default, fetch,
 # hook won't run, hook would branch or commit, hooks allowed, skill <name>
 # (one per skill: its SKILL.md path), slug, pointer, searched, spawn note,
-# stop; worktree mode: worktree, branch, flag. Text read from the
+# move note, stop; worktree mode: worktree, branch, flag. Text read from the
 # argument, a brief, an issue or git comes only after its key, on one line,
 # control characters replaced by spaces; nothing read is evaluated or
 # executed. Nothing on stderr.
@@ -65,10 +65,10 @@ slot() {
     'brief in checkout') S=6 ;; title) S=7 ;; size) S=8 ;; 'size note') S=9 ;;
     'short name') S=10 ;; map) S=11 ;; issue) S=12 ;; behaviour) S=13 ;; acceptance) S=14 ;;
     github) S=15 ;; author) S=16 ;; install) S=17 ;; 'bug extension') S=18 ;; board) S=19 ;;
-    gates | 'gates shown') S=20 ;; humanize) S=21 ;; tdd | 'test paths' | 'tool rewrites') S=22 ;; default) S=23 ;; fetch) S=24 ;; "hook won't run") S=25 ;;
+    gates | 'gates shown') S=20 ;; humanize) S=21 ;; tdd | 'test paths' | 'tool rewrites' | move) S=22 ;; default) S=23 ;; fetch) S=24 ;; "hook won't run") S=25 ;;
     'hook would branch or commit') S=26 ;; 'hooks allowed') S=27 ;; 'skill '*) S=28 ;; slug) S=29 ;; pointer) S=30 ;;
-    searched) S=31 ;; 'spawn note') S=32 ;; stop) S=99 ;;
-    worktree) S=33 ;; branch) S=34 ;; flag) S=35 ;;
+    searched) S=31 ;; 'spawn note') S=32 ;; 'move note') S=33 ;; stop) S=99 ;;
+    worktree) S=34 ;; branch) S=35 ;; flag) S=36 ;;
     *) S=98 ;;
   esac
 }
@@ -577,6 +577,40 @@ step_rewrites() {
     'tracker: tool-rewrites ['*']') emit 'tool rewrites' "${L#tracker: tool-rewrites }" ;;
     *) stop "origin/$DEF:.logistics.yml: tracker.sh tool-rewrites printed no tool-rewrites line" ;;
   esac
+}
+
+# step_move: the top-level move: of CFG_TEXT through tracker.sh's parser.
+# `ship` is printed (for S init); `auto`, no key or no file prints no line but
+# the move note.
+step_move() {
+  local o rc=0
+  if [ -n "$CFG_TEXT" ]; then
+    o="$(printf '%s\n' "$CFG_TEXT" | bash "$SDIR_L/tracker.sh" move 2>&1)" || rc=$?
+    first_line "$o"
+    [ "$rc" = 0 ] || stop "origin/$DEF:${L#tracker: error: }"
+    case "$L" in
+      'tracker: move auto') ;;
+      'tracker: move ship')
+        emit move ship
+        return 0
+        ;;
+      *) stop "origin/$DEF:.logistics.yml: tracker.sh move printed no move line" ;;
+    esac
+  fi
+  move_note ', or set move: ship in .logistics.yml so runs do not move'
+}
+
+# move_note [<the other way out>]: a move saves the run's uncommitted work in a
+# temporary commit, which auto mode may refuse: name the rule that allows it,
+# unless a Claude Code settings file holds a rule on `logistics-wip:`. A text
+# search: it can't tell that the rule applies, and nothing depends on it. The
+# rule is the user's to add; no settings file is written.
+move_note() {
+  local f re='Bash\([^)]*logistics-wip:'
+  for f in ${HOME:+"$HOME/.claude/settings.json"} "$top/.claude/settings.json" "$top/.claude/settings.local.json"; do
+    if [ -f "$f" ] && grep -Eq -- "$re" "$f" 2>/dev/null; then return 0; fi
+  done
+  emit 'move note' "when main moves during a run, the run's work is saved in a temporary commit (logistics-wip:), which auto mode may refuse; to allow it, add \"Bash(git -c commit.gpgsign=false commit --no-verify -m \\\"logistics-wip: *)\" to permissions.allow in <repo>/.claude/settings.local.json, with the git path this project's conventions use${1:-} (docs/use/configure/moves.md)"
 }
 
 # --- hooks -----------------------------------------------------------------------
@@ -1100,6 +1134,8 @@ case "$kind" in
   rebase)
     emit 'rebase target' "$target"
     step_install
+    # `rebase` moves the PR whatever move: says
+    move_note
     step_hooks
     ;;
   brief)
@@ -1113,6 +1149,7 @@ case "$kind" in
     step_tdd
     step_secret_scan
     step_rewrites
+    step_move
     step_hooks
     ;;
   issue | symptom)
@@ -1124,6 +1161,7 @@ case "$kind" in
     step_tdd
     step_secret_scan
     step_rewrites
+    step_move
     step_hooks
     step_issue
     step_slug

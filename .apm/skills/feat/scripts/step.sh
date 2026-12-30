@@ -19,7 +19,9 @@
 # Output, each block only when it applies, in this order: the verdict (soft,
 # hard: with `- <reason>` lines, stop: <reason>, reformat, answered, refused:
 # <why>), state:, resume:, phase2-mode: or assess gate:, size:, unparsable
-# line:, move:, base:, read:, added:, untracked, not in the diff:, diff:,
+# line:, move:, permission rule: or refused command: (a move whose temporary
+# commit was refused; the command alone when no rule may be built from it),
+# base:, read:, added:, untracked, not in the diff:, diff:,
 # paraphrase:, note:, counts:, finding:, tasks:, design notes:, design
 # problem:, question:, remediation:, alternatives:, behaviour change:,
 # assumptions:, assumption:, stories:, pr:, command:, the spawn blocks (`spawn: <agent>` then two-space indented keys, the lists' one
@@ -176,6 +178,9 @@ F_HUM=off
 # the TDD: field, the working test command (empty when missing: off; a run
 # started before it is off too; data-model.md of specs/028-tdd-opt-in)
 F_TDD=''
+# the Move: field (auto when missing: a run started before it): ship leaves a
+# moved main for the ship's own rebase
+F_MOVE=auto
 # the fields as read, which a commit that fails part way puts back (undo_sets)
 O_TITLE='' O_SIZE='' O_AGENTS='' O_PHASE=''
 LG=()   # the Log's lines, gate lines without their tag
@@ -204,6 +209,7 @@ read_state() {
   F_GATES=none
   F_HUM=off
   F_TDD=''
+  F_MOVE=auto
   LG=() LT=() LOG0=()
   {
     IFS= read -r line || true
@@ -234,10 +240,12 @@ read_state() {
         '- Gates:'*) F_GATES=${line#'- Gates:'}; F_GATES=${F_GATES# } ;;
         '- Humanize: '*) F_HUM=${line#'- Humanize: '} ;;
         '- TDD: '*) F_TDD=${line#'- TDD: '} ;;
+        '- Move: '*) F_MOVE=${line#'- Move: '} ;;
       esac
     done
   } <"$SF"
   case $F_HUM in on | off) ;; *) die "Humanize: $F_HUM is not on or off" ;; esac
+  case $F_MOVE in auto | ship) ;; *) die "Move: $F_MOVE is not auto or ship" ;; esac
   (( in_log )) || die "$SF has no ## Log"
   O_SIZE=$F_SIZE O_AGENTS=$F_AGENTS O_PHASE=$F_PHASE
 }
@@ -1134,6 +1142,8 @@ schema() {
       sk L "$l" 'Deviations (bug mode)'; sk 1 "$l" 'Slug (bug mode)'
       l=0; if [[ $m == rebase ]]; then l=1; fi
       sk 1 "$l" 'Move (rebase mode)'; sk L "$l" 'Resolved alone (rebase mode)'
+      # needed only beside `commit refused` (refused_want)
+      sk 1 0 'Refused command (rebase mode)'
       sk L "$l" 'Decided (rebase mode)'; sk L "$l" 'Needs decision (rebase mode)'
       # TDD on: each new test's first run (specs/028-tdd-opt-in)
       l=0; if [[ -n $F_TDD ]] && [[ $m == story || $m == fix || $m == bug ]]; then l=1; fi
@@ -1464,6 +1474,24 @@ repro_want() {
   if [[ -z $PP ]]; then pbad "$VL" 'Repro test' "Repro test: $V" 'a trail file of the bug dir'; fi
 }
 
+# refused_want: a `commit refused` move names the command that was refused
+refused_want() {
+  local k='Refused command (rebase mode)'
+  pget 'Move (rebase mode)' || return 0
+  [[ $V == 'commit refused ('* ]] || return 0
+  if ! pget "$k"; then pbad 0 "$k"; return 0; fi
+  if [[ $V != *[![:space:]]* || $V == none ]]; then pbad "$VL" "$k" "$k: $V" 'the refused command is missing'; fi
+}
+
+# refused_rule <command>: 0 when a permission rule may be built from the refused
+# command, so when it is exactly the documented commit up to its
+# `logistics-wip:`: git by name or absolute path, at most a `-C <absolute
+# path>` after it, single spaces between the words. The two paths hold only
+# the characters listed here (LC_ALL=C: one byte each) and no `..`, so nothing
+# in them can end a word, open a quote or widen the rule
+REFUSED_RE='^(/([A-Za-z0-9._@+-]+/)*)?git( -C /[A-Za-z0-9._@+/-]*)? -c commit\.gpgsign=false commit --no-verify -m "logistics-wip: *$'
+refused_rule() { [[ $1 =~ $REFUSED_RE && $1 != *..* ]]; }
+
 # validate <agent> <mode>: the fixed-value sets (R8)
 validate() {
   (( ! P_BAD )) || return 0
@@ -1493,7 +1521,8 @@ validate() {
       pwant 'Status (bug mode)' '^(applied|partial|not-applied)$'
       pitem_want 'Deviations (bug mode)' '^(scope|detail): .+$'
       pwant 'Slug (bug mode)' '^(ok|mismatch \(.*\))$'
-      pwant 'Move (rebase mode)' '^([0-9a-f]{7,40} → [0-9a-f]{7,40}|undone \([0-9a-f]{7,40} → [0-9a-f]{7,40}\)|nothing to do|repaired)$' ;;
+      pwant 'Move (rebase mode)' '^([0-9a-f]{7,40} → [0-9a-f]{7,40}|(undone|commit refused) \([0-9a-f]{7,40} → [0-9a-f]{7,40}\)|nothing to do|repaired)$'
+      refused_want ;;
     design-reviewer)
       pwant 'Paraphrase vs brief (4c)' '^(matches|contradicts \(.+\))$'
       pitem_want Findings '^\[(sec|cost|design)\] .+$' ;;
@@ -2072,8 +2101,14 @@ rebase_spawn() {
 
 move_md() { out 9 "read: ${SDIR%/*}/references/move.md"; }
 
+# base_ends: old, new (base_check's locals) = the run's base and the new main
+base_ends() {
+  old=$(git -C "$TOP" merge-base HEAD "refs/remotes/origin/$DEF" 2>/dev/null) || die "no merge base with origin/$DEF"
+  new=$(git -C "$TOP" rev-parse -q --verify "refs/remotes/origin/$DEF" 2>/dev/null) || die "no origin/$DEF"
+}
+
 # base_check: `base:` printed; 1 when main moved (the rebase spawn printed in
-# place of the phase's)
+# place of the phase's). Under `move: ship` a moved main is logged and left
 NO_BASE=0
 base_check() {
   local msg rc=0 new old
@@ -2094,6 +2129,14 @@ base_check() {
     1) ;;
     *) die "git merge-base failed on origin/$DEF" ;;
   esac
+  # move: ship: no move while the run goes on, one Log line per new main
+  if [[ $F_MOVE == ship ]]; then
+    base_ends
+    out 8 'base: left for the ship'
+    msg="- [x] move — main moved: left for the ship (${old:0:7} → ${new:0:7})"
+    if ! inlist "$msg" ${LG[@]+"${LG[@]}"}; then qlog "$msg"; fi
+    return 0
+  fi
   st refused-base "$SF"
   new=$ST
   if [[ $new =~ ^[0-9a-f]{7,40}$ ]] \
@@ -2101,8 +2144,7 @@ base_check() {
     out 8 'base: refused'
     return 0
   fi
-  old=$(git -C "$TOP" merge-base HEAD "refs/remotes/origin/$DEF" 2>/dev/null) || die "no merge base with origin/$DEF"
-  new=$(git -C "$TOP" rev-parse -q --verify "refs/remotes/origin/$DEF" 2>/dev/null) || die "no origin/$DEF"
+  base_ends
   out 8 "base: moved ${old:0:7} ${new:0:7}"
   move_md
   rebase_spawn move move
@@ -5576,6 +5618,16 @@ answer_valid() {
   case $SKILL:$OG_TOKEN in feat:4 | feat:7 | feat:7e | fix:4) review=1 ;; esac
   # an empty review diff has no list to pick from
   if [[ $rest == 'empty diff'* ]]; then review=0; fi
+  # a refused temporary commit: nothing to decide on a file; at ship the
+  # conflict stays until a move goes through, so there is no stay
+  if [[ $OG_TOKEN == move ]]; then
+    case $MAIN:$rest in
+      'changed:commit refused at ship ('*) refuse "changed is not valid at $OG_HEAD: no file to decide on, answer approved or stop"; return 1 ;;
+      'changed:commit refused ('*) refuse "changed is not valid at $OG_HEAD: no file to decide on, answer approved, stay or stop"; return 1 ;;
+      'stay:commit refused at ship ('*) refuse "stay is not valid at $OG_HEAD at ship: the ship needs this move, answer approved or stop"; return 1 ;;
+      'stay:undone at ship ('*) refuse "stay is not valid at $OG_HEAD at ship: the ship needs this move, answer approved, changed or stop"; return 1 ;;
+    esac
+  fi
   if (( OG_RC )) && [[ $MAIN != 'back to' && $MAIN != stop ]]; then
     refuse "report check failed: answer back to $OG_N or stop"
     return 1
@@ -5590,7 +5642,7 @@ answer_valid() {
         *) refuse "changed is not valid at $OG_HEAD"; return 1 ;;
       esac ;;
     picked*) (( review )) || { refuse "picked is not valid at $OG_HEAD"; return 1; } ;;
-    stay) [[ $OG_TOKEN == move && $rest == 'undone ('*' → '*')' ]] || { refuse "stay is not valid at $OG_HEAD"; return 1; } ;;
+    stay) [[ $OG_TOKEN == move && ( $rest == 'undone ('*' → '*')' || $rest == 'commit refused ('*' → '*')' ) ]] || { refuse "stay is not valid at $OG_HEAD"; return 1; } ;;
     'ship with partial' | 'ship with failed')
       [[ $SKILL:$OG_TOKEN == fix:3 && $rest == "${MAIN#ship with }: "* ]] || { refuse "$MAIN is not valid at $OG_HEAD"; return 1; } ;;
     approved)
@@ -5786,10 +5838,11 @@ apply_answer() {
       fix_args_lines
       enter 2 ;;
     *:move)
-      # the move gate: `undone (<old> → <new>)`; any other move gate (a
-      # failed report check) takes back to or stop only
+      # the move gate: `undone (<old> → <new>)` or `commit refused (<old> →
+      # <new>)`; any other move gate (a failed report check) takes back to or
+      # stop only
       if [[ $MAIN == stay ]]; then
-        s=${rest#'undone ('}
+        s=${rest#*'('}
         s=${s%')'}
         qlog "- [x] move — stayed on ${s%% → *}, refused ${s#* → } (user: \"$1\")"
         NO_BASE=1
@@ -5883,13 +5936,46 @@ bad_reports() {
   return 1
 }
 
+# ship_waits: 0 when the ship's own conflict is still unsettled, so the ship
+# can't go on without this move: since the latest ship started, the Log marks a
+# move at ship that didn't go through (AT_SHIP_RE: undone, refused, its report
+# failed, or interrupted), with no kept move after it. Nothing else settles it:
+# an answer, a stop, another undone or refused move leave it as it is
+KEPT_RE='^- \[x\] move — [0-9a-f]{7,40} → '
+AT_SHIP_RE='^(- \[x\] move — (undone|commit refused) at ship \(.*|- \[x\] move — interrupted at ship|    - at ship)$'
+ship_waits() {
+  local i
+  [[ $F_PHASE == 'done (shipping)' ]] || return 1
+  ship_phase
+  for (( i = ${#LG[@]} - 1; i >= 0; i-- )); do
+    if [[ ${LG[i]} == "- [x] $SHIP Ship" || ${LG[i]} =~ $KEPT_RE ]]; then return 1; fi
+    if [[ ${LG[i]} =~ $AT_SHIP_RE ]]; then return 0; fi
+  done
+  return 1
+}
+
+# interrupted_mark: on resume, the ship conflict whose move never reported (the
+# record's open boundary is still the ship's, with the ship report's sum=) is
+# marked in the Log: the move that follows comes back at the move boundary
+interrupted_mark() {
+  local w=()
+  [[ $F_PHASE == 'done (shipping)' ]] || return 0
+  ship_phase
+  record_read
+  IFS=$TAB read -r -a w <<<"$RC_ISSUED"
+  if [[ ${#w[@]} == 4 && ${w[0]} == "$SHIP" && ${w[3]} == sum=* ]]; then qlog '- [x] move — interrupted at ship'; fi
+}
+
 # dec_move <index> <where>: the Move (rebase mode) line of report <index>
 # (contracts/gates.md, Moves); 0 when the run goes on to the phase's work,
 # 1 when this call stops at a hard gate
 dec_move() {
-  local k=$1 v it res=pass nv=none
+  local k=$1 v it res=pass nv=none at=
+  # a retry comes back at the move boundary, the ship still waiting for it
+  if [[ $2 == 'at ship' ]] || ship_waits; then at=' at ship'; fi
   if (( ${#REASONS[@]} )) || ! reparse "$k" implementer rebase; then
     hard_gate move
+    if [[ -n $at ]]; then qlog "    -$at"; fi
     RP_PATH=("${RP_PATH[k]}") RP_HASH=("${RP_HASH[k]}")
     answer_call move
     return 1
@@ -5902,7 +5988,24 @@ dec_move() {
     'undone ('*)
       VERDICT=hard
       reason "move $v"
-      qlog "- [x] move [hard] — $v"
+      qlog "- [x] move [hard] — undone$at ${v#undone }"
+      RP_PATH=("${RP_PATH[k]}") RP_HASH=("${RP_HASH[k]}")
+      answer_call move
+      return 1 ;;
+    'commit refused ('*)
+      # the rule is the user's to add: shown, never written
+      VERDICT=hard
+      it=${v#commit refused }
+      reason "move stopped: the permission check refused its temporary commit $it"
+      qlog "- [x] move [hard] — commit refused$at $it"
+      pget 'Refused command (rebase mode)'
+      if refused_rule "$V"; then
+        while [[ $V == *' ' ]]; do V=${V% }; done
+        out 7 "permission rule: Bash($V *)"
+      else
+        # any other command: shown, never as a rule
+        out 7 "refused command: $V"
+      fi
       RP_PATH=("${RP_PATH[k]}") RP_HASH=("${RP_HASH[k]}")
       answer_call move
       return 1 ;;
@@ -6053,10 +6156,15 @@ do_resume() {
   fi
   # the repair check first: a move that died part way is repaired before
   # anything else
-  if repair_due; then rebase_spawn repair repair; return 0; fi
+  if repair_due; then
+    interrupted_mark
+    rebase_spawn repair repair
+    return 0
+  fi
   # a gate the user has not answered is shown again, never stepped over
   open_gate
   if (( OG >= 0 )); then show_gate; return 0; fi
+  interrupted_mark
   resume_next
 }
 
@@ -6078,7 +6186,8 @@ show_gate() {
     # call's token shows the record is this gate's
     case $l in
       'design problem: '* | 'question: '* | 'remediation: '* | 'alternatives: '* \
-        | 'behaviour change: '* | 'assumptions: '* | 'assumption: '*) dp+=("$l") ;;
+        | 'behaviour change: '* | 'assumptions: '* | 'assumption: '* \
+        | 'permission rule: '* | 'refused command: '*) dp+=("$l") ;;
     esac
     [[ $l == "answer call:$TAB"* ]] || continue
     IFS=$TAB read -r -a w <<<"${l#"answer call:$TAB"}"

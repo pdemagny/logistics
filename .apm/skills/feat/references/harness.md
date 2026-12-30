@@ -151,6 +151,10 @@ next spawn; you write the gate message and make the spawns.
     fallback instead.
   - `base: moved` or a ship conflict: read the `read:` path once and follow
     it.
+  - `permission rule: <rule>` or `refused command: <command>`: at a move's
+    gate, the rule the user may add, or the refused command when no rule can
+    be named (`references/move.md`, Refused commit gate: read it if you
+    haven't). Show it as is, never build a rule from a command.
   - `design notes: <n>`: the notes of the story or fixes just reported: the
     count goes on the soft line. Notes never need an answer by themselves,
     and the scripts list in the PR body those that passed without a stop.
@@ -276,6 +280,14 @@ gates. After each batch of reviewers, `step.sh` puts back the listed files
 the review changed that were clean before it, removes those it created, and
 logs one line each; it reads the list from the state file, `[go.work.sum]`
 without the field.
+
+**Moves.** Setup's `move: ship` line, when printed, is shown in one line:
+`Moves left for the ship (from origin/<default>:.logistics.yml)`, and goes
+to `S init` as `'Move=ship'`; no line, no argument. It is fixed for the run
+like the gates: `step.sh` reads it from the state file, and a main that
+moved is logged instead of moved onto. Setup's `move note:` line, when
+printed, names the permission rule a move may need: show its value as is.
+It never stops the run, and the rule is the user's to add, never yours.
 
 **Design problems.** The reason `design problem` (on its own or after a
 prefix) means the implementer reported a blocker: the work can't be
@@ -418,6 +430,7 @@ the state file with Edit or Write.
 - TDD: <command> <this line only when setup printed tdd:>
 - Test paths: <patterns> <this line only when setup printed test paths:>
 - Tool rewrites: <list> <this line only when setup printed tool rewrites:>
+- Move: ship <this line only when setup printed move: ship>
 
 ## <the *input section*>
 
@@ -480,7 +493,8 @@ fetch stops the run.
 
 `step.sh` runs the base check at every step boundary that needs one. When
 it prints `base: moved` (or the shipper reports `PR: conflict`): read
-`references/move.md`.
+`references/move.md`. `base: left for the ship` (Gates, Moves) needs
+nothing from you.
 
 ## Resume
 

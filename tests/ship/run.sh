@@ -1125,6 +1125,23 @@ subjects
 no_push
 ok
 
+new_case "ship: a main left for the ship (move: ship) comes in with its rebase"
+awk '/^- Issue: / { print; print "- Move: ship"; next } { print }' "$sd/feat-state.md" >"$c/state.tmp"
+printf '%s\n' '- [x] move — main moved: left for the ship (1a2b3c4 → 5d6e7f8)' >>"$c/state.tmp"
+command mv -f "$c/state.tmp" "$sd/feat-state.md"
+std_notes
+on_main docs/other.md $'other\n'
+ship prepare
+want_rc 0
+git -C "$top" merge-base --is-ancestor "$(git -C "$org" rev-parse refs/heads/main)" HEAD || fail "the branch is not on the new main"
+subjects
+[ "$S" = $'docs(specs): specify x\nfeat(x): add new' ] || fail "subjects: $S"
+ship publish
+want_rc 0
+[ "$(git -C "$org" rev-parse refs/heads/feat-x)" = "$(git -C "$top" rev-parse HEAD)" ] || fail "feat-x not pushed"
+grep -q '^- \[x\] move — main moved: left for the ship' < <(git -C "$top" show HEAD:specs/001-x/feat-state.md) || fail "the Log line did not ship"
+ok
+
 new_case "stop: an autostash that does not apply"
 std_notes
 on_main README.md $'readme\nmain\n'

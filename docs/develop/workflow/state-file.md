@@ -66,6 +66,11 @@ state file reads as the default. `state.sh init` writes it once and `set`
 refuses it, so the run keeps its list to its end; `state.sh put-back` reads it
 at each review's boundary.
 
+The `Move:` header field, last, is written only for a repository that set
+`move: ship` ([Moving onto a new main](../../use/configure/moves.md)). No line
+means `auto`, so an older state file reads as before. `state.sh init` writes
+it once and `set` refuses it; `step.sh`'s base check reads it.
+
 With TDD on, an implementer's who-line may carry one count sub-line,
 `    - test first: passed first <p>, guard <g>`, written when either count
 is above 0 (`<g>` is 0 outside a story). Those tests are not Not verified

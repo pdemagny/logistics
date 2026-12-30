@@ -24,9 +24,13 @@
 #                                             secret-scan none` by default;
 #                                             `tool-rewrites` the same with
 #                                             rewrites-*, `tracker:
-#                                             tool-rewrites default` by default)
+#                                             tool-rewrites default` by
+#                                             default; `move` with move-*,
+#                                             `tracker: move auto` by default)
 #   <case>/base/.claude/agents/               every feat-*.md agent
-#   <case>/home/                              HOME
+#   <case>/home/                              HOME, its Claude Code settings
+#                                             holding the rule for a move's
+#                                             temporary commit (no move note)
 # `second_worktree` adds a worktree of the base commit (no brief) for the
 # brief search. The stub tests/preflight/bin/gh is first on PATH and answers
 # from the case's dir ($PF_CASE), logging its calls to gh-calls.
@@ -166,6 +170,12 @@ new_case() {
     '  if [ -e "$c/rewrites-line" ]; then cat "$c/rewrites-line"; else echo "tracker: tool-rewrites default"; fi' \
     '  exit "$(cat "$c/rewrites-exit" 2>/dev/null || echo 0)"' \
     'fi' \
+    'if [ "${1:-}" = move ]; then' \
+    '  printf "%s\n" "$*" >>"$c/move-args"' \
+    '  cat >"$c/move-stdin"' \
+    '  if [ -e "$c/move-line" ]; then cat "$c/move-line"; else echo "tracker: move auto"; fi' \
+    '  exit "$(cat "$c/move-exit" 2>/dev/null || echo 0)"' \
+    'fi' \
     'if [ -e "$c/board-line" ]; then cat "$c/board-line"; else echo "tracker: off"; fi' \
     'exit "$(cat "$c/board-exit" 2>/dev/null || echo 0)"' >"$c/base/.claude/skills/feat/scripts/tracker.sh"
   for a in $FEAT_AGENTS; do printf -- '---\nname: feat-%s\n---\n' "$a" >"$c/base/.claude/agents/feat-$a.md"; done
@@ -173,6 +183,16 @@ new_case() {
   pf_path="$PATH"
   # the lens skills, where `npx skills add -g` puts them
   skill_in home security-and-hardening performance-optimization
+  wip_rule "$HOME/.claude/settings.json"
+}
+
+# wip_rule <settings file>: a Claude Code settings file whose allow list holds
+# the rule for a move's temporary commit
+wip_rule() {
+  mkdir -p "$(dirname "$1")"
+  printf '%s\n' '{' '  "permissions": {' '    "allow": [' \
+    '      "Bash(git -c commit.gpgsign=false commit --no-verify -m \"logistics-wip: *)"' \
+    '    ]' '  }' '}' >"$1"
 }
 
 # git_wrap: from now on in this case, preflight's git calls go through a
@@ -1618,6 +1638,129 @@ on_origin .logistics.yml 'review:' '  tool-rewrites: [go/*]'
 pre feat x
 expect_exit 1
 expect_last 'stop: origin/main:.logistics.yml line 2: review.tool-rewrites: go/* is a glob: list each file by its exact path'
+ok
+
+# --- move: and the note on a move's temporary commit (bug 164) ---------------------------------------
+
+# no_wip_rule: no settings file of the case holds the rule
+no_wip_rule() { command rm -f -- "$HOME/.claude/settings.json" "$top/.claude/settings.json" "$top/.claude/settings.local.json"; }
+# the rule as a settings file holds it
+MOVE_RULE='"Bash(git -c commit.gpgsign=false commit --no-verify -m \"logistics-wip: *)"'
+# has_move_note: one move note, naming the rule
+has_move_note() {
+  [ "$(grep -c '^move note: ' <<<"$out")" = 1 ] || fail "not one move note"
+  [[ "$(grep '^move note: ' <<<"$out")" == *"add $MOVE_RULE to permissions.allow"* ]] || fail "the move note does not name the rule"
+}
+
+new_case "move: the note names the rule on each run that can move, and stops nothing"
+issue7
+no_wip_rule
+for args in "${TDD_ARGS[@]}"; do
+  current="move: no rule, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  has_move_note
+  [[ "$out" == *'or set move: ship'* ]] || fail "the note does not name the setting"
+  expect_no_key move
+done
+[ ! -e "$PF_CASE/move-args" ] || fail "tracker.sh move called with no file on origin"
+for args in 'feat rebase' 'fix rebase'; do
+  current="move: no rule, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  has_move_note
+  [[ "$out" != *'move: ship'* ]] || fail "rebase moves whatever move: says"
+done
+for args in feat 'feat resume' 'fix resume'; do
+  current="move: no rule, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  expect_no_key 'move note'
+done
+[ ! -e "$HOME/.claude/settings.json" ] && [ ! -e "$top/.claude/settings.json" ] && [ ! -e "$top/.claude/settings.local.json" ] ||
+  fail "a settings file was written"
+current="move: the note names the rule on each run that can move, and stops nothing"
+ok
+
+new_case "move: no note when a settings file holds the rule"
+for f in "$HOME/.claude/settings.json" "$top/.claude/settings.json" "$top/.claude/settings.local.json"; do
+  no_wip_rule
+  current="move: no rule before $f"
+  pre feat x
+  has_move_note
+  current="move: the rule in $f"
+  wip_rule "$f"
+  for args in 'feat x' 'feat rebase'; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    pre $args
+    expect_exit 0
+    expect_no_key 'move note'
+  done
+done
+# another git path is a rule too; the text outside a rule is not
+no_wip_rule
+printf '%s\n' '{"permissions":{"allow":["Bash(/usr/bin/git -c commit.gpgsign=false commit --no-verify -m \"logistics-wip: *)"]}}' >"$top/.claude/settings.json"
+pre feat x
+expect_no_key 'move note'
+printf '%s\n' '{"note":"logistics-wip: commits"}' >"$top/.claude/settings.json"
+pre feat x
+has_move_note
+current="move: no note when a settings file holds the rule"
+ok
+
+new_case "move: ship is shown and prints no note"
+issue7
+no_wip_rule
+on_origin .logistics.yml 'move: ship'
+printf 'tracker: move ship\n' >"$PF_CASE/move-line"
+for args in "${TDD_ARGS[@]}"; do
+  current="move: ship, $args"
+  # shellcheck disable=SC2086 # the words are the arguments
+  pre $args
+  expect_exit 0
+  [[ "$out" == *$'\ngates: none\nmove: ship\ndefault: main\n'* ]] || fail "move: not between gates: and default:"
+  expect_no_key 'move note'
+  [ "$(tail -n 1 "$PF_CASE/move-args")" = move ] || fail "tracker arguments: $(cat "$PF_CASE/move-args")"
+  [ "$(cat "$PF_CASE/move-stdin")" = 'move: ship' ] || fail "tracker stdin is not origin's blob"
+done
+printf 'tracker: move auto\n' >"$PF_CASE/move-line"
+pre feat x
+expect_no_key move
+has_move_note
+current="move: ship is shown and prints no note"
+ok
+
+new_case "move: a refused value and unexpected parser output stop"
+issue7
+on_origin .logistics.yml 'move: never'
+printf 'tracker: error: .logistics.yml line 1: move must be auto (a run follows main) or ship (main comes in at the ship)\n' >"$PF_CASE/move-line"
+printf '1\n' >"$PF_CASE/move-exit"
+pre feat x
+expect_exit 1
+expect_last 'stop: origin/main:.logistics.yml line 1: move must be auto (a run follows main) or ship (main comes in at the ship)'
+expect_no_key 'hooks allowed'
+command rm -f -- "$PF_CASE/move-exit"
+printf 'tracker: something else\n' >"$PF_CASE/move-line"
+pre fix '#7'
+expect_exit 1
+expect_last 'stop: origin/main:.logistics.yml: tracker.sh move printed no move line'
+ok
+
+new_case "move: the real tracker.sh reads origin's setting"
+no_wip_rule
+cp "$src/tracker.sh" "$src/secret-scan.sh" "$c/base/.claude/skills/feat/scripts/"
+on_origin .logistics.yml 'move: "ship"  # ours'
+pre feat x
+expect_exit 0
+expect_line 'move: ship'
+on_origin .logistics.yml 'move: later'
+pre feat x
+expect_exit 1
+# the first section read stops on it, with the same line
+expect_last 'stop: origin/main:.logistics.yml line 1: move must be auto (a run follows main) or ship (main comes in at the ship)'
 ok
 
 # --- hooks ---------------------------------------------------------------------------

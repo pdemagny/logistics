@@ -930,7 +930,7 @@ for args in "" "bad" "feat fix" "Feat"; do
   # shellcheck disable=SC2086 # word splitting is the point: each case's arguments
   gates $args <<<'gates:'
   expect_rc 2
-  expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites"
+  expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites | move"
 done
 expect_no_calls
 ok
@@ -1116,7 +1116,7 @@ ok
 new_case "tdd usage"
 tdd extra <<<''
 expect_rc 2
-expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites"
+expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites | move"
 expect_no_calls
 ok
 
@@ -1277,7 +1277,7 @@ ok
 new_case "tool rewrites usage"
 rewrites extra <<<''
 expect_rc 2
-expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites"
+expect_out "tracker: error: usage: tracker.sh check | read-issue <ref> | create-issue <brief-file | assessment-file> <owner/repo> | set-status <brief|building|review> <ref> | gates <feat|fix> | tdd | secret-scan | tool-rewrites | move"
 expect_no_calls
 ok
 
@@ -1391,7 +1391,74 @@ ok
 new_case "secret-scan usage"
 paths extra <<<''
 expect_rc 2
-[[ "$out" == 'tracker: error: usage: tracker.sh check '*' | secret-scan | tool-rewrites' ]] || fail "not the usage line"
+[[ "$out" == 'tracker: error: usage: tracker.sh check '*' | secret-scan | tool-rewrites | move' ]] || fail "not the usage line"
+ok
+
+# move_key <args> < <text>: runs `tracker.sh move` on stdin, the stub gh first
+# on PATH so a call would show; sets $out, $rc.
+move_key() {
+  rc=0
+  out="$(cd "$repo" && PATH="$here/bin:$PATH" TRACKER_CASE="$case_dir" \
+    bash "$script" move "$@" 2>"$case_dir/stderr")" || rc=$?
+  [ ! -s "$case_dir/stderr" ] || fail "stderr not empty: $(head -n 3 "$case_dir/stderr")"
+}
+
+# 18j. The top-level move: key (bug 164): no gh call, no repo file read.
+new_case "move accepted"
+write_config $'move: ship\n'
+for text in '' "$CONFIG" "$(cat "$fixtures/gates.yml")" 'humanize: on' 'move: auto' "move: 'auto'  # the default"; do
+  move_key <<<"$text"
+  expect_rc 0
+  expect_out "tracker: move auto"
+done
+for text in 'move: ship' 'move: "ship"' 'move:   ship   # at the end' "${CONFIG}move: ship" \
+  $'move: ship\nreview:\n  tool-rewrites: []\ntdd:\n  enabled: off'; do
+  move_key <<<"$text"
+  expect_rc 0
+  expect_out "tracker: move ship"
+done
+# the other readers of the file take it too
+gates feat <<<$'move: ship\ngates:\n  feat:\n    plan:\n      size: hard'
+expect_rc 0
+expect_out "tracker: gates feat.3=hard | plan.size=hard"
+expect_no_calls
+ok
+
+new_case "move refused"
+move_must='move must be auto (a run follows main) or ship (main comes in at the ship)'
+for v in '' ' never' ' Ship' ' on' ' [ship]' '  # none' ' ship now'; do
+  move_key <<<"move:$v"
+  expect_rc 1
+  expect_out "$err_line 1: $move_must"
+done
+move_key <<<'move:ship'
+expect_rc 1
+expect_out "$err_line 1: no space after the colon"
+move_key <<<$'move: auto\nmove: ship'
+expect_rc 1
+expect_out "$err_line 2: duplicate move"
+# in the wrong place, and a line indented under it
+for text in $'gates:\n  move: ship' $'tdd:\n  move: ship' $'tracker:\n  statuses:\n    move: ship'; do
+  move_key <<<"$text"
+  expect_rc 1
+  [[ "$out" == "$err_line "*": move is a top-level key: write it with no indentation" ]] || fail "not refused: $text"
+done
+for text in $'review:\n  move: ship' $'secret-scan:\n  move: ship' $'gates:\n  feat:\n    move: ship' \
+  $'gates:\n  feat:\n    plan:\n      move: ship' $'move: ship\n  enabled: on'; do
+  move_key <<<"$text"
+  expect_rc 1
+  [[ "$out" == "$err_line "* ]] || fail "not refused: $text"
+done
+# every parser of the file refuses a wrong value
+bad_config "${CONFIG}move: never"$'\n' "$err_line 8: $move_must"
+bad_gates 'move: never' "$err_line 1: $move_must"
+expect_no_calls
+ok
+
+new_case "move usage"
+move_key extra <<<''
+expect_rc 2
+[[ "$out" == 'tracker: error: usage: tracker.sh check '*' | tool-rewrites | move' ]] || fail "not the usage line"
 ok
 
 # 19. Bash 3.2: tracker.sh uses none of the constructs bash 3.2 lacks (the

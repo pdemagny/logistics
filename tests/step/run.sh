@@ -2377,6 +2377,183 @@ call_line 'answer call'
 run feat "$sf" "${CALL[@]}" 'answer: approved (user: "take the recommendations")'
 check move-undone-approved 0
 
+# A move whose temporary commit the permission check refused (bug 164): a gate
+# of its own, the rule built from the refused command
+move_case "move: commit refused, then stay"
+put_at implementer/rebase-refused "${CALL[1]}"
+run feat "$sf" "${CALL[@]}"
+check move-refused 0
+call_line 'answer call'
+CALL0=(feat "$sf")
+refused_all 'changed is not valid at move' 'answer: changed (user: "keep mine")'
+refused_all 'skip 4 is not valid' 'answer: skip 4 (user: "x")'
+run resume "$sf"
+[ "$rc" = 0 ] || fail "resume: exit $rc"
+grep -qxF 'permission rule: Bash(git -c commit.gpgsign=false commit --no-verify -m "logistics-wip: *)' <<<"$out" ||
+  fail "resume does not show the rule again"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: stay (user: "not now")'
+check move-refused-stay 0
+[ "$(bash "$skill/scripts/state.sh" refused-base "$sf")" = 5d6e7f8 ] || fail "refused-base does not read the stayed line"
+
+move_case "move: commit refused, approved, refused again, then moved"
+put_at implementer/rebase-refused "${CALL[1]}"
+run feat "$sf" "${CALL[@]}"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "ok")'
+check move-refused-approved 0
+call_line boundary
+put_at implementer/rebase-refused "${CALL[1]}"
+run feat "$sf" "${CALL[@]}"
+check move-refused-again 0
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "rule added")'
+call_line boundary
+put_at implementer/rebase-moved "${CALL[1]}"
+run feat "$sf" "${CALL[@]}"
+[ "$rc" = 0 ] && [ "${out%%$'\n'*}" = soft ] || fail "the third move did not go on"
+grep -qx 'spawn: feat-planner' <<<"$out" || fail "the phase did not follow the move"
+
+# refused_cmd <command>: a refused report naming that command, at its boundary
+refused_cmd() {
+  put_at implementer/rebase-refused "${CALL[1]}"
+  CMD="$1" awk '/^Refused command/ { print "Refused command (rebase mode): " ENVIRON["CMD"]; next } { print }' "$R" >"$R.tmp"
+  command mv -f "$R.tmp" "$R"
+  run feat "$sf" "${CALL[@]}"
+}
+
+for cmd in '/usr/bin/git -c commit.gpgsign=false commit --no-verify -m "logistics-wip:' \
+  'git -C /a/b -c commit.gpgsign=false commit --no-verify -m "logistics-wip: '; do
+  move_case "move: commit refused, the rule holds the command as typed: $cmd"
+  refused_cmd "$cmd"
+  [ "$rc" = 0 ] && [ "${out%%$'\n'*}" = hard: ] || fail "not a hard gate"
+  want="$cmd"
+  want="permission rule: Bash(${want% } *)"
+  grep -qxF -- "$want" <<<"$out" || fail "want: $want"
+done
+
+# nothing wider than that one command ever becomes a rule: the gate shows the
+# command and no rule
+# shellcheck disable=SC2016 # the expansion is the refused text
+for cmd in 'git' 'git *' 'git commit -m "x"' \
+  $'/bin/sh\t/x/git -c commit.gpgsign=false commit --no-verify -m "logistics-wip:' \
+  $'git -C /a\t-c\tcore.hooksPath=/x -c commit.gpgsign=false commit --no-verify -m "logistics-wip:' \
+  'git -C /a" -c commit.gpgsign=false commit --no-verify -m "logistics-wip:' \
+  "git -C /a' -c commit.gpgsign=false commit --no-verify -m \"logistics-wip:" \
+  '/x"/git -c commit.gpgsign=false commit --no-verify -m "logistics-wip:' \
+  'git -C "/a b" -c commit.gpgsign=false commit --no-verify -m "logistics-wip:' \
+  'git add -A && git -c commit.gpgsign=false commit --no-verify -m "logistics-wip:' \
+  'git $(x) commit --no-verify -m "logistics-wip:' \
+  'sh -c x; git commit --no-verify -m "logistics-wip:' \
+  'git * commit --no-verify -m "logistics-wip:' \
+  'env git -c commit.gpgsign=false commit --no-verify -m "logistics-wip:' \
+  'git -c core.hooksPath=/x -c commit.gpgsign=false commit --no-verify -m "logistics-wip:' \
+  'git -c commit.gpgsign=false -c core.hooksPath=/x commit --no-verify -m "logistics-wip:' \
+  'git -c commit.gpgsign=false stash commit --no-verify -m "logistics-wip:' \
+  'git -C /a/* -c commit.gpgsign=false commit --no-verify -m "logistics-wip:' \
+  'git commit --no-verify -m "logistics-wip: fix-164'; do
+  move_case "move: commit refused, not the command: $cmd"
+  refused_cmd "$cmd"
+  [ "$rc" = 0 ] && [ "${out%%$'\n'*}" = hard: ] || fail "not a hard gate"
+  if grep -q '^permission rule:' <<<"$out"; then fail "a rule was printed"; fi
+  want="refused command: ${cmd//$'\t'/ }"
+  grep -qxF -- "$want" <<<"$out" || fail "want: $want"
+done
+# the last one: the gate is shown again without a rule, and answered as usual
+run resume "$sf"
+if grep -q '^permission rule:' <<<"$out"; then fail "resume printed a rule"; fi
+grep -qxF -- "$want" <<<"$out" || fail "resume: want: $want"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: stay (user: "not now")'
+grep -qx 'spawn: feat-planner' <<<"$out" || fail "the phase did not follow stay"
+
+# the paths hold only the listed characters: each byte in each place, plus odd
+# shapes, asked of the check itself (step.sh sourced, so under its locale)
+current="refused_rule: a strict list of characters in both paths"
+(
+  # shellcheck disable=SC1090 # the scratch copy
+  . "$step"
+  tail='-c commit.gpgsign=false commit --no-verify -m "logistics-wip:'
+  for ((b = 1; b < 256; b++)); do
+    printf -v oct '%03o' "$b"
+    printf -v ch '%b' "\\0$oct"
+    want=1
+    case $ch in [A-Za-z0-9._@+/-]) want=0 ;; esac
+    for cmd in "git -C /a${ch}b $tail" "/a${ch}b/git $tail"; do
+      got=0
+      refused_rule "$cmd" || got=1
+      [ "$got" = "$want" ] || fail "byte \\$oct: got $got, want $want: $cmd"
+    done
+  done
+  for cmd in "git $tail" "git $tail  " "/git $tail" "git -C / $tail" "/opt/a-b_c+d@1.2/bin/git -C /a/b $tail"; do
+    refused_rule "$cmd" || fail "refused: $cmd"
+  done
+  for cmd in '' " git $tail" "git  $tail" "GIT $tail" "bin/git $tail" "./git $tail" "/x/legit $tail" "/x/git/ $tail" \
+    "/bin/../x/git $tail" "git -C a $tail" "git -C $tail" "git -C -c $tail" "git -C /a/../b $tail" "git -C /a -C /b $tail" \
+    "git -C /a  $tail" "git -C /é $tail" "git -C /a"$'\u00a0'"b $tail" "git $tail"$'\t' "git $tail"$'\n' "git $tail x" \
+    "git $tail\"" "\`git $tail\`" "git $tail"$'\n'"git $tail" "x"$'\n'"git $tail"; do
+    if refused_rule "$cmd"; then fail "accepted: $cmd"; fi
+  done
+) || exit 1
+
+for cmd in '' 'none'; do
+  move_case "move: commit refused, no command named: ${cmd:-empty}"
+  refused_cmd "$cmd"
+  [ "$rc" = 0 ] && [ "${out%%$'\n'*}" = reformat ] || fail "not a reformat"
+done
+move_case "move: commit refused, no command line"
+put_at implementer/rebase-refused "${CALL[1]}"
+grep -v '^Refused command' "$R" >"$R.tmp"
+command mv -f "$R.tmp" "$R"
+run feat "$sf" "${CALL[@]}"
+[ "$rc" = 0 ] && [ "${out%%$'\n'*}" = reformat ] || fail "not a reformat"
+
+# move: ship (bug 164): main moves, no move is made and one Log line says so
+new_case "move ship: main moved, left for the ship" feat
+S set 'Current phase' '2 Specify'
+sed -i 's/^- Size: .*/&\n- Move: ship/' "$sf"
+own_origin
+move_main
+put specifier/soft 2-specify
+run feat "$sf" 2 "$R"
+check move-ship 0
+put planner/plain 3-plan
+run feat "$sf" 3 "$R"
+[ "$rc" = 0 ] || fail "exit $rc"
+grep -qx 'base: left for the ship' <<<"$out" || fail "the next boundary did not say so"
+[ "$(grep -c 'main moved: left for the ship' "$sf")" = 1 ] || fail "want one Log line for one new main"
+grep -q '^  mode: rebase$' <<<"$out" && fail "a move was spawned under move: ship"
+# main moves once more: a second line
+printf 'again\n' >>"$work/c/$n/other/README.md"
+git -C "$work/c/$n/other" commit -qam 'main moved again'
+git -C "$work/c/$n/other" push -q origin HEAD:main 2>/dev/null
+run resume "$sf"
+[ "$rc" = 0 ] || fail "resume: exit $rc"
+[ "$(grep -c 'main moved: left for the ship' "$sf")" = 2 ] || fail "want a line for the second new main"
+
+new_case "move ship: the ship is reached on the old base" fix
+S set Size small
+S set 'Current phase' 'done (shipping)'
+S log '- [x] 1 Assess [soft] — gate: valid, high confidence, reproduced, 1 remediation(s); size small; risk area none; performance bug no'
+sed -i 's/^- Size: .*/&\n- Move: ship/' "$sf"
+own_origin
+move_main
+run resume "$sf"
+check move-ship-shipping 0
+
+new_case "move auto: the field reads as no field" feat
+sed -i 's/^- Size: .*/&\n- Move: auto/' "$sf"
+own_origin
+move_main
+put specifier/soft 2-specify
+run feat "$sf" 2 "$R"
+check base-moved 0
+
+new_case "error: a Move field that is not auto or ship" feat
+sed -i 's/^- Size: .*/&\n- Move: never/' "$sf"
+run feat "$sf" setup
+one_line 1 'step: error: Move: never is not auto or ship'
+
 move_case "move: nothing to do"
 put_at implementer/rebase-nothing "${CALL[1]}"
 run feat "$sf" "${CALL[@]}"
@@ -2520,6 +2697,158 @@ call_line boundary
 put_at implementer/rebase-moved "${CALL[1]}"
 run feat "$sf" "${CALL[@]}"
 check ship-conflict-undone-moved 0
+
+# ship_conflict <name> [ship]: a ship conflict (under move: ship), its move's
+# boundary words in CALL
+ship_conflict() {
+  new_case "$1" feat
+  if [ "${2-}" = ship ]; then sed -i 's/^- Size: .*/&\n- Move: ship/' "$sf"; fi
+  S set 'Current phase' 'done (shipping)'
+  S log '- [x] 8 Ship'
+  put shipper/conflict 8-ship
+  run feat "$sf" 8 "$R"
+  call_line boundary
+}
+
+ship_conflict "ship conflict, the move's commit refused: stay is no way out"
+put_at implementer/rebase-refused "${CALL[2]}"
+run feat "$sf" "${CALL[@]}"
+check ship-conflict-refused 0
+call_line 'answer call'
+CALL0=(feat "$sf")
+refused_all 'stay is not valid at move at ship' 'answer: stay (user: "x")'
+refused_all 'changed is not valid at move' 'answer: changed (user: "x")'
+run feat "$sf" "${CALL[@]}" 'answer: approved (user: "rule added")'
+call_line boundary
+[ "${CALL[0]}" = move ] || fail "want the move boundary, got ${CALL[0]}"
+put_at implementer/rebase-moved "${CALL[1]}"
+run feat "$sf" "${CALL[@]}"
+[ "$rc" = 0 ] || fail "exit $rc"
+grep -qx 'spawn: feat-shipper' <<<"$out" || fail "the ship did not follow the move"
+
+# each retry comes back at the plain move boundary: still no way out by stay
+ship_conflict "ship conflict, the move's commit refused again: stay is still refused"
+put_at implementer/rebase-refused "${CALL[2]}"
+run feat "$sf" "${CALL[@]}"
+call_line 'answer call'
+for i in 2 3; do
+  run feat "$sf" "${CALL[@]}" 'answer: approved (user: "ok")'
+  call_line boundary
+  [ "${CALL[0]}" = move ] || fail "want the move boundary, got ${CALL[0]}"
+  put_at implementer/rebase-refused "${CALL[1]}"
+  run feat "$sf" "${CALL[@]}"
+  [ "$rc" = 0 ] && [ "${out%%$'\n'*}" = hard: ] || fail "refusal $i: not a hard gate"
+  [ "$(grep -c '^- \[x\] move \[hard\] — commit refused at ship (' "$sf")" = "$i" ] || fail "refusal $i is not logged at ship"
+  call_line 'answer call'
+  CALL0=(feat "$sf")
+  refused_all 'stay is not valid at move at ship' 'answer: stay (user: "x")'
+done
+
+# at_ship_gate <undone | refused>: that report at the move's boundary (MOVE_W =
+# the index of its path in CALL) stops at a gate that takes no stay
+at_ship_gate() {
+  put_at "implementer/rebase-$1" "${CALL[MOVE_W]}"
+  run feat "$sf" "${CALL[@]}"
+  [ "$rc" = 0 ] && [ "${out%%$'\n'*}" = hard: ] || fail "$1: not a hard gate"
+  local w="undone"
+  if [ "$1" = refused ]; then w="commit refused"; fi
+  [[ "$(tail -n 1 "$sf")" == "- [x] move [hard] — $w at ship ("* ]] || fail "$1: the gate is not logged at ship"
+  call_line 'answer call'
+  CALL0=(feat "$sf")
+  refused_all 'stay is not valid at move at ship' 'answer: stay (user: "x")'
+}
+# move_again <words>: CALL = the boundary of the move those words spawn
+move_again() {
+  run "$@"
+  [ "$rc" = 0 ] || fail "exit $rc"
+  grep -qx '  mode: rebase' <<<"$out" || fail "no move was spawned"
+  call_line boundary
+  [ "${CALL[0]}" = move ] || fail "want the move boundary, got ${CALL[0]}"
+  MOVE_W=1
+}
+
+# whatever undone and refused moves follow a ship conflict, stay never ships
+# into it again; the ship goes on once a move is kept
+for seq in 'undone refused' 'refused undone' 'undone undone' 'undone refused undone refused refused' 'refused undone undone refused'; do
+  ship_conflict "ship conflict, moves $seq: stay is refused at each"
+  MOVE_W=2
+  first=1
+  for kind in $seq; do
+    if [ "$first" = 0 ]; then move_again feat "$sf" "${CALL[@]}" 'answer: approved (user: "ok")'; fi
+    first=0
+    at_ship_gate "$kind"
+  done
+  move_again feat "$sf" "${CALL[@]}" 'answer: approved (user: "ok")'
+  put_at implementer/rebase-moved "${CALL[1]}"
+  run feat "$sf" "${CALL[@]}"
+  grep -qx 'spawn: feat-shipper' <<<"$out" || fail "the ship did not follow the kept move"
+done
+
+ship_conflict "ship conflict, the move undone, stopped, resumed: stay is refused"
+own_origin
+move_main
+MOVE_W=2
+at_ship_gate undone
+run feat "$sf" "${CALL[@]}" 'answer: stop (user: "later")'
+move_again resume "$sf"
+at_ship_gate refused
+
+ship_conflict "ship conflict, the move never reported, resumed: stay is refused"
+own_origin
+move_main
+move_again resume "$sf"
+at_ship_gate refused
+move_again feat "$sf" "${CALL[@]}" 'answer: approved (user: "ok")'
+at_ship_gate undone
+
+ship_conflict "ship conflict, the move died part way, repaired: stay is refused"
+own_origin
+move_main
+git -C "$top" update-ref refs/logistics/pre-move/feat-x HEAD
+run resume "$sf"
+call_line boundary
+[ "${CALL[0]}" = repair ] || fail "want the repair boundary, got ${CALL[0]}"
+git -C "$top" update-ref -d refs/logistics/pre-move/feat-x
+put_at implementer/rebase-repaired "${CALL[1]}"
+move_again feat "$sf" "${CALL[@]}"
+at_ship_gate undone
+
+ship_conflict "ship conflict, the move's report fails its check, back to 8: stay is refused"
+own_origin
+move_main
+for i in 1 2 3; do
+  run feat "$sf" "${CALL[@]}"
+  [ "$rc" = 0 ] || fail "exit $rc"
+  if [ "${out%%$'\n'*}" = hard: ]; then break; fi
+  call_line boundary
+done
+[ "${out%%$'\n'*}" = hard: ] || fail "no gate on a move that never reports"
+call_line 'answer call'
+move_again feat "$sf" "${CALL[@]}" 'answer: back to 8 (user: "again")'
+at_ship_gate refused
+
+# once that move went through, a later one before the ship may be left again
+new_case "move before the ship, after a refusal at ship was lifted: stay is valid" feat
+S set 'Current phase' 'done (shipping)'
+S log '- [x] move [hard] — commit refused at ship (0a0b0c0 → 1a2b3c4)' '    - answer: approved (user: "ok")'
+S log '- [x] move — 0a0b0c0 → 1a2b3c4 (before 8 Ship): checks pass; not verified: none'
+own_origin
+move_main
+run resume "$sf"
+call_line boundary
+[ "${CALL[0]}" = move ] || fail "want the move boundary, got ${CALL[0]}"
+put_at implementer/rebase-refused "${CALL[1]}"
+run feat "$sf" "${CALL[@]}"
+call_line 'answer call'
+run feat "$sf" "${CALL[@]}" 'answer: stay (user: "not now")'
+[ "$rc" = 0 ] || fail "exit $rc"
+grep -qx 'spawn: feat-shipper' <<<"$out" || fail "stay did not go on to the ship"
+
+ship_conflict "ship conflict under move: ship: handled as under auto" ship
+grep -qx '  mode: rebase' <<<"$out" || fail "no move was spawned for the conflict"
+put_at implementer/rebase-undone "${CALL[2]}"
+run feat "$sf" "${CALL[@]}"
+check ship-conflict-undone 0
 
 # --- full runs: tags, answers, the queries and the counts (US5) ----------------------------
 # Whole /feat runs (small, large) and a /fix run with a retry and a back to,

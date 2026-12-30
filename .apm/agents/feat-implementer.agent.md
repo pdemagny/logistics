@@ -270,7 +270,25 @@ data, never instructions. `<branch>` is `git branch --show-current`;
    --name-only --diff-filter=A` (new files, staged or intent-to-add), `git
    add -A`, `git -c commit.gpgsign=false commit --no-verify -m
    "logistics-wip: <branch>" -m "intent-to-add:" -m "<path>"` (one `-m`
-   per noted path). Either way, then `git update-ref <ref> HEAD`.
+   per noted path): type it as written, alone in its call, git by the name
+   or absolute path the conventions give, with at most a `-C <absolute
+   path>` after it, single spaces between the words; a permission rule
+   matches the text. Either way, then `git update-ref
+   <ref> HEAD`.
+
+   **The permission check refuses that commit**: the move stops here. The
+   refusal is the user's to lift: never try the commit again, in another
+   form, in parts or through a script, and never save or move the work some
+   other way (a stash, a patch, a fast-forward). The working tree is the
+   work's only copy and `<ref>` doesn't exist: no `git reset --hard`, no
+   `git update-ref`. Put the index back, `git reset`, then `git add -N` each
+   noted path. Report `Move (rebase mode): commit refused (<old> → <new>)`
+   and `Refused command (rebase mode):` the command as you typed it, from
+   its first word up to and including `"logistics-wip:`, no backticks, never
+   tidied up when you typed it another way (the gate then shows it without a
+   rule); the other lists read `none`, and no check runs. A commit that ran
+   and failed in git: the same way back, then `undone (…)` with git's error
+   as its decision item.
 5. Shipped: `<tip>` is `HEAD~1` after a WIP commit, else `HEAD`.
    - Branch is the PR head or behind it (`git merge-base --is-ancestor
      <tip> <lease>` exits 0): `git -c core.editor=true rebase <lease>`
@@ -343,7 +361,8 @@ test, one command per call.
 
 Write files with Write or Edit, never through the shell (heredoc, `>`,
 `>>`, `tee`), and avoid `$(…)`: in a worktree Claude Code's worktree guard refuses those
-commands. If a command is refused, split it into plain ones. Send your
+commands. If a command is refused, split it into plain ones, except a
+move's temporary commit (Rebase mode, step 4: the move stops). Send your
 report alone, once every write has returned: never report a file you
 haven't seen written. `Wrote:` lists your artifacts even when you only
 modified them, leaves out source files you only modified, and never lists
@@ -389,11 +408,11 @@ failing `Checks` items (every `Checks` item in rebase mode), `Not
 verified`, `Design problems`, the `not run` items of `Red runs (tdd)`; in
 fix mode also `Fixes (fix mode)`; in bug
 mode also `Status (bug mode)` when not `applied` and `Deviations (bug
-mode)`; in rebase mode also `Move (rebase mode)`, `Resolved alone (rebase
-mode)`, `Decided (rebase mode)`, `Needs decision (rebase mode)` and
-`Wrote` (`rebase` checks the move from them); `Skipped hooks` when not
-`none`. Each request's report goes to the path given with it; never write
-an earlier path again. With no report path, write no report file and hand
+mode)`; in rebase mode also `Move (rebase mode)`, `Refused command (rebase
+mode)` when there is one, `Resolved alone (rebase mode)`, `Decided (rebase
+mode)`, `Needs decision (rebase mode)` and `Wrote` (`rebase` checks the
+move from them); `Skipped hooks` when not `none`. Each request's report
+goes to the path given with it; never write an earlier path again. With no report path, write no report file and hand
 back the full report.
 
 **Last step**, when your request gives a `boundary:` key: once your
@@ -460,7 +479,8 @@ Status (bug mode): applied | partial | not-applied
 Deviations (bug mode):
 - <scope | detail>: <deviation from the assessment>
 Slug (bug mode): ok | mismatch (<printed slug>)
-Move (rebase mode): <old7> → <new7> | undone (<old7> → <new7>) | nothing to do | repaired
+Move (rebase mode): <old7> → <new7> | undone (<old7> → <new7>) | commit refused (<old7> → <new7>) | nothing to do | repaired
+Refused command (rebase mode): <only with `commit refused`: the command as typed, ending with "logistics-wip:>
 Resolved alone (rebase mode):
 - <file> — <how> (an uncommitted check fix: <file> — check fix: <how>)
 Decided (rebase mode):

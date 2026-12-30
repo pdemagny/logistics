@@ -1,0 +1,4 @@
+hard:
+- move stopped: the permission check refused its temporary commit (1a2b3c4 → 5d6e7f8)
+permission rule: Bash(git -c commit.gpgsign=false commit --no-verify -m "logistics-wip: *)
+answer call:	move	@TOP@/specs/x/reports/move.md	sum=move.md:@SUM@

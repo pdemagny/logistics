@@ -2,7 +2,7 @@
 # state.sh - the only writer of a /feat or /fix state file (feat-state.md),
 # and the queries the coordinator and the shipper ask of its Log.
 #
-#   state.sh init feat <state file> <brief file> [<Field>=<value>]...   (TDD=<command> only when on, Test paths=<patterns> only when set)
+#   state.sh init feat <state file> <brief file> [<Field>=<value>]...   (TDD=<command> only when on, Test paths=<patterns> only when set, Move=ship only when set)
 #   state.sh init fix <state file> <title> <report> [<Field>=<value>]...
 #   state.sh set <state file> <field> <value>       one header field, or title
 #   state.sh log <state file> <line>...             append Log lines
@@ -351,7 +351,7 @@ cmd_init() {
     fix) (( $# >= 2 )) || usage "$SYN_INIT" ;;
     *) usage "$SYN_INIT" ;;
   esac
-  local v_Branch='' v_Worktree=none v_Size='' v_Agents=none v_Phase='' v_Conventions=none v_Hooks=none v_Map=none v_Issue=none v_Gates=none v_Humanize=off v_TDD='' v_Paths='' v_Rewrites=''
+  local v_Branch='' v_Worktree=none v_Size='' v_Agents=none v_Phase='' v_Conventions=none v_Hooks=none v_Map=none v_Issue=none v_Gates=none v_Humanize=off v_TDD='' v_Paths='' v_Rewrites='' v_Move=auto
   local has_branch=0 has_size=0 has_phase=0 has_tdd=0 has_paths=0 has_rewrites=0
   local src=$1
   if [[ $skill == fix ]]; then title=$1; input=("$2"); shift 2; else shift 1; fi
@@ -374,7 +374,8 @@ cmd_init() {
       TDD) v_TDD=$value; has_tdd=1 ;;
       'Test paths') v_Paths=$value; has_paths=1 ;;
       'Tool rewrites') v_Rewrites=$value; has_rewrites=1 ;;
-      *) usage "unknown field $name (fields: Branch, Worktree, Size, Agents, Current phase, Conventions, Allowed Spec Kit hooks, Map, Issue, Gates, Humanize, TDD, Test paths, Tool rewrites)" ;;
+      Move) v_Move=$value ;;
+      *) usage "unknown field $name (fields: Branch, Worktree, Size, Agents, Current phase, Conventions, Allowed Spec Kit hooks, Map, Issue, Gates, Humanize, TDD, Test paths, Tool rewrites, Move)" ;;
     esac
   done
   (( has_branch )) || die "init needs Branch=<value>"
@@ -392,6 +393,7 @@ cmd_init() {
     case $v_Paths in *[[:cntrl:]]*) die "Test paths must be one line" ;; esac
   fi
   if (( has_rewrites )); then valid_list "$v_Rewrites"; fi
+  case $v_Move in auto | ship) ;; *) die "Move must be auto or ship, not: $v_Move" ;; esac
   no_symlink "$f"
   if [[ -e $f ]]; then die "$f exists"; fi
   if [[ $skill == feat ]]; then
@@ -428,6 +430,8 @@ cmd_init() {
   if (( has_paths )); then L+=("- Test paths: $v_Paths"); fi
   # no field means the default list (rewrite_list)
   if (( has_rewrites )); then L+=("- Tool rewrites: $v_Rewrites"); fi
+  # no field means auto, as before the setting existed (step.sh's base check)
+  if [[ $v_Move == ship ]]; then L+=('- Move: ship'); fi
   L+=('' "$sect" '')
   if (( ${#input[@]} > 0 )); then L+=("${input[@]}" ''); fi
   L+=('## Log' '')
