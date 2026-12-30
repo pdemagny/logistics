@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+- [x] 3 Test [hard] — partial: 2 gaps (2 needs approval); needs approval: 1
+    - gap accepted: needs approval: item 1 — a live run on the device, once `make device` is allowed
+    - gap: needs approval: every live run, once `make devices` is allowed

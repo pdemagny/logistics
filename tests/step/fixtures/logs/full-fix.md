@@ -27,11 +27,13 @@ The last item is missing.
     - wrote: specs/x/fix.md
 - [x] 2 Fix [soft] — applied; no deviations; checks pass
 - [x] 3 Test [soft] — failed (retry 1 of 1): the last item is still missing; retry fix
+    - gaps: 1 can't run here; items 1 (security bug: text not logged)
 - [x] 2 implementer — not verified:
     - n/a → live run → no credentials
     - wrote: specs/x/fix.md
 - [x] 2 Fix [soft] — retry: applied; no deviations; checks pass
 - [x] 3 Test [hard] — failed: the last item is still missing
+    - gaps: 1 can't run here; items 1 (security bug: text not logged)
     - answer: back to 1 (user: "re-assess with the failed reports")
 - [x] back to 1 — re-assess with the failed reports
 - [x] 1 Assess [soft] — gate: valid, high confidence, reproduced, 1 remediation(s); size small; risk area none; performance bug no
@@ -39,7 +41,8 @@ The last item is missing.
     - n/a → live run → no credentials
     - wrote: specs/x/fix.md
 - [x] 2 Fix [soft] — applied; no deviations; checks pass
-- [x] 3 Test [hard] — partial: a run on the device
+- [x] 3 Test [hard] — partial: 1 gap (1 needs approval); needs approval: 1
+    - gap: needs approval: item 1 — a live run on the device, once `make device` is allowed
     - answer: ship with partial (user: "partial is enough")
 - [x] 4 Code review [soft] — auto-applied none
 - [x] 5 Ship

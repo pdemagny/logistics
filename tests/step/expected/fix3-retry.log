@@ -4,3 +4,4 @@
 # /fix state: a reported bug
 --
 - [x] 3 Test [soft] — failed (retry 1 of 1): the last item is still missing; retry fix
+    - gap: can't run here: item 1 — a live run, no credentials here

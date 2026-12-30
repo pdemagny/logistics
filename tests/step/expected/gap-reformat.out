@@ -1,0 +1,15 @@
+reformat
+unparsable line: 3-test.md: Missing for verified: a run on the device
+spawn: feat-bug-assessor
+  row: 3
+  mode: reformat
+  model: sonnet
+  effort: low
+  report: @TOP@/specs/x/reports/3-test-2.md
+  continue: fresh
+  from: @TOP@/specs/x/reports/3-test.md
+  unparsable: 3-test.md: line 8 (Missing for verified) — text after a list header
+  inputs: @TOP@/specs/x/reports/3-test-2.in.md
+  step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
+  boundary:	3	@TOP@/specs/x/reports/3-test-2.md
+boundary:	3	@TOP@/specs/x/reports/3-test-2.md

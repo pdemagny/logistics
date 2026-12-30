@@ -35,12 +35,12 @@ be a missing feature stops at the first gate and points to `/brief #N`.
   [assessment reasons](../configure/gates.md#assessment-reasons-at-assess).
 - **Fix**: shown when the fix deviates from the assessment or a check
   fails.
-- **Test**: it also tries each check the fix could not run, and one it
-  still can't run makes it `partial`, so the PR's `Not verified` section
-  lists only checks the ship step could not run. `verified` goes on;
-  `partial` asks for what is missing; a `failed` test goes back to the
-  fix once, then asks you. A fix that is not `verified` ships only if you
-  say so.
+- **Test**: it also tries each check the fix could not run. `verified`
+  goes on. `partial` means the test could not confirm everything: it goes on
+  when nothing could be done about it here, and stops when you can act or
+  when the fix broke something ([below](#what-the-test-could-not-check)). A
+  `failed` test goes back to the fix once, then asks you; one failed check in
+  an otherwise good test asks you at once.
 - **Code review**: the reviewers' recommendations are applied unless the
   bug touches security, is large, or a finding is a judgement call or a
   security finding left unfixed; then you pick.
@@ -78,6 +78,44 @@ ship is blocked all follow your answers and the assumptions. A review finding
 that contradicts one is not applied, and is reported. What you ask for at a
 blocked ship is applied even then, and the report names the answer or the
 assumption it overrides by its number.
+
+## What the test could not check
+
+Each thing the test could not confirm is a **gap**, of one of three kinds:
+
+| Kind | Meaning | By default |
+|---|---|---|
+| `can't run here` | nothing you could approve or start would let the check run on this machine: a live service, a real run of a workflow, a device | goes on |
+| `needs approval` | the check could run here once you approve a command or start something | stops |
+| `regression` | the bug is fixed, but the fix broke, or made worse, something that worked before | always stops |
+
+A project can change the first two:
+[test reasons](../configure/gates.md#test-reasons-at-test). When the run goes
+on, one line gives the number of gaps. When it stops, the gate lists all of
+them, and you can say:
+
+- **the command is approved** ("yes, run `make device`"): a new test runs with
+  it. The gate shows the exact command and says when it comes from the bug
+  report, reaches the network or touches files outside the worktree. Approve
+  your project's own commands (its tests, its build); read the others twice,
+  or ship without that check;
+- **`ship with partial`**: accept every gap listed and go on. A later test of
+  the same fix doesn't ask about them again; a new or wider gap does. Going
+  back to the assessment or to the fix forgets what you accepted;
+- **`back to N`**, with the number the gate's heading shows, to redo the fix:
+  usually the answer to a `regression`.
+
+On a security bug nothing is remembered from one test to the next, so the
+same gap can be asked about twice, and neither the PR nor the committed state
+file holds a gap's text, only how many there are of each kind. The committed
+test report does hold it.
+
+**In the PR**, the verdict line gives the last test's verdict, and a `partial`
+is never called verified. It says that you decided only when you did;
+otherwise it says that the run went on without asking and points to **Not
+verified**, which lists every gap of the last test with its kind. When the
+bug itself could not be checked after the fix, that gap comes first. The PR
+still closes the issue, so read that list before you merge.
 
 How `/fix` works inside, with its models and board moves:
 [/fix](../../develop/workflow/fix.md).

@@ -733,6 +733,46 @@ done
 expect_no_calls
 ok
 
+new_case "gates test reasons"
+# contracts/config.md of test-gap-reasons: under fix's test only, after the
+# size cells, in one order whatever the order read.
+gates fix <<<'gates:
+  fix:
+    test:
+      needs-approval: { small: soft }
+      size: { large: hard }
+      cant-run-here: hard'
+expect_rc 0
+expect_out "tracker: gates fix.3.large=hard fix.3.cant-run-here=hard fix.3.needs-approval.small=soft | test.size.large=hard test.cant-run-here=hard test.needs-approval.small=soft"
+gates fix <<<'gates:
+  fix:
+    assess: { assumptions: hard }
+    test: { needs-approval: "soft", cant-run-here: { large: hard, small: soft }, size: soft } # c
+    code-review: { prose: soft }'
+expect_rc 0
+expect_out "tracker: gates fix.1.assumptions=hard fix.3=soft fix.3.cant-run-here.small=soft fix.3.cant-run-here.large=hard fix.3.needs-approval=soft fix.4.prose=soft | assess.assumptions=hard test.size=soft test.cant-run-here.small=soft test.cant-run-here.large=hard test.needs-approval=soft code-review.prose=soft"
+# each key alone, in every accepted value, block and flow
+for k in cant-run-here needs-approval; do
+  for v in soft hard; do
+    for text in $'gates:\n  fix:\n    test:\n      '"$k: $v" $'gates:\n  fix:\n    test: { '"$k: $v }"; do
+      gates fix <<<"$text"
+      expect_rc 0
+      expect_out "tracker: gates fix.3.$k=$v | test.$k=$v"
+    done
+  done
+  gates fix <<<$'gates:\n  fix:\n    test:\n      '"$k: auto"
+  expect_rc 0
+  expect_out "tracker: gates none"
+  for text in $'gates:\n  fix:\n    test:\n      '"$k: { large: hard, medium: auto, small: soft }" \
+    $'gates:\n  fix:\n    test: { '"$k: { large: hard, medium: auto, small: soft } }"; do
+    gates fix <<<"$text"
+    expect_rc 0
+    expect_out "tracker: gates fix.3.$k.small=soft fix.3.$k.large=hard | test.$k.small=soft test.$k.large=hard"
+  done
+done
+expect_no_calls
+ok
+
 # bad_gates <text> <want output>: `gates feat` refuses the text, exit 1.
 bad_gates() {
   gates feat <<<"$1"
@@ -800,7 +840,8 @@ bad_gates "${G}    plan: { small: maybe }" "$err_line 3: gates.feat.plan: sizes 
 bad_gates "${P}      bugs: soft" "$err_line 4: bugs is a code-review reason: gates.feat.plan takes size only"
 bad_gates "${G}    design-review: { prose: soft }" "$err_line 3: prose is a code-review reason: gates.feat.design-review takes size only"
 bad_gates "${G}    implement:"$'\n      criterion: hard' "$err_line 4: criterion is a code-review reason: gates.feat.implement takes size, design-note only"
-bad_gates "${F}    test:"$'\n      bug-skip: soft' "$err_line 4: bug-skip is a code-review reason: gates.fix.test takes size only"
+bad_gates "${F}    test:"$'\n      bug-skip: soft' "$err_line 4: bug-skip is a code-review reason: gates.fix.test takes size, cant-run-here, needs-approval only"
+bad_gates "${F}    fix: { bugs: soft }" "$err_line 3: bugs is a code-review reason: gates.fix.fix takes size only"
 # criterion under fix, or any other key
 bad_gates "${F}    code-review:"$'\n      criterion: soft' "$err_line 4: unknown reason criterion in gates.fix.code-review ($CR_REASONS)"
 # design-note anywhere but gates.feat.implement, and implement's other keys
@@ -831,6 +872,24 @@ done
 bad_gates "${F}    assess: { prose: soft }" "$err_line 3: prose is a code-review reason: gates.fix.assess takes $A_REASONS only"
 bad_gates "${F}    assess: { criterion: soft }" "$err_line 3: unknown reason criterion in gates.fix.assess ($A_REASONS)"
 bad_gates "${F}    assess: { style: soft }" "$err_line 3: unknown reason style in gates.fix.assess ($A_REASONS)"
+# the test's reasons anywhere but gates.fix.test, and test's other keys
+T_REASONS='size, cant-run-here, needs-approval'
+for k in cant-run-here needs-approval; do
+  for p in specify plan design-review tasks implement code-review; do
+    bad_gates "${G}    $p:"$'\n      '"$k: hard" "$err_line 4: $k is a gates.fix.test reason: gates.feat.$p does not take it"
+  done
+  for p in assess fix code-review; do
+    bad_gates "${F}    $p: { $k: { large: hard } }" "$err_line 3: $k is a gates.fix.test reason: gates.fix.$p does not take it"
+  done
+  bad_gates "${F}    test:"$'\n      '"$k: maybe" "$err_line 4: gates.fix.test.$k must be soft, hard, auto or { <size>: <value>, ... } on one line"
+  bad_gates "${F}    test: { $k: { huge: hard } }" "$err_line 3: unknown size huge in gates.fix.test.$k (small, medium or large)"
+  bad_gates "${F}    test: { $k: soft, $k: hard }" "$err_line 3: duplicate gates.fix.test.$k"
+done
+bad_gates "${F}    test: { prose: soft }" "$err_line 3: prose is a code-review reason: gates.fix.test takes $T_REASONS only"
+bad_gates "${F}    test: { criterion: soft }" "$err_line 3: unknown reason criterion in gates.fix.test ($T_REASONS)"
+for k in style regression; do
+  bad_gates "${F}    test: { $k: soft }" "$err_line 3: unknown reason $k in gates.fix.test ($T_REASONS)"
+done
 bad_gates "${CR}      style: soft" "$err_line 4: unknown reason style in gates.feat.code-review ($CR_REASONS, criterion)"
 bad_gates "${P}      hard: soft" "$err_line 4: unknown reason hard in gates.feat.plan (size)"
 bad_gates "${G}    code-review: { size: hard, large: soft }" "$err_line 3: unknown reason large in gates.feat.code-review ($CR_REASONS, criterion)"

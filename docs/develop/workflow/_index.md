@@ -266,6 +266,9 @@ gates:
   `/fix`'s `assess`, `remediations`, `behaviour-change`, `question` and
   `assumptions` are what the assessment holds ([matches and
   defaults](../../use/configure/gates.md#assessment-reasons-at-assess)); at
+  `/fix`'s `test`, `cant-run-here` and `needs-approval` are two of the three
+  kinds of gap a test leaves ([matches and
+  defaults](../../use/configure/gates.md#test-reasons-at-test)); at
   `code-review` the finding reasons also apply: the sections `bugs`,
   `spec`, `standards`, `security`, `performance`, `cuts`, `readability`,
   `prose`, and the whys `disagree`, `bug-skip`, `judgement` and (`/feat`
@@ -277,15 +280,18 @@ gates:
   `size: hard`: it stops even when nothing else would, with the reason
   `gates: hard`. `design-note: hard`: it stops after each story that has a
   note, with the reason `US<n>: design-note: hard`; `soft` changes nothing.
-  An assessment key written `hard` stops with its own reason too, `<key>:
-  hard`; `question: soft` takes each recommended answer.
+  An assessment or test key written `hard` stops with its own reason too,
+  `<key>: hard`; `question: soft` takes each recommended answer, and
+  `needs-approval: soft` goes on with the check not done, its command never
+  run.
 - **Phase names.** `/feat`: `specify`, `plan`, `design-review`, `tasks`,
   `implement`, `code-review` (2–7); `/fix`: `assess`, `fix`, `test`,
   `code-review` (1–4). Ship is never settable, and no setting removes a
   safety reason (the last column below). Comments and quoted values are
   fine; a phase number, a value on a phase, a finding reason outside
   `code-review`, `design-note` outside `/feat`'s `implement`, an assessment
-  key outside `/fix`'s `assess` or anything else is refused at setup with
+  key outside `/fix`'s `assess`, a test key outside its `test` or anything
+  else is refused at setup with
   its line and the replacement (`tracker: error: .logistics.yml line <n>:
   <why>`), before anything runs.
 
@@ -303,7 +309,7 @@ each cell below applies only to runs of that size.
 | `feat` ship | not settable | — | — | ship blocked (`changed` rewrites the files when the secret scan stopped on one); after that rewrite, a blocker (`design problem`), checks fail after retry, Not verified line missing, known red |
 | `fix` `assess` (by proposed size) | soft* · soft* · **hard** `proposed size` | large: soft*. Small, medium: nothing | stops | untrusted author, needs approval, security risk area, a reproduction test kept for a security bug, issue to create, needs reproduction, several bugs, confidence, reproduction, a question with no recommended answer, no remediation or none recommended, sections, slug; by default (assessment reasons can change it): open questions, public behaviour change |
 | `fix` `fix` | soft* · soft* · soft* | nothing | stops after the fix | `scope:` deviations (size increase), check fails, known red (once per base), status, Not verified line missing |
-| `fix` `test` | soft* · soft* · soft* | nothing | stops once per test report (verified, or before the one retry) | partial, failed after retry, unaccounted items |
+| `fix` `test` | soft* · soft* · soft* | nothing | stops once per test report (verified, or before the one retry) | a new `regression:` gap, a failed check, failed after retry, unaccounted items; by default (test reasons can change it): a new `needs approval:` gap. A `can't run here:` gap stops only under `cant-run-here: hard`, and an accepted gap is not judged again |
 | `fix` `code-review` | soft* · soft* · **hard** `large` | large: soft*. Small, medium: nothing | stops | security risk area, a security finding left unfixed, a finding with no leaning; by default (finding reasons can change it): a decision, listed even on large |
 | `fix` ship | not settable | — | — | ship blocked (`changed` rewrites the files when the secret scan stopped on one, then phase 3 runs again); after that rewrite, a blocker (`design problem`) |
 

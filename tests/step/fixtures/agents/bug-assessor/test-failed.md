@@ -5,9 +5,10 @@ Verdict: failed
 Reproduction (post-fix): fail — bash tests/page.sh
 Checks:
 - bash tests/run.sh → fail
-Missing for verified: n/a
+Missing for verified:
+- can't run here: item 1 — a live run, no credentials here
 Not verified items:
-- live run → missing (no credentials)
+- 1. live run → missing (no credentials)
 Still failing: the last item is still missing
 Would run: none
 Redacted: none

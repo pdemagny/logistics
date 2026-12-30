@@ -4,3 +4,4 @@
 # /fix state: a reported bug
 --
 - [x] 3 Test [hard] — gates: hard; verdict: failed
+    - gap: can't run here: item 1 — a live run, no credentials here

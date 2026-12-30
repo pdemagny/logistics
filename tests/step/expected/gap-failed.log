@@ -1,0 +1,7 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+- [x] 3 Test [hard] — failed check: item 1; verdict: partial
+    - gap: can't run here: item 1 — a live run on the device, once `make device` is allowed

@@ -31,7 +31,7 @@ The last item is missing.
 - [x] 2 implementer — not verified:
     - n/a → live run → no credentials
 - [x] 2 Fix — applied; no deviations; checks pass
-- [x] 3 Test — partial: a run on the device
+- [x] 3 Test — partial: 1 gap (1 needs approval)
 - [x] ship with partial (user: "partial is enough")
 - [x] 4 Code review — auto-applied none
 - [x] 5 Ship

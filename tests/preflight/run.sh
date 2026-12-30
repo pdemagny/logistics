@@ -1062,6 +1062,13 @@ pre fix '#7'
 expect_exit 0
 expect_line 'gates: fix.1.medium=hard fix.1.behaviour-change=soft fix.1.question.small=soft'
 expect_line 'gates shown: assess.size.medium=hard assess.behaviour-change=soft assess.question.small=soft'
+# the test's own reasons, after its size
+on_origin .logistics.yml 'gates:' '  fix:' '    test:' '      needs-approval: soft' \
+  '      cant-run-here: { large: hard }' '      size: { medium: hard }'
+pre fix '#7'
+expect_exit 0
+expect_line 'gates: fix.3.medium=hard fix.3.cant-run-here.large=hard fix.3.needs-approval=soft'
+expect_line 'gates shown: test.size.medium=hard test.cant-run-here.large=hard test.needs-approval=soft'
 # quickstart step 3.4: a malformed origin blob stops setup with its line
 on_origin .logistics.yml 'gates:' '  feat:' '    8: soft'
 pre feat x
@@ -1104,6 +1111,10 @@ refused 'line 3: gates.feat.plan takes reasons, not a value: write plan: { size:
   'gates:' '  feat:' '    plan: hard'
 refused 'line 3: gates.feat.implement: sizes go under size: write implement: { size: { large: soft } }' \
   'gates:' '  feat:' '    implement: { large: soft }'
+refused 'line 4: cant-run-here is a gates.fix.test reason: gates.fix.fix does not take it' \
+  'gates:' '  fix:' '    fix:' '      cant-run-here: hard'
+refused 'line 4: gates.fix.test.needs-approval must be soft, hard, auto or { <size>: <value>, ... } on one line' \
+  'gates:' '  fix:' '    test:' '      needs-approval: maybe'
 refused 'line 4: prose is a code-review reason: gates.feat.design-review takes size only' \
   'gates:' '  feat:' '    design-review:' '      prose: soft'
 refused 'line 4: design-note is a gates.feat.implement reason: gates.feat.plan does not take it' \

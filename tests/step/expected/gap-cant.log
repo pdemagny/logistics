@@ -1,0 +1,7 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 4 Code review
+# /fix state: a reported bug
+--
+- [x] 3 Test [soft] — partial: 1 gap (1 can't run here)
+    - gap: can't run here: item 1 — a live run on the device, once `make device` is allowed

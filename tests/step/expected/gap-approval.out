@@ -1,0 +1,7 @@
+hard:
+- partial: 2 gaps (1 can't run here, 1 needs approval)
+- needs approval: 1
+gaps: 2 (1 can't run here, 1 needs approval)
+gap: can't run here: item 1 — a live run on the device, once `make device` is allowed
+gap: needs approval: the e2e suite, `make e2e`
+answer call:	3	@TOP@/specs/x/reports/3-test.md	sum=3-test.md:@SUM@

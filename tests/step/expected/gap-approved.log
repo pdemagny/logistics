@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+    - answer: changed (user: "run it")
+- [x] 3 Test — approved: make device
+- [x] 3 Test — approved: docker compose up -d

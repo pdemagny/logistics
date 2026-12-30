@@ -1,0 +1,5 @@
+hard:
+- unaccounted items: e2e suite; verdict: partial
+gaps: 1 (1 can't run here)
+gap: can't run here: item 1 — a live run on the device, once `make device` is allowed
+answer call:	3	@TOP@/specs/x/reports/3-test.md	sum=3-test.md:@SUM@

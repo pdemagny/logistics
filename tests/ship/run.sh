@@ -790,7 +790,7 @@ fix_notes() {
 # fix_flags: F = the standard flags of a fix-mode call, --security-bug left out
 fix_flags() {
   F=(--worktree "$top" --default main --state "$bd/feat-state.md" --notes "$brd/ship-notes.md"
-    --state-script "$src/state.sh" --secret-scan "$src/secret-scan.sh" --report "$brd/5-ship.md")
+    --state-script "${state_sh:-$src/state.sh}" --secret-scan "$src/secret-scan.sh" --report "$brd/5-ship.md")
 }
 
 # fix <prepare|publish> [<extra flag>...]: a fix-mode call; stderr must stay empty
@@ -876,6 +876,95 @@ grep -qxF "**Shipped verdict:** partial — ship with partial (user: \"go on\"),
 ! grep -qiE '^(fixes|closes) ' "$SHIP_CASE/pr-body" || fail "a closing line with Issue: none"
 grep -qx 'Not verified: none' <<<"$raw" || fail "Not verified: not none"
 ok
+
+state_sh= # another state script, "" for the real one
+# gaps_ship <publish flag>...: prepare, publish; body = the PR body, NVS = its
+# Not verified section's lines
+gaps_ship() {
+  fix_notes
+  fix prepare --security-bug no
+  want_rc 0
+  fix publish --security-bug no "$@"
+  want_rc 0
+  body="$(cat "$SHIP_CASE/pr-body")"
+  NVS="$(awk '/^### Not verified$/{p=1; next} p && /^State file: /{exit} p && NF' "$SHIP_CASE/pr-body")"
+}
+
+# shellcheck disable=SC2016 # the backticks are Markdown's, not a command
+{
+  fix_case "fix: gaps, the run went on without asking, no shipper file" '#10' \
+    "- [x] 3 Test [soft] — partial: 2 gaps (2 can't run here)" \
+    "    - gap: can't run here: symptom not checked after the fix — no device" \
+    "    - gap: can't run here: item 1 — a live run, no token here" '- [x] 5 Ship'
+  gaps_ship
+  grep -qxF '**Shipped verdict:** partial: the run went on without asking, see "Not verified"' <<<"$body" ||
+    { out="$body"; fail "the verdict line"; }
+  [ "$NVS" = "- can't run here: \`symptom not checked after the fix — no device\`
+- can't run here: \`a live run, no token here\`" ] || { out="$body"; fail "the gaps"; }
+  [ "$(grep -cxF 'Fixes #10' <<<"$body")" = 1 ] || fail "no closing line"
+  ok
+
+  fix_case "fix: a gap's text is inert, the shipper's items after it" '#10' \
+    '- [x] 3 Test [hard] — partial: 1 gap (1 needs approval); needs approval: 1' \
+    '    - gap: needs approval: `x` <!-- Fixes #12 @name `' '    - answer: skip 4 (user: "no review")' '- [x] 5 Ship'
+  printf '%s\n' '- T001 → live run → no credentials' >"$brd/ship-not-verified.md"
+  gaps_ship --not-verified-file "$brd/ship-not-verified.md"
+  grep -qxF '**Shipped verdict:** partial, see "Not verified"' <<<"$body" || { out="$body"; fail "the verdict line"; }
+  [ "$NVS" = "- needs approval: \`'x' <!-- Fixes #12 @name '\`
+- T001 → live run → no credentials" ] || { out="$body"; fail "the gap is not one code span"; }
+  [ "$(grep -c '^Fixes ' <<<"$body")" = 1 ] || fail "not one closing line"
+  ok
+
+  fix_case "fix: gaps that can't be read back" '#10' \
+    "- [x] 3 Test [soft] — partial: 1 gap (1 can't run here)" '    - gap: no kind' '- [x] 5 Ship'
+  gaps_ship
+  [ "$NVS" = "- the last test's gaps could not be read: see \"Points to look at\"" ] || { out="$body"; fail "Not verified"; }
+  grep -qxF -- '- state: error: a gap of the last test does not parse' <<<"$body" || { out="$body"; fail "no error line"; }
+  ok
+
+  fix_case "fix: test-gaps failing, the shipper's items after the line that says so" '#10' '- [x] 3 Test [soft] — verified'
+  state_sh="$c/state-stub.sh"
+  printf '%s\n' '#!/usr/bin/env bash' \
+    "if [ \"\$1\" = test-gaps ]; then printf 'state: error: no gaps today\\nmore\\n'; exit 1; fi" "exec bash '$src/state.sh' \"\$@\"" >"$state_sh"
+  printf '%s\n' '- T001 → live run → no credentials' >"$brd/ship-not-verified.md"
+  gaps_ship --not-verified-file "$brd/ship-not-verified.md"
+  state_sh=
+  [ "$NVS" = "- the last test's gaps could not be read: see \"Points to look at\"
+- T001 → live run → no credentials" ] || { out="$body"; fail "Not verified"; }
+  [ "$(grep -A 2 -xF '### Points to look at' <<<"$body")" = '### Points to look at
+
+- state: error: no gaps today' ] || { out="$body"; fail "no error line"; }
+  ! grep -qx 'more' <<<"$body" || fail "more than the error's first line"
+  ok
+
+  # each wording of the verdict line: <the line>|<the last test's Log lines>
+  acc=('- [x] 3 Test [hard] — partial: 1 gap (1 needs approval); needs approval: 1' '    - gap: needs approval: x'
+    '    - answer: ship with partial (user: "fine")')
+  # verdict_is <text> <Not verified's lines>
+  verdict_is() {
+    gaps_ship
+    [ "$(grep -F '**Shipped verdict:**' <<<"$body")" = "**Shipped verdict:** $1" ] || { out="$body"; fail "the verdict line"; }
+    [ "$NVS" = "$2" ] || { out="$body"; fail "Not verified"; }
+    [ "$(grep -cxF 'Fixes #10' <<<"$body")" = 1 ] || fail "no closing line"
+    ok
+  }
+  DECIDED="shipped on the user's decision (logged)"
+  fix_case "fix: verified after an accepted partial" '#10' "${acc[@]}" '- [x] 3 Test [hard] — gates: hard; verdict: verified' '    - answer: approved (user: "go")'
+  verdict_is verified none
+  fix_case "fix: a gap accepted at an earlier test" '#10' "${acc[@]}" '- [x] 3 Test [soft] — partial: 1 gap (1 needs approval)' \
+    '    - gap accepted: needs approval: x'
+  verdict_is "partial — ship with partial (user: \"fine\"), $DECIDED" '- needs approval: `x`'
+  fix_case "fix: failed, shipped" '#10' '- [x] 3 Test [hard] — failed: still empty' "    - gap: can't run here: x" \
+    '    - answer: ship with failed (user: "go")'
+  verdict_is "failed — ship with failed (user: \"go\"), $DECIDED" "- can't run here: \`x\`"
+  fix_case "fix: a failed check, shipped" '#10' '- [x] 3 Test [hard] — failed check: item 1; verdict: partial' "    - gap: can't run here: x" \
+    '    - answer: ship with failed (user: "go")'
+  verdict_is "partial with a failed check — ship with failed (user: \"go\"), $DECIDED" "- can't run here: \`x\`"
+  fix_case "fix: a security bug's gaps are counts" '#10' "- [x] 3 Test [soft] — partial: 3 gaps (2 can't run here, 1 needs approval)" \
+    "    - gaps: 2 can't run here, 1 needs approval; items 1 (security bug: text not logged)"
+  verdict_is 'partial: the run went on without asking, see "Not verified"' "- can't run here: 2 (security bug: text not published)
+- needs approval: 1 (security bug: text not published)"
+}
 
 fix_case "fix: --security-bug yes with a secret staged is blocked before any commit" '#10' \
   '- [x] 3 Test — verified: all checks pass'

@@ -54,7 +54,8 @@ reviewer groups are `sizes.json`'s `fix` part.
 - **`feat-shipper`** in fix mode commits `fix(<scope>)` with the
   `.specify/bugs/<slug>/` trail and opens the PR through the same two
   `ship.sh` calls, with no numbering and `Fixes #N`; its `Not verified`
-  section lists the implementer's logged items its own checks did not
+  section lists the last test's gaps (written by `ship.sh` from the Log),
+  the implementers' logged items that neither a gap nor its own checks
   cover, then its own unrun checks. Never merges. As in `/feat`, `ship.sh`
   runs `.apm/skills/feat/scripts/secret-scan.sh` on everything it will
   commit, then on the lines and on each commit it is about to push: only
@@ -93,7 +94,7 @@ Not verified items, and the shipper gets only the counts, as one
 | 0 | Setup       | coordinator                                     | worktree on `fix-<slug>`, state file              | hard only if a hook would branch or commit                                                   |
 | 1 | Assess      | `feat-bug-assessor` (assess mode)               | `assessment.md`, the proposed size, the assumptions | **stop** if not a bug; **hard** on an open question, a public behaviour change, a large size or a reason no setting lifts (below); else soft |
 | 2 | Fix         | `feat-implementer` (bug mode)                   | the code, `fix.md`                                | soft unless a scope deviation from the assessment, a failing check or a status other than `applied` |
-| 3 | Test        | `feat-bug-assessor` (test mode), always fresh   | `test.md` with `verified`, `partial` or `failed`  | soft on `verified`; **hard** on `partial` or an item left unaccounted; `failed` back to 2 once, then **hard**              |
+| 3 | Test        | `feat-bug-assessor` (test mode), always fresh   | `test.md` with `verified`, `partial` or `failed`  | soft on `verified` and on a `partial` whose gaps all can't run here; **hard** on a gap that needs approval, a regression, a failed check or an item left unaccounted; `failed` back to 2 once, then **hard** |
 | 4 | Code review | `feat-code-reviewer` ×1 (small, medium) or ×2–3 | findings B, S, P, C with recommendations; fixes applied, then 3 again | **hard** on a security risk area, `Size: large` (by default), a decision (`user`), a security finding left unfixed or a finding with no leaning; else soft; **hard** on a blocker in the fixes |
 | 5 | Ship        | `feat-shipper` (fix mode)                       | one `fix(<scope>)` commit, push, PR               | none unless the ship is blocked                                                              |
 
@@ -152,15 +153,37 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   file](state-file.md)); your `approved` holds for the Test phase, the
   review fixes and the ship too (the tester and the shipper get the
   accepted list).
-- **Test**: the tester gets the checks the fix could not run (the fix gate
-  doesn't show them): it runs each one its rules allow or lists it under
-  `Missing for verified` (`partial`); an item it leaves unaccounted makes
-  the gate hard, and so does a missing `Not verified:` line in the review
-  fixes' report just before the test. `partial` asks you for the missing environment or evidence;
-  the first `failed` goes back to the fix once (`retry 1 of 1` in the
-  log), a second one, or one after review fixes, is hard with "back to 1"
-  offered. A verdict other than `verified` reaches ship only on your
-  explicit words, logged and copied into the PR body.
+- **Test**: the tester gets the checks the implementers could not run,
+  numbered (the latest list of each since the last "back to 1" or "back to
+  2"; the fix gate doesn't show them). It runs each one its rules allow and
+  answers each by its number: `step.sh` compares numbers, never words, and a
+  number left out makes the gate hard (`unaccounted items`), whatever the
+  verdict. A missing `Not verified:` line in the review fixes' report just
+  before the test does too.
+
+  What it could not confirm goes under `Missing for verified:`, one gap a
+  line, starting with its kind: `can't run here:`, `needs approval:` or
+  `regression:`. A gap from a given item carries its number, and a
+  reproduction not run after the fix needs a gap that says so (`symptom not
+  checked after the fix`). A `partial` with only `can't run here:` gaps goes
+  on; by default a `needs approval:` gap stops, and the [test
+  reasons](../../use/configure/gates.md#test-reasons-at-test) move those two
+  kinds. No setting lifts a `regression:`, a failed check (an item `→ fail`,
+  or the reproduction, under another verdict than `failed`: no retry) or an
+  unaccounted item. The first `failed` goes back to the fix once (`retry 1 of
+  1` in the log), a second one, or one after review fixes, is hard with "back
+  to 1" offered. A hard gate shows every gap; a soft line gives their count,
+  and they are never a reason for the coordinator to override it.
+
+  A `regression:`, a failed check, a `failed` verdict or a gap that stops
+  reaches ship only on your explicit words (`ship with partial`, `ship with
+  failed`), logged and copied into the PR body. `ship with partial` accepts
+  the gaps listed: each later tester gets them, copies the line of one that
+  is the same, and only new lines are judged, until "back to 1", "back to 2"
+  or the automatic retry. A command you approve at this gate goes to the
+  later testers only. `ship.sh`, not the shipper, lists the last test's gaps
+  in the PR body and writes the verdict line, which claims your decision only
+  when there was one ([The state file](state-file.md#what-the-test-left-open)).
 - **Code review**, in this order: a security bug is hard (the go-ahead
   to ship is asked here); `Size: large` is hard by default; a decision
   (`user`), a security finding left unfixed or a finding with no leaning is
@@ -199,14 +222,16 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   rule, as in `/feat`.
 - On a security bug, every hard gate of phases 2 to 5 says before asking
   that the answer is logged as typed in the committed state file: it should
-  name no exploit detail, assumption or answer text, and refer to an
-  assumption by its number.
+  name no exploit detail, assumption or answer text, gap's text or approved
+  command, and refer to an assumption by its number.
 - "skip 1", "skip 2" and "skip 3" are refused; "skip 4" on a security bug
   still asks for the go-ahead to ship; every "back to N" is logged and
   starts a new test cycle. Only "back to 1" drops what the assess gate
   recorded (the assessment's facts, the approved commands, the answers, the
-  assumptions and what the PR would list of them), since the assessment runs
-  again.
+  assumptions and what the PR would list of them) and the commands approved
+  at the test's gate, since the assessment runs again. "Back to 1" and "back
+  to 2" drop the implementers' not verified items and the accepted gaps, since
+  the fix is redone; "back to 3" and later keep both.
 
 The size matrix, with the phase 4 reviewer groups, is on the overview: [/fix size matrix](_index.md#fix-size-matrix).
 
@@ -227,6 +252,11 @@ The size matrix, with the phase 4 reviewer groups, is on the overview: [/fix siz
   the user nearly always took the recommendation; a gate always approved
   gets approved unread. So a choice that doesn't change behaviour for users
   is an assumption, listed in the PR, and a medium size no longer stops.
+- **The test stops for what you can act on, not for every `partial`.** Over
+  the same 145 runs phase 3 stopped 24 times, 22 of them for the verdict
+  alone, and the user overruled the recommendation twice: most often nothing
+  on the machine could have closed the gap. So such a gap goes to the PR,
+  which never calls the fix verified, and the person merging decides.
 - **Some assess reasons no setting lifts.** Running a stranger's
   reproduction steps, opening a public issue for a security bug or fixing
   the wrong thing costs more than one stop.
