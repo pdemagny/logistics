@@ -32,6 +32,13 @@ stops for you.
   writes a capability map, then one brief per capability; each gets its
   own `/feat` run and PR.
 
+These task counts guide the brief's proposal; the size you confirm there
+holds for the run. Once the tasks are written, fewer than expected change
+nothing, and the run stops to propose a larger size only when there are
+more than 45 on small or more than 90 on medium. It also asks, once, when
+the plan of a small feature adds a service, permissions, exposure or a
+dependency.
+
 At any gate you can say `size large` (or small, medium): later steps use
 the new size ([Answering a gate](../run/answer-a-gate.md)).
 

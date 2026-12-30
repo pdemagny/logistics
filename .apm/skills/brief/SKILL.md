@@ -128,8 +128,9 @@ size from that number, with a one-line reason that states the estimate:
 - A new external service, new permissions, new network exposure or a new
   dependency raises small to medium. Nothing else raises a size.
 - Docs-only or text-only changes are small.
-- Between two sizes, pick the smaller: phase 5 of `/feat` checks the size
-  against the real task count.
+- Between two sizes, pick the smaller: `/feat` keeps the size the user
+  confirms, and its phase 5 proposes a larger one only when the real task
+  count is well past it (more than 45 on small, 90 on medium).
 
 ## 3. The brief
 

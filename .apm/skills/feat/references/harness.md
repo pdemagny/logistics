@@ -309,8 +309,9 @@ typed:
 **Size changes.** A size increase is always a hard gate, whichever step
 finds it (`step.sh` makes it hard): name the old and new size, why, and what
 changes in the later steps, and wait for a yes (`size <s>`); any other
-answer keeps the size. A decrease is soft: `step.sh` applies and logs it;
-mention it in the next gate summary.
+answer keeps the size. `step.sh` decides whether a declined increase is
+raised again: ask only when it prints one. It never lowers the size: only
+the user does (`size <s>`).
 
 At any gate the user may say "back to N", "skip N", "size <s>" (later
 spawns use the new size), or "stop" (the state file lets `/<skill> resume`

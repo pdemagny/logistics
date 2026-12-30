@@ -286,7 +286,9 @@ without analyze's metrics or its saved report (`reports/5-analyze.md`, no
 analyze report or no Metrics block), metrics that differ from that
 report, or not said,
 each `story.sh:` line where tasks.md and the report differ (recommend
-sending it to the tasker as an accepted fix), a size increase, unanswered
+sending it to the tasker as an accepted fix), a size increase (from the task
+count or the plan's size trigger; once declined, not asked again for the
+same reason, except after `stop` or `back to`), unanswered
 checklist items (`speckit-implement` would stop on them), and `large`.
 **Soft**: one line `Phase 5 Tasks — soft: MVP <the digest's MVP slice>;
 analyze ran. Next: phase 6 Implement`, with the first story's spawn. Last cheap

@@ -1,11 +1,10 @@
 soft
-size: medium → small
 base: same
 spawn: feat-implementer
   row: 6
   mode: story
   model: sonnet
-  effort: low
+  effort: medium
   report: @TOP@/specs/x/reports/6-US1.md
   continue: fresh
   who: US1
