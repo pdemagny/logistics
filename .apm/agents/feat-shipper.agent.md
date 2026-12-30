@@ -140,7 +140,8 @@ file's dir.
 branch, the state file `.specify/bugs/<slug>/feat-state.md`, the bug dir,
 the issue ref (if any), the conventions, `State script: <path>`, `Ship
 script: <path>`, the secret-scan script's path, the not verified items (the
-`not verified items` list of your inputs file) and `Security bug: yes | no`. The state file already reads `done
+`not verified items` list of your inputs file; the last test's gaps are not
+in it) and `Security bug: yes | no`. The state file already reads `done
 (shipping)`: it is committed as it is. Your spawn block reads `mode:
 fix`. Steps 1–7 with mode `fix` (`prepare fix`, `publish fix`):
 - Flags: no `--spec-number`; add `--security-bug '<yes|no>'` as given.
@@ -151,10 +152,16 @@ fix`. Steps 1–7 with mode `fix` (`prepare fix`, `publish fix`):
 - `Summary:`: the symptom and root cause (assessment.md), the fix
   (fix.md's summary and any deviations; with `Security bug: yes`, only the
   number of deviations, and no text of an assumption or an answer), the
-  verdict with the results of test.md's checks table, the reproduction
-  status and, unless `Security bug: yes`, its steps (status only for a
-  security bug), and the check results. The script adds the shipped verdict, the code review part, the
-  state-file link and the `Fixes` line.
+  verdict with the results of test.md's checks table (never call a
+  `partial` fix verified; with `Security bug: yes`, only the verdict and the
+  number of checks per result, never a check's name or reason from test.md),
+  the reproduction status and, unless `Security bug: yes`, its steps (status
+  only for a security bug), and the check results. The script adds the
+  shipped verdict, the code review part, the state-file link and the `Fixes`
+  line.
+- Gaps: the script lists the last test's gaps from the state file. Never
+  copy one into the notes or `ship-not-verified.md`, nor list it under `PR
+  not verified:`.
 
 **Rebase mode** (`rebase`, both workflows): you are given the worktree,
 default branch, branch, PR URL, `Lease: <sha>`, state file, `State

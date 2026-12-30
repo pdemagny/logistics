@@ -7,7 +7,7 @@ Checks:
 - bash tests/run.sh → pass
 Missing for verified: n/a
 Not verified items:
-- live run → pass
+- 1. live run → pass
 Still failing: n/a
 Would run: none
 Redacted: none

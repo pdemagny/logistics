@@ -195,7 +195,9 @@ for c in "feat|none" "feat|feat.2=soft" "feat|feat.4.small=hard feat.4.large=sof
   "fix|fix.4=hard fix.4.bugs.large=soft fix.4.judgement=hard" \
   "fix|fix.1.remediations=hard" "fix|fix.1.behaviour-change=soft" "fix|fix.1.question.small=soft" \
   "fix|fix.1.assumptions=hard fix.4.prose=soft" \
-  "fix|fix.1.medium=hard fix.1.remediations=hard fix.1.behaviour-change.small=soft fix.1.behaviour-change.large=hard fix.1.question=soft fix.1.assumptions.medium=hard fix.2=hard"; do
+  "fix|fix.1.medium=hard fix.1.remediations=hard fix.1.behaviour-change.small=soft fix.1.behaviour-change.large=hard fix.1.question=soft fix.1.assumptions.medium=hard fix.2=hard" \
+  "fix|fix.3.cant-run-here=hard" "fix|fix.3.needs-approval=soft" "fix|fix.3.needs-approval.small=soft" \
+  "fix|fix.1.question=soft fix.3.large=hard fix.3.cant-run-here.small=soft fix.3.cant-run-here.large=hard fix.3.needs-approval=soft fix.4.prose=soft"; do
   sk="${c%%|*}" val="${c#*|}"
   command rm -rf -- "$work/ig"
   if [ "$sk" = feat ]; then
@@ -239,7 +241,13 @@ for c in "feat|feat.3=maybe" "feat|fix.1=soft" "feat|feat.3=hard feat.3=hard" \
   "fix|fix.1.question.huge=soft" "fix|fix.1.question.soft" \
   "fix|fix.1.question=soft fix.1.remediations=hard" "fix|fix.1.question=soft fix.1=hard" \
   "fix|fix.1.question=soft fix.1.question=soft" "fix|fix.1.question=soft fix.1.question.large=hard" \
-  "fix|fix.1.question.large=hard fix.1.question.small=soft" "fix|fix.2=hard fix.1.question=soft"; do
+  "fix|fix.1.question.large=hard fix.1.question.small=soft" "fix|fix.2=hard fix.1.question=soft" \
+  "fix|fix.1.cant-run-here=hard" "fix|fix.2.needs-approval=soft" "fix|fix.4.cant-run-here=soft" \
+  "feat|feat.3.needs-approval=soft" "feat|feat.7.cant-run-here=hard" "fix|feat.3.cant-run-here=hard" \
+  "fix|fix.3.question=soft" "fix|fix.3.prose=soft" "fix|fix.3.needs-approval=auto" "fix|fix.3.cant-run-here.huge=hard" \
+  "fix|fix.3.needs-approval=soft fix.3.cant-run-here=hard" "fix|fix.3.cant-run-here=hard fix.3=soft" \
+  "fix|fix.3.cant-run-here=hard fix.3.cant-run-here=hard" "fix|fix.3.cant-run-here=hard fix.3.cant-run-here.large=soft" \
+  "fix|fix.3.needs-approval.large=hard fix.3.needs-approval.small=soft"; do
   sk="${c%%|*}" val="${c#*|}"
   if [ "$sk" = feat ]; then
     run init feat "$work/ib/feat-state.md" "$fx/brief.md" Branch=b Size=small 'Current phase=2 Specify' "Gates=$val"
@@ -1316,6 +1324,30 @@ expect_ok ''
 same "$work/want.md" "$f"
 ok
 
+new_case "redact-notes: the gaps' texts, their kind kept, and the commands approved at the test"
+copy fix-cycles.md rg.md
+sed -i 's/^- \[x\] back to 1 — .*$/- [x] back to 1 — SECRET/' "$f"
+printf '%s\n' '- [x] 3 Test [hard] — partial: 3 gaps (1 can'\''t run here, 1 needs approval, 1 regression); regression: 1' \
+  "    - gap: can't run here: SECRET" '    - gap accepted: needs approval: SECRET' '    - gap: regression: SECRET' '    - gap: SECRET' \
+  '    - answer: changed (user: "SECRET")' '- [x] 3 Test — approved: SECRET' \
+  '- [x] 3 Test — approved: 2 (security bug: text not logged)' \
+  '    - gaps: 1 regression; items none (security bug: text not logged)' '- [x] back to 1 — SECRET' \
+  '- [x] 3 Test [soft] — verified' '    - override: hard — SECRET' \
+  '    - answer: back to 3 (user: "SECRET")' '- [x] back to 3 — SECRET' \
+  '- [x] 3 Test [hard] — unaccounted items: a; verdict: verified' '    - answer: approved (user: "SECRET")' \
+  '- [x] 3 Test — unaccounted: a (user: "SECRET")' \
+  '- [x] 3 Test [hard] — failed: x' '    - answer: back to 2 (user: "SECRET")' '- [x] back to 2 — SECRET' \
+  '- [x] 4 implementer [hard] — design problem' '    - answer: back to 3 (user: "kept")' '- [x] back to 3 — kept' >>"$f"
+sed 's/SECRET/(security bug: text removed)/' "$f" >"$work/want.md"
+# shellcheck disable=SC2016 # the words are literal on purpose
+sed -i 's/SECRET/item 1 — a: b, `make c`: gap: d/' "$f"
+for i in 1 2; do
+  run redact-notes "$f"
+  expect_ok ''
+  same "$work/want.md" "$f"
+done
+ok
+
 new_case "tagged: answer: ship with partial is the shipped verdict"
 copy tagged-fix-retry-before-back.md sw.md
 # shellcheck disable=SC2016 # the words are literal on purpose
@@ -1326,6 +1358,161 @@ expect_ok 'partial — ship with partial (user: "it'\''s fine; $(x) `y`")'
 printf '%s\n' '- [x] back to 2 — redo' >>"$f"
 run shipped-verdict "$f"
 expect_ok 'none'
+ok
+
+# tests_log <file> <Log line>...: a /fix state file whose Log ends with them; f = it
+tests_log() {
+  copy tagged-fix-22.md "$1"
+  sed -i '/^## Log$/q' "$f"
+  shift
+  printf '%s\n' '' '- [x] 0 Setup — slug b' '- [x] 2 Fix [soft] — applied; no deviations; checks pass' "$@" >>"$f"
+}
+SOFT1=("- [x] 3 Test [soft] — partial: 1 gap (1 can't run here)" "    - gap: can't run here: item 1 — a live run, no token here")
+
+new_case "test-gaps: the last test's gaps, their item number left out"
+# shellcheck disable=SC2016 # the backticks are the gap's, not a command
+tests_log tg.md '- [x] 3 Test [hard] — partial: 2 gaps (1 can'\''t run here, 1 needs approval); needs approval: 1' \
+  "    - gap: can't run here: symptom not checked after the fix — no device" \
+  '    - gap: needs approval: item 12 — the suite, once `make up` runs: item 3 — x' \
+  '    - answer: ship with partial (user: "fine")'
+run test-gaps "$f"
+# shellcheck disable=SC2016 # the backticks are the gap's, not a command
+expect_ok "gap: can't run here: symptom not checked after the fix — no device
+gap: needs approval: the suite, once \`make up\` runs: item 3 — x"
+# a later soft line, untagged entries after it: its gaps alone
+printf '%s\n' '- [x] 4 implementer — not verified: none' "${SOFT1[@]}" \
+  '- [x] 4 implementer — not verified:' '    - gap: regression: x → y → z' '- [x] 5 Ship' >>"$f"
+run test-gaps "$f"
+expect_ok "gap: can't run here: a live run, no token here"
+printf '%s\n' '- [x] back to 3 — again' >>"$f"
+run test-gaps "$f"
+expect_ok "gap: can't run here: a live run, no token here"
+printf '%s\n' '- [x] back to 2 — again' >>"$f"
+run test-gaps "$f"
+expect_ok ''
+ok
+
+new_case "test-gaps: an accepted gap; a security bug's counts"
+tests_log ts.md "- [x] 3 Test [soft] — partial: 2 gaps (1 can't run here, 1 needs approval)" \
+  "    - gap: can't run here: a live run" '    - gap accepted: needs approval: item 2 — the suite'
+run test-gaps "$f"
+expect_ok "gap: can't run here: a live run
+gap: needs approval: the suite"
+for v in none '1, 3'; do
+  tests_log ts.md "- [x] 3 Test [hard] — partial: 13 gaps (12 can't run here, 1 regression); regression: 1" \
+    "    - gaps: 12 can't run here, 1 regression; items $v (security bug: text not logged)" '    - answer: ship with partial (user: "ok")'
+  run test-gaps "$f"
+  expect_ok "count: can't run here: 12 (security bug: text not published)
+count: regression: 1 (security bug: text not published)"
+done
+for v in "1 can't run here" "0 regression; items 1 (security bug: text not logged)" "1 SECRET; items 1 (security bug: text not logged)" \
+  "1 regression, ; items 1 (security bug: text not logged)"; do
+  tests_log ts.md '- [x] 3 Test [soft] — verified' "    - gaps: $v"
+  run test-gaps "$f"
+  expect_error "the last test's gap counts do not parse"
+done
+ok
+
+new_case "test-gaps: none, and a line that is no gap"
+tests_log tn.md '- [x] 3 Test [soft] — verified' '- [x] 5 Ship'
+run test-gaps "$f"
+expect_ok ''
+run test-gaps "$fx/fix-10-agents-report-files.md"
+expect_ok ''
+printf '%s\n' "${SOFT1[0]}" '    - gap: a live run' >>"$f"
+run test-gaps "$f"
+expect_error 'a gap of the last test does not parse'
+# a partial logged before the gaps were; a failed may list none
+run test-gaps "$fx/tagged-fix-10.md"
+expect_error 'the last test is partial and the Log lists no gap'
+tests_log tn.md '- [x] 3 Test [hard] — failed: x' '    - answer: ship with failed (user: "ok")'
+run test-gaps "$f"
+expect_ok ''
+run test-gaps
+expect_usage
+ok
+
+new_case "shipped-verdict: a partial nobody was asked about, and the others"
+tests_log sv.md "${SOFT1[@]}" '- [x] 5 Ship'
+run shipped-verdict "$f"
+expect_ok 'partial — not asked'
+printf '%s\n' '- [x] back to 4 — again' >>"$f"
+run shipped-verdict "$f"
+expect_ok 'partial — not asked'
+tests_log sv.md "${SOFT1[@]}" '    - override: hard — a look first' '    - answer: ship with partial (user: "ok")'
+run shipped-verdict "$f"
+expect_ok 'partial — ship with partial (user: "ok")'
+# an approved gate right before: the user was asked something
+tests_log sv.md '- [x] 3 Test [hard] — unaccounted items: live run; verdict: partial' '    - answer: approved (user: "ok")' \
+  '- [x] 3 Test — unaccounted: live run (user: "ok")' "${SOFT1[@]}"
+run shipped-verdict "$f"
+expect_ok 'partial'
+# only the last test counts: an accepted partial, then verified
+tests_log sv.md '- [x] 3 Test [hard] — partial: 1 gap (1 needs approval); needs approval: 1' '    - gap: needs approval: x' \
+  '    - answer: ship with partial (user: "ok")' '- [x] 3 Test [soft] — verified'
+run shipped-verdict "$f"
+expect_ok 'verified'
+tests_log sv.md '- [x] 3 Test [hard] — partial: 1 gap (1 needs approval); needs approval: 1' '    - gap: needs approval: x' \
+  '    - answer: ship with partial (user: "ok")' '- [x] 3 Test [hard] — gates: hard; verdict: verified' '    - answer: approved (user: "go")'
+run shipped-verdict "$f"
+expect_ok 'verified'
+# a last test with no verdict: test.md's, not the accepted partial's
+tests_log sv.md '- [x] 3 Test [hard] — partial: 1 gap (1 needs approval); needs approval: 1' '    - gap: needs approval: x' \
+  '    - answer: ship with partial (user: "ok")' '- [x] 3 Test [hard] — slug mismatch: x' '    - answer: approved (user: "go")'
+run shipped-verdict "$f"
+expect_ok 'none'
+ok
+
+# FR-018: a decision is claimed for the last test's own answer, or for a gap it
+# lists that the user had accepted
+ACCEPTED=('- [x] 3 Test [hard] — partial: 1 gap (1 needs approval); needs approval: 1' '    - gap: needs approval: x'
+  '    - answer: ship with partial (user: "first")')
+AGAIN=('- [x] 3 Test [soft] — partial: 1 gap (1 needs approval)' '    - gap accepted: needs approval: item 2 — x')
+new_case "shipped-verdict: on the user's decision"
+tests_log sd.md "${ACCEPTED[@]}" '- [x] 4 Code review [soft] — auto-applied B1' '- [x] 4 implementer — B1 → applied; not verified: none' "${AGAIN[@]}"
+run shipped-verdict "$f"
+expect_ok 'partial — ship with partial (user: "first")'
+printf '%s\n' '- [x] back to 3 — again' "${AGAIN[@]}" '- [x] 5 Ship' '- [x] back to 4 — again' >>"$f"
+run shipped-verdict "$f"
+expect_ok 'partial — ship with partial (user: "first")'
+# the latest such answer, then the last test's own
+tests_log sd.md "${ACCEPTED[@]}" "${ACCEPTED[@]:0:2}" '    - answer: ship with partial (user: "second")' "${AGAIN[@]}"
+run shipped-verdict "$f"
+expect_ok 'partial — ship with partial (user: "second")'
+tests_log sd.md "${ACCEPTED[@]}" '- [x] 3 Test [hard] — partial: 2 gaps (1 needs approval, 1 regression); regression: 1' "${AGAIN[1]}" \
+  '    - gap: regression: y' '    - answer: ship with partial (user: "own")'
+run shipped-verdict "$f"
+expect_ok 'partial — ship with partial (user: "own")'
+# an implementer's item that reads like an accepted gap is none
+tests_log sd.md "${ACCEPTED[@]}" "${SOFT1[@]}" '- [x] 4 implementer — not verified:' '    - gap accepted: needs approval: x'
+run shipped-verdict "$f"
+expect_ok 'partial — not asked'
+tests_log sd.md '- [x] 3 Test [hard] — failed: it says; verdict: verified' '    - answer: ship with failed (user: "ok")'
+run shipped-verdict "$f"
+expect_ok 'failed — ship with failed (user: "ok")'
+for v in partial verified; do
+  tests_log sd.md "- [x] 3 Test [hard] — failed check: item 2; verdict: $v" '    - answer: ship with failed (user: "ok")'
+  run shipped-verdict "$f"
+  expect_ok "$v with a failed check — ship with failed (user: \"ok\")"
+done
+# a security bug carries no accepted gap: only its own gate's answer counts
+COUNT='    - gaps: 1 needs approval; items 1 (security bug: text not logged)'
+tests_log sd.md "${ACCEPTED[0]}" "$COUNT" "${ACCEPTED[2]}"
+run shipped-verdict "$f"
+expect_ok 'partial — ship with partial (user: "first")'
+printf '%s\n' '- [x] 4 Code review [soft] — auto-applied B1' "${AGAIN[0]}" "$COUNT" >>"$f"
+run shipped-verdict "$f"
+expect_ok 'partial — not asked'
+ok
+
+new_case "shipped-verdict: where the verdict is on each line"
+for c in 'gates: hard; verdict: verified|verified' 'unaccounted items: a; verdict: x; verdict: partial; gates: hard|partial' \
+  'failed: it says; verdict: verified|failed' 'failed check: item 2; verdict: partial|partial with a failed check' \
+  'sections: test.md lacks Result|none'; do
+  tests_log sv.md "- [x] 3 Test [hard] — ${c%|*}"
+  run shipped-verdict "$f"
+  expect_ok "${c##*|}"
+done
 ok
 
 # --- report files ---------------------------------------------------------------

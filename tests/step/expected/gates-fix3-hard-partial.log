@@ -3,4 +3,5 @@
 - Current phase: 3 Test
 # /fix state: a reported bug
 --
-- [x] 3 Test [hard] — partial: a run on the device; gates: hard
+- [x] 3 Test [hard] — partial: 1 gap (1 needs approval); needs approval: 1; gates: hard
+    - gap: needs approval: item 1 — a live run on the device, once `make device` is allowed

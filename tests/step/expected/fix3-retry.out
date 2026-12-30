@@ -1,5 +1,6 @@
 soft
 base: same
+gaps: 1 (1 can't run here)
 spawn: feat-implementer
   row: 2
   mode: bug

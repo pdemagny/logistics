@@ -170,12 +170,13 @@ kind="" login="" number="" board_ref=""
 # The gates section's cells: " <skill>.<n>[.<reason>][.<size>]=<v> " (the size
 # reason has no reason part).
 gcells=" "
-# The phases by name, per skill (<n>:<name>), then the reasons of /fix's
-# assess and of code review (criterion: feat only), each in canonical order.
+# The phases by name, per skill (<n>:<name>), then the reasons of /fix's assess,
+# of its test and of code review (criterion: feat only), each in canonical order.
 # state.sh and step.sh hold a copy of the reasons.
 PHASES_feat="2:specify 3:plan 4:design-review 5:tasks 6:implement 7:code-review"
 PHASES_fix="1:assess 2:fix 3:test 4:code-review"
 ASSESS_REASONS="remediations behaviour-change question assumptions"
+TEST_REASONS="cant-run-here needs-approval"
 FINDING_REASONS="bugs spec standards security performance cuts readability prose disagree bug-skip judgement criterion"
 # 1 once parse_config has read a tracker section (board tracking on).
 has_tracker=0
@@ -370,6 +371,7 @@ phase_reasons() {
   reasons="size"
   [ "$1:$2" != feat:implement ] || reasons="size, design-note"
   [ "$1:$2" != fix:assess ] || reasons="size, ${ASSESS_REASONS// /, }"
+  [ "$1:$2" != fix:test ] || reasons="size, ${TEST_REASONS// /, }"
   [ "$2" = code-review ] || return 0
   for r in $FINDING_REASONS; do
     [ "$r" != criterion ] || [ "$1" = feat ] || continue
@@ -476,6 +478,8 @@ gate_reason() {
     [ "$skill:$phase" = feat:implement ] || cfg_err "$ln" "$k is a gates.feat.implement reason: $p does not take it"
   elif [[ " $ASSESS_REASONS " == *" $k "* ]]; then
     [ "$skill:$phase" = fix:assess ] || cfg_err "$ln" "$k is a gates.fix.assess reason: $p does not take it"
+  elif [[ " $TEST_REASONS " == *" $k "* ]]; then
+    [ "$skill:$phase" = fix:test ] || cfg_err "$ln" "$k is a gates.fix.test reason: $p does not take it"
   elif [ "$k" != size ]; then
     phase_reasons "$skill" "$phase"
     if is_finding_reason "$k" && { [ "$k" != criterion ] || [ "$skill" = feat ]; }; then
@@ -741,15 +745,15 @@ parse_config() {
 
 # cmd_gates <skill>: the skill's non-auto cells, canonical (phases
 # ascending; within a phase the size reason, then design-note (feat.6 only),
-# the assessment's reasons in ASSESS_REASONS order (fix.1 only) or the
-# finding reasons in FINDING_REASONS order; each a plain token, or
-# size tokens in small, medium, large order), then ` | ` and the same cells
-# by phase name.
+# the assessment's reasons in ASSESS_REASONS order (fix.1 only), the test's in
+# TEST_REASONS order (fix.3 only) or the finding reasons in FINDING_REASONS
+# order; each a plain token, or size tokens in small, medium, large order),
+# then ` | ` and the same cells by phase name.
 cmd_gates() {
   local n r z t out="" shown="" s v
   for n in 1 2 3 4 5 6 7; do
     phase_name "$1" "$n" || continue
-    for r in "" design-note $ASSESS_REASONS $FINDING_REASONS; do
+    for r in "" design-note $ASSESS_REASONS $TEST_REASONS $FINDING_REASONS; do
       for z in "" small medium large; do
         t="$1.$n${r:+.$r}${z:+.$z}"
         [[ "$gcells" == *" $t="* ]] || continue

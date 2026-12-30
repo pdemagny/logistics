@@ -1,0 +1,6 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+- [!] 3 Test — unparsable: 3-test.md: line 8 (Missing for verified) — text after a list header; reformat 1 of 1

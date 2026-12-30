@@ -6,15 +6,19 @@
 #   state.sh init fix <state file> <title> <report> [<Field>=<value>]...
 #   state.sh set <state file> <field> <value>       one header field, or title
 #   state.sh log <state file> <line>...             append Log lines
-#   state.sh redact-notes <state file>              the text of the Log's notes, assumptions
-#                                                   and answers removed, with the user's
+#   state.sh redact-notes <state file>              the text of the Log's notes, assumptions,
+#                                                   answers, gaps and commands approved at
+#                                                   /fix's test removed, with the user's
 #                                                   words that can hold it
 #   state.sh let-through <state file> [<file>:<line>: <rule>]...
 #                                                   the secret scan's listing, replaced; dropped with no hit
 #   state.sh restore-phase <state file>             Current phase: back to HEAD's
 #   state.sh cycle <state file>                     first | retry | after review fixes
 #   state.sh retry-used <state file>                yes | no
-#   state.sh shipped-verdict <state file>           <verdict>[ — <line>] | none
+#   state.sh shipped-verdict <state file>           <verdict>[ — <line>] | partial — not asked | none
+#   state.sh test-gaps <state file>                 the gaps of /fix's last test, `gap: <kind>:
+#                                                   <text>` each, or nothing; on a security
+#                                                   bug `count: <kind>: <n> (…)`
 #   state.sh phase2-mode <state file> [<3|4>]       soft <G> open|closed | hard | none
 #                                                   (<3|4>: the gate carrying the summary;
 #                                                   without it, from Size)
@@ -51,7 +55,8 @@
 # review-summary and shipped-verdict also read the gate's `    - answer:`,
 # `    - outcome:`, `    - override:` and `    - dropped:` sub-lines, which
 # run to the next `- [x] ` or `- [ ] ` entry (a soft gate's: to the next
-# gate line). Writes refuse a state file
+# gate line); shipped-verdict and test-gaps read the last test, the latest
+# tagged `3 Test` line since the latest back to 1 or 2. Writes refuse a state file
 # path that is a symlink and go through a temp file in the same dir, then
 # `mv -f`: a failed call writes nothing. Lines read from a state file, git or
 # gh are data: nothing read is evaluated.
@@ -68,7 +73,7 @@ die() { printf 'state: error: %s\n' "$1"; exit 1; }
 SYN_INIT='state.sh init feat <state file> <brief file> [<Field>=<value>]... | init fix <state file> <title> <report> [<Field>=<value>]...'
 SYN_REBASE='state.sh find rebase feat|fix <default> <branch>'
 SYN_FIND="state.sh find feat|fix | ${SYN_REBASE#state.sh }"
-SYN_ALL='state.sh <init|set|log|redact-notes|let-through|restore-phase|cycle|retry-used|shipped-verdict|phase2-mode|refused-base|review-summary|find|report-path|inputs|record|snapshot|put-back|unchanged> <arguments>'
+SYN_ALL='state.sh <init|set|log|redact-notes|let-through|restore-phase|cycle|retry-used|shipped-verdict|test-gaps|phase2-mode|refused-base|review-summary|find|report-path|inputs|record|snapshot|put-back|unchanged> <arguments>'
 usage() { printf 'state: usage: %s\n' "${1:-$SYN_ALL}"; exit 2; }
 
 FIELDS=(Branch Worktree Size Agents 'Current phase' Conventions 'Allowed Spec Kit hooks' Map Issue)
@@ -81,6 +86,7 @@ BRANCH_RE='^[A-Za-z0-9._/-]+$'
 SOFT_RE='^soft([^A-Za-z0-9_-]|$)'
 KEY_RE='^[A-Za-z0-9][A-Za-z0-9+_-]{0,63}$'
 TOKEN_RE='^[0-9a-f]{12}$'
+GAP_KINDS=("can't run here" 'needs approval' regression) # /fix's test (step.sh has them too)
 NAME_RE='^[A-Za-z0-9][A-Za-z0-9+_-]{0,63}(-[0-9]{1,2})?$'
 
 # --- arguments ------------------------------------------------------------------
@@ -111,15 +117,17 @@ valid_size() { case $1 in small | medium | large | 'not set') return 0 ;; esac; 
 # gate tokens: `<skill>.<n>[.<reason>][.<size>]=<v>` (n settable, a finding
 # reason only on the code-review gate feat.7 / fix.4, criterion only on
 # feat.7, design-note only on feat.6, the assessment's reasons only on fix.1,
-# v soft or hard), phases ascending, within a phase the size reason (no reason
-# part) then the reasons in GATE_REASONS or ASSESS_REASONS order, each one
-# plain token or size tokens in small, medium, large order, never both, each
-# once, one space between. (step.sh holds a copy of this check.)
+# the test's only on fix.3, v soft or hard), phases ascending, within a phase
+# the size reason (no reason part) then the reasons in GATE_REASONS,
+# ASSESS_REASONS or TEST_REASONS order, each one plain token or size tokens in
+# small, medium, large order, never both, each once, one space between.
+# (step.sh holds a copy of this check.)
 GATE_REASONS="bugs spec standards security performance cuts readability prose disagree bug-skip judgement criterion"
 ASSESS_REASONS="remediations behaviour-change question assumptions"
+TEST_REASONS="cant-run-here needs-approval"
 canon_gates() {
   local s=$1 v=$2 t n r z ri x zr k rank prev=-1 pplain=0 pk=-1
-  local re="^([a-z]+)\.([0-9])(\.(design-note|${GATE_REASONS// /|}|${ASSESS_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
+  local re="^([a-z]+)\.([0-9])(\.(design-note|${GATE_REASONS// /|}|${ASSESS_REASONS// /|}|${TEST_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
   [[ $v == none ]] && return 0
   [[ -n $v && $v != ' '* && $v != *' ' && $v != *'  '* ]] || return 1
   for t in $v; do
@@ -134,6 +142,12 @@ canon_gates() {
     elif [[ -n $r && " $ASSESS_REASONS " == *" $r "* ]]; then
       [[ $s:$n == fix:1 ]] || return 1
       for x in $ASSESS_REASONS; do
+        ri=$((ri + 1))
+        [[ $x != "$r" ]] || break
+      done
+    elif [[ -n $r && " $TEST_REASONS " == *" $r "* ]]; then
+      [[ $s:$n == fix:3 ]] || return 1
+      for x in $TEST_REASONS; do
         ri=$((ri + 1))
         [[ $x != "$r" ]] || break
       done
@@ -340,6 +354,20 @@ after_back_to() {
   done
 }
 
+# last_test: LT = index in G of the last test's line, the latest tagged `3
+# Test` one since the latest back to 1 or 2 (a later back to keeps the fix it
+# judged), or -1
+last_test() {
+  local i
+  LT=-1
+  for (( i = 0; i < ${#G[@]}; i++ )); do
+    case ${G[i]} in
+      '- [x] back to 1 '* | '- [x] back to 2 '*) LT=-1 ;;
+      '- [x] 3 Test — '*) if [[ -n ${GT[i]} ]]; then LT=$i; fi ;;
+    esac
+  done
+}
+
 # --- writes ---------------------------------------------------------------------
 
 cmd_init() {
@@ -518,34 +546,40 @@ cmd_log() {
   write_file "$f"
 }
 
-# assess_subs <end>: ASUBS = the sub-lines of the `1 Assess` gates, both
-# before entry <end>, as ` <index> <index> … `
-assess_subs() {
-  local i j
-  ASUBS=' '
-  for (( i = 0; i < $1; i++ )); do
-    [[ ${G[i]} == '- [x] 1 Assess — '* && -n ${GT[i]} ]] || continue
+# gate_subs <end> <head>...: GSUBS = the sub-lines of the gates with one of
+# these heads, both before entry <end>, as ` <index> <index> … `
+gate_subs() {
+  local i j head end=$1
+  shift
+  GSUBS=' '
+  for (( i = 0; i < end; i++ )); do
+    [[ -n ${GT[i]} ]] || continue
+    head=${G[i]#'- [x] '}
+    in_list "${head%%' — '*}" "$@" || continue
     sub_lines "$i"
     for j in ${SUBS[@]+"${SUBS[@]}"}; do
-      if (( j < $1 )); then ASUBS+="$j "; fi
+      if (( j < end )); then GSUBS+="$j "; fi
     done
   done
 }
 
 # redact-notes: a /fix bug found to be a security one keeps in its committed
-# state file (step.sh calls it) no text of a note, an assumption or an answer,
-# nor the user's words where they can hold one: at a `1 Assess` gate, in a
-# "back to 1" from any gate, with "no issue". Each line keeps its head, so
-# the entries, the counts and what the gates answer read as before
+# state file (step.sh calls it) no text of a note, an assumption, an answer or
+# a gap, no command approved at the test's gate, nor the user's words where
+# they can hold one: at a `1 Assess` or `3 Test` gate (the "back to" and
+# `unaccounted:` lines it logs included), in a "back to 1" from any gate, with
+# "no issue". Each line keeps its head (a gap its kind), so the entries, the
+# counts and what the gates answer read as before
 NOTE_GONE='(security bug: text removed)'
+APPROVED_N_RE='^- \[x\] 3 Test — approved: [0-9]+ \(security bug: text not logged\)$'
 cmd_redact_notes() {
   (( $# == 1 )) || usage 'state.sh redact-notes <state file>'
-  local f=$1 i k l p q hit=0 user='(user: "'
+  local f=$1 i k kind l p q hit=0 user='(user: "'
   no_symlink "$f"
   load "$f"
   log_lines
   (( LI >= 0 )) || die "$f has no ## Log"
-  assess_subs "${#G[@]}"
+  gate_subs "${#G[@]}" '1 Assess' '3 Test'
   # p, q = what stays of the line, before and after the text
   for (( i = 0; i < ${#G[@]}; i++ )); do
     k=$((LI + 1 + i))
@@ -556,11 +590,25 @@ cmd_redact_notes() {
       '- [x] 1 Assess — assumption: '*) p='- [x] 1 Assess — assumption: ' ;;
       '- [x] 1 Assess — answer: '*) p='- [x] 1 Assess — answer: ' ;;
       '- [x] back to 1 — '*) p='- [x] back to 1 — ' ;;
+      '- [x] back to 2 — '* | '- [x] back to 3 — '*)
+        # logged right under the answer it repeats
+        [[ $GSUBS == *" $((i - 1)) "* ]] || continue
+        p=${l%%' — '*}' — ' ;;
+      '- [x] 3 Test — unaccounted: '*"$user"*) p=${l%%"$user"*}$user q='")' ;;
+      '    - gap: '* | '    - gap accepted: '*)
+        p=${l%%': '*}': '
+        for kind in "${GAP_KINDS[@]}"; do
+          if [[ $l == "$p$kind: "* ]]; then p+="$kind: "; break; fi
+        done ;;
+      '- [x] 3 Test — approved: '*)
+        # a security bug's own line holds a count, no command
+        if [[ $l =~ $APPROVED_N_RE ]]; then continue; fi
+        p='- [x] 3 Test — approved: ' ;;
       '    - override: hard — '*)
-        [[ $ASUBS == *" $i "* ]] || continue
+        [[ $GSUBS == *" $i "* ]] || continue
         p='    - override: hard — ' ;;
       '    - answer: '*"$user"*)
-        [[ $l == "    - answer: back to 1 $user"* || $ASUBS == *" $i "* ]] || continue
+        [[ $l == "    - answer: back to 1 $user"* || $GSUBS == *" $i "* ]] || continue
         p=${l%%"$user"*}$user q='")' ;;
       "- [x] 1 Assess — no issue $user"*) p="- [x] 1 Assess — no issue $user" q='")' ;;
       *) continue ;;
@@ -652,29 +700,115 @@ cmd_cycle() {
   fi
 }
 
+# test_verdict <the last test's line, after its head>: TV = its verdict, ""
+# when it holds none. A leading word comes first: what follows `failed: ` is
+# the tester's text
+test_verdict() {
+  local w more=''
+  TV=
+  case $1 in
+    verified* | 'partial: '* | 'failed: '* | 'failed (retry '*) w=$1 ;;
+    'failed check: '*'; verdict: '*) w=${1##*'; verdict: '} more=' with a failed check' ;;
+    'gates: hard; verdict: '* | 'unaccounted items: '*'verdict: '*) w=${1##*'verdict: '} ;;
+    *) return 0 ;;
+  esac
+  w=${w%%[!a-z]*}
+  case $w in verified | partial | failed) TV=$w$more ;; esac
+}
+
+# test_unasked: 0 when the last test's line is soft, not overridden, and no
+# approved `3 Test` gate right before it led to it: nobody was asked
+test_unasked() {
+  local i j
+  [[ ${GT[LT]} == soft ]] || return 1
+  sub_lines "$LT"
+  for j in ${SUBS[@]+"${SUBS[@]}"}; do
+    if [[ ${G[j]} == '    - override: hard — '* ]]; then return 1; fi
+  done
+  for (( i = LT - 1; i >= 0; i-- )); do
+    [[ -n ${GT[i]} ]] || continue
+    [[ ${G[i]} == '- [x] 3 Test — '* ]] || return 0
+    sub_lines "$i"
+    for j in ${SUBS[@]+"${SUBS[@]}"}; do
+      if [[ ${G[j]} == '    - answer: approved'* ]]; then return 1; fi
+    done
+    return 0
+  done
+  return 0
+}
+
+# gap_accepted: 0 when the last test lists a gap the user had already accepted
+gap_accepted() {
+  local j
+  for (( j = LT + 1; j < ${#G[@]}; j++ )); do
+    [[ ${G[j]} == '    '* ]] || return 1
+    if [[ ${G[j]} == '    - gap accepted: '* ]]; then return 0; fi
+  done
+  return 1
+}
+
+# accepted_answer: V = the latest `ship with partial (…)` answer of a `3 Test`
+# gate before the last test, "" when there is none
+accepted_answer() {
+  local i j
+  V=
+  for (( i = LT - 1; i >= 0; i-- )); do
+    [[ -n ${GT[i]} && ${G[i]} == '- [x] 3 Test — '* ]] || continue
+    sub_lines "$i"
+    for j in ${SUBS[@]+"${SUBS[@]}"}; do
+      if [[ ${G[j]} == '    - answer: ship with partial'* ]]; then V=${G[j]#'    - answer: '}; fi
+    done
+    if [[ -n $V ]]; then return 0; fi
+  done
+}
+
 cmd_shipped_verdict() {
   one_file "$@"
-  local f=$1 i line w ship='' test='' res=''
+  local f=$1 i j line w ship='' test='' res='' asked=0
   log_lines
-  after_back_to
-  for (( i = R0; i < ${#G[@]}; i++ )); do
-    line=${G[i]}
-    case $line in
-      '- [x] ship with '?*) ship=$line ;;
-      '    - answer: ship with '?*) ship="- [x] ${line#'    - answer: '}" ;;
-      '- [x] 3 Test — '*)
-        w=${line#'- [x] 3 Test — '}
-        w=${w%%[!a-z]*}
-        case $w in verified | partial | failed) test=$w ;; esac ;;
-    esac
-  done
-  if [[ -n $ship ]]; then
-    w=${ship#'- [x] ship with '}
-    w=${w%%[!a-z]*}
-    printf '%s — %s\n' "$w" "${ship#'- [x] '}"
-    return
+  last_test
+  if (( LT >= 0 )); then
+    test_verdict "${G[LT]#'- [x] 3 Test — '}"
+    test=$TV
+    if [[ ${GT[LT]} == hard ]]; then asked=1; fi
+    sub_lines "$LT"
+    for j in ${SUBS[@]+"${SUBS[@]}"}; do
+      case ${G[j]} in
+        # a soft gate takes an answer only once overridden
+        '    - override: hard — '*) asked=1 ;;
+        '    - answer: ship with '?*) if (( asked )); then ship=${G[j]#'    - answer: '}; fi ;;
+      esac
+    done
+    # no answer there, but a gap accepted at an earlier test: that decision
+    if [[ -z $ship ]] && gap_accepted; then accepted_answer; ship=$V; fi
+    # a verified claims no decision
+    if [[ -n $test && $test != verified && -n $ship ]]; then
+      printf '%s — %s\n' "$test" "$ship"
+      return
+    fi
+    if [[ $test == partial ]] && test_unasked; then test='partial — not asked'; fi
+  else
+    after_back_to
+    for (( i = R0; i < ${#G[@]}; i++ )); do
+      line=${G[i]}
+      case $line in
+        '- [x] ship with '?*) ship=$line ;;
+        '    - answer: ship with '?*) ship="- [x] ${line#'    - answer: '}" ;;
+        '- [x] 3 Test — '*)
+          w=${line#'- [x] 3 Test — '}
+          w=${w%%[!a-z]*}
+          case $w in verified | partial | failed) test=$w ;; esac ;;
+      esac
+    done
+    if [[ -n $ship ]]; then
+      w=${ship#'- [x] ship with '}
+      w=${w%%[!a-z]*}
+      printf '%s — %s\n' "$w" "${ship#'- [x] '}"
+      return
+    fi
   fi
   if [[ -n $test ]]; then echo "$test"; return; fi
+  # a last test with no verdict: test.md's, never an earlier test's
   dir_of "$f"
   if [[ -f $D/test.md && -r $D/test.md ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
@@ -686,6 +820,50 @@ cmd_shipped_verdict() {
     done <"$D/test.md"
   fi
   if [[ -n $res ]]; then echo "$res (test.md)"; else echo none; fi
+}
+
+# test-gaps: the last test's gap sub-lines, right under its line (step.sh logs
+# them together), without the given item's number, which means nothing to the
+# PR's reader; on a security bug, how many per kind, all the Log holds. A line
+# that is no gap is an error, never left out, and so is a partial with no gap
+cmd_test_gaps() {
+  one_file "$@"
+  local j l k n part gaps=()
+  local counts_re='^    - gaps: (.+); items [0-9, a-z]+ \(security bug: text not logged\)$'
+  local item_re='^item [1-9][0-9]* — (.*)$'
+  log_lines
+  last_test
+  (( LT >= 0 )) || return 0
+  for (( j = LT + 1; j < ${#G[@]}; j++ )); do
+    l=${G[j]}
+    [[ $l == '    '* ]] || break
+    case $l in
+      '    - gap: '* | '    - gap accepted: '*) l=${l#*': '} ;;
+      '    - gaps: '*)
+        [[ $l =~ $counts_re ]] || die "the last test's gap counts do not parse"
+        split_top "${BASH_REMATCH[1]}" ', '
+        for part in "${PARTS[@]}"; do
+          n=${part%%' '*} k=${part#*' '}
+          if ! [[ $n =~ ^[1-9][0-9]*$ ]] || ! in_list "$k" "${GAP_KINDS[@]}"; then
+            die "the last test's gap counts do not parse"
+          fi
+          gaps+=("count: $k: $n (security bug: text not published)")
+        done
+        continue ;;
+      *) continue ;;
+    esac
+    case $l in
+      "can't run here: "?* | 'needs approval: '?* | 'regression: '?*) ;;
+      *) die "a gap of the last test does not parse" ;;
+    esac
+    k=${l%%: *}
+    l=${l#"$k: "}
+    if [[ $l =~ $item_re ]]; then l=${BASH_REMATCH[1]}; fi
+    gaps+=("gap: $k: $l")
+  done
+  if (( ${#gaps[@]} )); then printf '%s\n' "${gaps[@]}"; return 0; fi
+  test_verdict "${G[LT]#'- [x] 3 Test — '}"
+  if [[ $TV == partial* ]]; then die 'the last test is partial and the Log lists no gap'; fi
 }
 
 cmd_phase2_mode() {
@@ -844,9 +1022,9 @@ passed_notes() {
   for (( i = 0; i < ${#G[@]}; i++ )); do
     if [[ ${G[i]} == '- [x] back to 1 '* ]]; then b1=$i; fi
   done
-  assess_subs "$b1"
+  gate_subs "$b1" '1 Assess'
   for (( i = 0; i < ${#G[@]}; i++ )); do
-    if [[ ${G[i]} == '    - note shown: '* && $ASUBS != *" $i "* ]]; then seen_txt+=("${G[i]#'    - note shown: '}"); fi
+    if [[ ${G[i]} == '    - note shown: '* && $GSUBS != *" $i "* ]]; then seen_txt+=("${G[i]#'    - note shown: '}"); fi
   done
   for (( i = 0; i < ${#G[@]}; i++ )); do
     line=${G[i]}
@@ -1503,6 +1681,7 @@ case $sub in
   restore-phase) cmd_restore_phase "$@" ;;
   cycle | retry-used) cmd_cycle "$@" ;;
   shipped-verdict) cmd_shipped_verdict "$@" ;;
+  test-gaps) cmd_test_gaps "$@" ;;
   phase2-mode) cmd_phase2_mode "$@" ;;
   refused-base) cmd_refused_base "$@" ;;
   review-summary) cmd_review_summary "$@" ;;

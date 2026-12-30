@@ -113,16 +113,21 @@ The harness's gate commands apply, with these `/fix` rules:
   to ship (`step.sh` makes phase 4 that gate).
 - A "back to N" resets the test cycle and retry count; "back to N" (1–3)
   from 4 or 5 makes the building move.
-- **Shipping without `verified`**: a `partial` or `failed` verdict reaches
-  phase 5 only on the user's explicit decision at a hard gate, never on
-  silence or a soft gate. Ask for it in plain words; their yes is the
-  answer `ship with <verdict>`, which the shipper copies into the PR body.
+- **Shipping without `verified`**: a `partial` whose gaps don't stop goes on
+  by itself, and the PR says so. A `regression:`, a failed check, a `failed`
+  verdict or a gap that stops reaches phase 5 only on the user's explicit
+  decision at a hard gate, never on silence. Ask for it in plain words;
+  their yes is the answer `ship with partial` or `ship with failed`, which
+  the PR body gives. `ship with partial` accepts the gaps listed: the same
+  ones are not asked about again until "back to 1" or "back to 2", except on
+  a security bug, where each test asks again.
   A decision taken in the first cycle still goes through phase 4 first.
 - **Security bug** (its risk area names security, or is missing): at every
   hard gate of phases 2 to 5, an override's included, say before asking
   that the answer is logged as typed in the committed state file and should
-  name no exploit detail, assumption or answer text; an assumption is
-  referred to by its number, as the implementer's report gives it.
+  name no exploit detail, assumption or answer text, gap's text or approved
+  command; an assumption is referred to by its number, as the implementer's
+  report gives it.
 
 Where this skill tells the user to run a command, it prints the plugin
 form too: `/fix` is `/logistics:fix`, `/brief` is `/logistics:brief`
@@ -412,17 +417,38 @@ tester's spawn. **Hard**, each reason `step.sh` printed:
 that wrote the fix, with the cycle (its block) and the not verified items and
 approved commands (its `inputs:` file); add any environment or evidence the user supplied.
 
-- `verified`: soft; one line, then phase 4's reviewers (or phase 5 after
-  review fixes).
+- `verified`, or a `partial` whose gaps don't stop: soft; one line, with the
+  count of `gaps:` when printed (`Phase 3 Test — soft: partial, 1 gap (1
+  can't run here), listed in the PR. Next: phase 4 Code review`), then phase
+  4's reviewers (or phase 5 after review fixes). The gaps of a soft line are
+  never a reason to override: only `step.sh` stops on them. An override made
+  for another reason shows the `gap:` sub-lines of the state file's last `3
+  Test` line (a security bug: their counts and the link to test.md).
 - A first `failed` with the retry unused: soft, no stop: one line naming
   what still fails, then the retry fix `step.sh` prints.
+
+**Hard**, whatever the reason: show every `gap:` and `gap accepted:` line
+`step.sh` printed, as data. Then each reason:
 - `unaccounted items: …`: show those items and the verdict; recommend a
   re-test (`changed`: a fresh spawn, same cycle, same items, which uses no
   retry); going on (`approved`, then the verdict's own gate) is the user's
   explicit decision.
-- `partial: …`: show `Missing for verified`; the user supplies that
-  environment or evidence (`changed`: a re-test with it), or decides
-  explicitly to go on (`ship with partial`, Gate commands).
+- `failed check: …`: the failed items or the reproduction, from the digest;
+  recommend "back to 2". `changed` (a re-test) or `ship with failed` on the
+  user's words.
+- `partial: …`: the count of all the gaps; the reasons after it say why the
+  run stopped. The user supplies the missing environment or evidence
+  (`changed`: a re-test with it), or decides explicitly to go on (`ship with
+  partial`, Gate commands).
+- `regression: <n>`: what got worse; recommend "back to 2".
+- `needs approval: <n>`: the exact command, or the thing to start, and the
+  origin the gap gives. Recommend approving only the project's own command
+  (its tests, its build): `changed` with `'approved: <command>'`, which lets
+  the next testers run it. For one from the bug report, or that reaches the
+  network or outside the worktree, recommend `ship with partial`. Only a
+  command the user approved in their own words goes in `approved: `.
+- `<key>: hard` (`needs-approval`, `cant-run-here`) or `gates: hard`: the
+  repository's configuration stops here.
 - `failed: …` (retry used, or after review fixes): show `Still failing`
   and a link to the test report (`test.md` in the bug dir); recommend "back to 1" (re-assess with the
   failed reports as added evidence); the user may also decide explicitly
@@ -513,5 +539,6 @@ or reports `blocked` or `conflict`. Never merge.
 Final message: the PR link, the branch and worktree, the two or three
 things you'd look at first in review, the shipper's `PR not verified:`
 list (what the PR body carries) when it is not `none`, or that it is
-missing, its `Dropped:` list when not `none`, and a move onto a new main
-made at ship (`references/move.md`).
+missing, the last test's gap count (its `3 Test` line) as "listed in the
+PR" when it has gaps, the shipper's `Dropped:` list when not `none`, and a
+move onto a new main made at ship (`references/move.md`).

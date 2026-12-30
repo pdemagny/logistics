@@ -1237,27 +1237,48 @@ let_section() {
 # without let_section's lines, the scan's own output: the part secret_rule reads
 build_body() {
   local b head summary_out summary_rc=0 verdict verdict_rc=0 p pts nv phase=7 closing=Closes
+  local gaps='' gaps_rc=0 kind gap_l=() quote="'"
   if [[ $MODE == fix ]]; then phase=4 closing=Fixes; fi
   b=$SUMMARY
   if [[ $MODE == fix ]]; then
     verdict=$(bash "$V_state_script" shipped-verdict "$AD/$STATE_NAME" 2>&1) || verdict_rc=$?
     verdict=${verdict%%$'\n'*}
-    b+=$'\n'"**Shipped verdict:** $verdict"
-    if ((verdict_rc == 0)) && [[ ${verdict%% *} != verified ]]; then b+=", shipped on the user's decision (logged)"; fi
+    b+=$'\n'"**Shipped verdict:** "
+    case $verdict_rc:$verdict in
+      '0:partial — not asked') b+='partial: the run went on without asking, see "Not verified"' ;;
+      0:partial) b+='partial, see "Not verified"' ;;
+      0:*' — ship with '*) b+="$verdict, shipped on the user's decision (logged)" ;;
+      *) b+=$verdict ;;
+    esac
     b+=$'\n'
+    # the last test's gaps, whatever the shipper wrote: each text a code span,
+    # so that nothing in it is live Markdown; a security bug's are counts
+    gaps=$(bash "$V_state_script" test-gaps "$AD/$STATE_NAME" 2>&1) || gaps_rc=$?
+    if ((gaps_rc)); then
+      gap_l=("the last test's gaps could not be read: see \"Points to look at\"")
+    elif [[ -n $gaps ]]; then
+      while IFS= read -r p; do
+        if [[ $p == 'count: '* ]]; then gap_l+=("${p#count: }"); continue; fi
+        p=${p#gap: }
+        kind=${p%%: *}
+        p=${p#"$kind: "}
+        gap_l+=("$kind: \`${p//\`/$quote}\`")
+      done <<<"$gaps"
+    fi
   fi
   summary_out=$(bash "$V_state_script" review-summary "$AD/$STATE_NAME" "$phase" 2>&1) || summary_rc=$?
   b+=$'\n### Code review\n\n'$summary_out$'\n'
   pts=(${POINTS[@]+"${POINTS[@]}"})
   for p in ${OUTSIDE[@]+"${OUTSIDE[@]}"}; do pts+=("\`$p\` still names \`$OLD_REL\`"); done
   if ((verdict_rc)); then pts+=("$verdict"); fi
+  if ((gaps_rc)); then pts+=("${gaps%%$'\n'*}"); fi
   if ((summary_rc)); then pts+=("${summary_out%%$'\n'*}"); fi
   if ((${#pts[@]})); then
     b+=$'\n### Points to look at\n\n'
     for p in "${pts[@]}"; do b+="- $p"$'\n'; done
   fi
   head=$b
-  nv=(${NV_FILE[@]+"${NV_FILE[@]}"} ${NV_NOTES[@]+"${NV_NOTES[@]}"})
+  nv=(${gap_l[@]+"${gap_l[@]}"} ${NV_FILE[@]+"${NV_FILE[@]}"} ${NV_NOTES[@]+"${NV_NOTES[@]}"})
   b=$'\n### Not verified\n\n'
   if ((${#nv[@]})); then
     for p in "${nv[@]}"; do b+="- $p"$'\n'; done

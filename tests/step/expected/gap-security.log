@@ -1,0 +1,7 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+- [x] 3 Test [hard] — partial: 2 gaps (1 can't run here, 1 needs approval); needs approval: 1
+    - gaps: 1 can't run here, 1 needs approval; items 1, 2 (security bug: text not logged)

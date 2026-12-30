@@ -12,8 +12,8 @@ large feature stops after the plan, the design review, the tasks, each
 story and the code review), and code review stops on a decision it can't
 make. A `gates:` section in `.logistics.yml` at the repo root, with or
 without `tracker:`, changes that per phase, for every size or per size,
-and, after `/fix`'s assessment and at code review, per reason that would
-stop the run.
+and, after `/fix`'s assessment, after its test and at code review, per
+reason that would stop the run.
 
 ```yaml
 gates:
@@ -31,6 +31,8 @@ gates:
     assess:
       size: { medium: hard }              # stop on a medium bug too
       question: { small: soft }           # small: take the recommended answers
+    test:
+      cant-run-here: { large: hard }      # large: stop on a check that can't run here
     code-review: { prose: soft }          # the same, on one line
 ```
 
@@ -60,7 +62,7 @@ gates:
 |---|---|---|
 | `assess` | the assessment | `size`, `remediations`, `behaviour-change`, `question`, `assumptions` |
 | `fix` | the fix | `size` |
-| `test` | the test | `size` |
+| `test` | the test | `size`, `cant-run-here`, `needs-approval` |
 | `code-review` | the code review | `size` and the finding reasons below but `criterion` |
 
 Ship is no phase of the notation: it always asks.
@@ -132,6 +134,37 @@ Set one of the four new keys (all but `size`) only once every installed
 logistics that runs on the repo knows it: an older version refuses the
 whole `.logistics.yml`.
 
+### Test reasons at `test`
+
+What `/fix`'s test could not confirm is a list of gaps, each of one kind
+([the three kinds](../run/fix-a-bug.md#what-the-test-could-not-check)). These
+keys set which kinds stop the run:
+
+| Key | Matches | Default |
+|---|---|---|
+| `size` | this run's size | `soft`; `hard` stops on every test, a verified one included |
+| `cant-run-here` | a check that nothing you could approve or start would let run on this machine | `soft` |
+| `needs-approval` | a check that could run here once you approve a command or start something | `hard` |
+
+A key written `hard` stops the run with its own reason
+(`cant-run-here: hard`). A gap you accepted with `ship with partial` is not
+asked about again, whatever these keys say; only `size: hard` still stops.
+
+```yaml
+gates:
+  fix:
+    test:
+      cant-run-here: hard                 # ask even when nothing can be done here
+      needs-approval: { small: soft }     # small: go on with the check not done
+```
+
+`needs-approval: soft` never runs the command: the run goes on with the
+check not done, and the PR lists it under **Not verified**.
+
+Set `cant-run-here` or `needs-approval` only once every installed logistics
+that runs on the repo knows it: an older version refuses the whole
+`.logistics.yml`.
+
 ### Finding reasons at `code-review`
 
 A finding is **plain** (`apply` or `skip`) or a **decision**, which has a
@@ -189,6 +222,16 @@ No key reaches these. After `/fix`'s assessment, each always stops:
 - no way to fix it, or none recommended;
 - an assessment with a section missing or for another bug.
 
+After `/fix`'s test, each always stops:
+
+- something that worked before and that the fix broke or made worse (until
+  you accept it with `ship with partial`);
+- a failed check: a test that failed goes back to the fix once by itself,
+  then stops; a check that fails while the bug itself is fixed stops at
+  once. Tests already red before the fix don't count once you accepted
+  their list;
+- a check the fix could not run and that the test left out of its report.
+
 At code review, each always stops and needs its own answer (`fix <id>` or
 `leave <id>`):
 
@@ -234,6 +277,7 @@ Setup stops with `stop: origin/<default>:.logistics.yml line <n>:
 - `design-note` anywhere but `/feat`'s `implement`;
 - `remediations`, `behaviour-change`, `question` or `assumptions` anywhere
   but `/fix`'s `assess`;
+- `cant-run-here` or `needs-approval` anywhere but `/fix`'s `test`;
 - `criterion` under `fix`, an unknown phase, reason or value;
 - a reason twice, a malformed or empty flow line, reasons both on a flow
   line and below it, bad indentation.

@@ -24,7 +24,7 @@
 # base:, read:, added:, untracked, not in the diff:, diff:,
 # paraphrase:, note:, counts:, finding:, tasks:, design notes:, design
 # problem:, question:, remediation:, alternatives:, behaviour change:,
-# assumptions:, assumption:, stories:, pr:, command:, the spawn blocks (`spawn: <agent>` then two-space indented keys, the lists' one
+# assumptions:, assumption:, gaps:, gap:, gap accepted:, stories:, pr:, command:, the spawn blocks (`spawn: <agent>` then two-space indented keys, the lists' one
 # `inputs: <path>`: a spawn's lists are in that file, none when all are empty;
 # a code reviewer's `diff file:` (the review diff written to reports/) follows
 # its `diff:`, and the shipper's `ship script:` (/fix: after `security bug:`) and /fix's assess, test and
@@ -296,13 +296,15 @@ load_state() {
 # canon_gates <skill> <value>: the value is none or the skill's canonical
 # tokens, `<skill>.<n>[.<reason>][.<size>]=<v>`, finding reasons only on
 # feat.7 / fix.4 and in GATE_REASONS order, design-note only on feat.6, the
-# assessment's reasons only on fix.1 and in ASSESS_REASONS order (a copy of
-# state.sh's check: scripts can't source each other)
+# assessment's reasons only on fix.1 and in ASSESS_REASONS order, the test's
+# only on fix.3 and in TEST_REASONS order (a copy of state.sh's check: scripts
+# can't source each other)
 GATE_REASONS="bugs spec standards security performance cuts readability prose disagree bug-skip judgement criterion"
 ASSESS_REASONS="remediations behaviour-change question assumptions"
+TEST_REASONS="cant-run-here needs-approval"
 canon_gates() {
   local s=$1 v=$2 t n r z ri x zr k rank prev=-1 pplain=0 pk=-1
-  local re="^([a-z]+)\.([0-9])(\.(design-note|${GATE_REASONS// /|}|${ASSESS_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
+  local re="^([a-z]+)\.([0-9])(\.(design-note|${GATE_REASONS// /|}|${ASSESS_REASONS// /|}|${TEST_REASONS// /|}))?(\.(small|medium|large))?=(soft|hard)\$"
   [[ $v == none ]] && return 0
   [[ -n $v && $v != ' '* && $v != *' ' && $v != *'  '* ]] || return 1
   for t in $v; do
@@ -317,6 +319,12 @@ canon_gates() {
     elif [[ -n $r && " $ASSESS_REASONS " == *" $r "* ]]; then
       [[ $s:$n == fix:1 ]] || return 1
       for x in $ASSESS_REASONS; do
+        ri=$((ri + 1))
+        [[ $x != "$r" ]] || break
+      done
+    elif [[ -n $r && " $TEST_REASONS " == *" $r "* ]]; then
+      [[ $s:$n == fix:3 ]] || return 1
+      for x in $TEST_REASONS; do
         ri=$((ri + 1))
         [[ $x != "$r" ]] || break
       done
@@ -841,14 +849,17 @@ has_sub() {
   return 1
 }
 
-# back_cut [<phase>]: R0 = the first index after the latest `- [x] back to `
-# entry (/fix); with a phase, only the entries going back to it count
+# back_cut [<phase>...]: R0 = the first index after the latest `- [x] back to `
+# entry (/fix); with phases, only the entries going back to one of them count
 back_cut() {
-  local i want="- [x] back to ${1:+$1 }"
+  local i p
   R0=0
   if [[ $SKILL != fix ]]; then return 0; fi
+  (( $# )) || set -- ''
   for (( i = 0; i < ${#LG[@]}; i++ )); do
-    if [[ ${LG[i]} == "$want"* ]]; then R0=$((i + 1)); fi
+    for p in "$@"; do
+      if [[ ${LG[i]} == "- [x] back to ${p:+$p }"* ]]; then R0=$((i + 1)); fi
+    done
   done
 }
 
@@ -1180,7 +1191,7 @@ schema() {
       sk 1 0 'Skipped hooks'; sk W 1 Wrote ;;
     test)
       sk 1 1 Mode; sk 1 1 'Test report'; sk 1 1 Slug; sk 1 1 Verdict
-      sk 1 0 'Reproduction (post-fix)'; sk L 0 Checks; sk 1 1 'Missing for verified'
+      sk 1 1 'Reproduction (post-fix)'; sk L 0 Checks; sk A 1 'Missing for verified'
       sk A 1 'Not verified items'; sk 1 1 'Still failing'; sk L 0 'Would run'
       sk 1 0 Redacted; sk 1 1 Sections; sk 1 0 'Skipped hooks'; sk W 1 Wrote ;;
     shipper)
@@ -1474,6 +1485,65 @@ repro_want() {
   if [[ -z $PP ]]; then pbad "$VL" 'Repro test' "Repro test: $V" 'a trail file of the bug dir'; fi
 }
 
+# gap_split <item>: the parts of a `Missing for verified` item, `<kind>:
+# [item <n> — ]<text>`: GK its kind, GI the given item's number ("" when none),
+# GX its text; 1 when it has no known kind or no text
+GAP_KINDS=("can't run here" 'needs approval' regression)
+GAP_ITEM_RE='^item ([1-9][0-9]*) —( (.*))?$'
+GAP_SYMPTOM='symptom not checked after the fix — '
+ITEM_MISSING_RE='^[1-9][0-9]*\. .+ → missing( \(.*\))?$'
+gap_split() {
+  local k
+  GK='' GI='' GX=''
+  for k in "${GAP_KINDS[@]}"; do
+    if [[ $1 == "$k: "* ]]; then GK=$k GX=${1#"$k: "}; fi
+  done
+  [[ -n $GK ]] || return 1
+  if [[ $GX =~ $GAP_ITEM_RE ]]; then GI=${BASH_REMATCH[1]} GX=${BASH_REMATCH[3]}; fi
+  [[ $GX == *[![:space:]]* ]]
+}
+
+# gap_symptom: 0 when the gap gap_split read says that the symptom was not
+# checked after the fix, and what is missing
+gap_symptom() { [[ -z $GI && $GX == "$GAP_SYMPTOM"*[![:space:]]* ]]; }
+
+# gaps_want: the test report's gaps against its verdict, its reproduction and
+# its `missing` items (specs/035-test-gap-reasons, contracts/gates.md, Report
+# fields), from the report alone
+gaps_want() {
+  local it n k='Missing for verified' items=' ' sym=0 v
+  (( ! P_BAD )) || return 0
+  pitems "$k"
+  for it in ${IT[@]+"${IT[@]}"}; do
+    if ! gap_split "$it"; then
+      pbad "$VL" "$k" "- $it" "a gap with no kind (can't run here:, needs approval: or regression:)"
+      return 0
+    fi
+    if [[ -n $GI ]]; then items+="$GI "; fi
+    if gap_symptom; then sym=1; fi
+  done
+  n=${#IT[@]}
+  pget Verdict; v=$V
+  # read k again after another field: VL is the line pbad names
+  pget "$k"
+  if [[ $v == partial ]] && (( ! n )); then pbad "$VL" "$k" "$k: $V" 'partial with no gap'; return 0; fi
+  if [[ $v == verified ]] && (( n )); then pbad "$VL" "$k" "- ${IT[0]}" 'a gap under verified'; return 0; fi
+  pget 'Reproduction (post-fix)'; v=$V
+  pget "$k"
+  case $v in
+    skipped* | not-run*)
+      if (( ! sym )); then pbad "$VL" "$k" "$k: $V" 'the symptom was not checked and no gap says so'; return 0; fi ;;
+  esac
+  pitems 'Not verified items'
+  for it in ${IT[@]+"${IT[@]}"}; do
+    [[ $it =~ $ITEM_MISSING_RE ]] || continue
+    if [[ $items != *" ${it%%. *} "* ]]; then
+      pbad "$VL" 'Not verified items' "- $it" 'a missing item with no gap carrying its number'
+      return 0
+    fi
+  done
+}
+
 # refused_want: a `commit refused` move names the command that was refused
 refused_want() {
   local k='Refused command (rebase mode)'
@@ -1548,7 +1618,9 @@ validate() {
       pwant Mode '^test$'
       pwant Slug '^(ok|mismatch \(.*\))$'
       pwant Verdict '^(verified|partial|failed)$'
-      pitem_want 'Not verified items' '^.+ → (pass|fail|missing)( \(.*\))?$'
+      pwant 'Reproduction (post-fix)' '^(pass|fail|skipped|not-run)( .*)?$'
+      pitem_want 'Not verified items' '^[1-9][0-9]*\. .+ → (pass|fail|missing)( \(.*\))?$'
+      gaps_want
       pwant Sections '^(ok|error: .+)$' ;;
     shipper)
       pwant PR '^(https?://[^ ]+|blocked|conflict)$'
@@ -1942,6 +2014,8 @@ reformat() {
       fi
       skey from "${RP_PATH[i]}"
       skey unparsable "${RP_UR[i]}"
+      # a fresh agent rewrites the test's report: it answers the same numbers
+      if [[ $AGENT == test ]]; then test_lists; sinputs; fi
       words+=("$RPATH")
     else
       words+=("${RP_PATH[i]}")
@@ -2278,19 +2352,22 @@ enter() {
   next_step
 }
 
-# not_verified_lists: NVL = the latest not-verified list of each implementer
-# who (stories, review and ship fixes; /fix: since the latest back to), without the
-# red-run items log_who adds: no ship-time check can repeat a red run, so
-# they stay at the gate. TF_NR = the red runs not run those items count;
-# TF_PF, TF_G = the tests passed first and the guards of the count lines
+# not_verified_lists [<end>]: NVL = the latest not-verified list of each
+# implementer who before Log index <end> (stories, review and ship fixes; /fix:
+# since the latest back to 1 or 2, an identical item once), without the
+# red-run items log_who adds: neither the tester nor a ship-time check can
+# repeat a red run once the code exists, so they stay at the gate. In /fix an
+# item's number is its position in NVL, which the tester answers by. TF_NR =
+# the red runs not run those items count; TF_PF, TF_G = the tests passed first
+# and the guards of the count lines
 not_verified_lists() {
   local i h whos=() w seen it
   NVL=()
   TF_NR=0
   TF_PF=0
   TF_G=0
-  back_cut
-  for (( i = ${#LG[@]} - 1; i >= R0; i-- )); do
+  back_cut 1 2
+  for (( i = ${1:-${#LG[@]}} - 1; i >= R0; i-- )); do
     # a gate line of the same head is no who-line
     [[ -z ${LT[i]} ]] || continue
     case ${LG[i]} in
@@ -2310,10 +2387,96 @@ not_verified_lists() {
     for it in ${NV[@]+"${NV[@]}"}; do
       case $it in
         'n/a → red run of '*' → not run ('*) TF_NR=$((TF_NR + 1)) ;;
-        *) NVL+=("$it") ;;
+        *)
+          if [[ $SKILL == fix ]] && inlist "$it" ${NVL[@]+"${NVL[@]}"}; then continue; fi
+          NVL+=("$it") ;;
       esac
     done
   done
+}
+
+# accepted_gaps: AG = the gaps the user chose to ship with, `<kind>: <text>`
+# without the item's number (a position that moves between two tests), once
+# each: those listed at every `3 Test` gate answered `ship with partial` since
+# the latest back to 1, back to 2 or automatic retry. None on a security bug:
+# the Log has no text to rebuild them from
+accepted_gaps() {
+  local i j hit
+  AG=()
+  if security_bug; then return 0; fi
+  back_cut 1 2
+  for (( i = R0; i < ${#LG[@]}; i++ )); do
+    case ${LG[i]} in
+      '- [x] 3 Test — failed (retry 1 of 1)'*) AG=(); continue ;;
+      '- [x] 3 Test — '*) [[ -n ${LT[i]} ]] || continue ;;
+      *) continue ;;
+    esac
+    # any answer, not the first: a size answer can come before it
+    hit=0
+    subs_of "$i"
+    for j in ${SUBS[@]+"${SUBS[@]}"}; do
+      if [[ ${LG[j]} == '    - answer: ship with partial (user: "'* ]]; then hit=1; fi
+    done
+    (( hit )) || continue
+    for j in "${SUBS[@]}"; do
+      case ${LG[j]} in
+        '    - gap: '* | '    - gap accepted: '*) gap_split "${LG[j]#*': '}" || continue ;;
+        *) continue ;;
+      esac
+      inlist "$GK: $GX" ${AG[@]+"${AG[@]}"} || AG+=("$GK: $GX")
+    done
+  done
+}
+
+# test_lists: the /fix tester's `not verified items` and `accepted gaps` (left
+# out when none), numbered: its spawn's and its reformat's
+test_lists() {
+  local i l=()
+  not_verified_lists
+  for (( i = 0; i < ${#NVL[@]}; i++ )); do l+=("$((i + 1)). ${NVL[i]}"); done
+  slist 'not verified items' ${l[@]+"${l[@]}"}
+  l=()
+  accepted_gaps
+  for (( i = 0; i < ${#AG[@]}; i++ )); do l+=("$((i + 1)). ${AG[i]}"); done
+  if (( ${#l[@]} )); then slist 'accepted gaps' "${l[@]}"; fi
+}
+
+# uncovered: NVL = the implementers' items no gap of the last test covers (/fix:
+# ship.sh lists every gap itself). A gap's number is a position in the list of
+# its own test, so the items it names are found there and compared whole
+GAPS_ITEMS_RE='; items ([0-9, ]+) \(security bug: text not logged\)$'
+uncovered() {
+  local i j it t=-1 nums=() given covered=() uncov=()
+  if [[ $SKILL == fix ]]; then
+    back_cut 1 2
+    for (( i = R0; i < ${#LG[@]}; i++ )); do
+      if [[ -n ${LT[i]} && ${LG[i]} == '- [x] 3 Test — '* ]]; then t=$i; fi
+    done
+  fi
+  if (( t >= 0 )); then
+    for (( j = t + 1; j < ${#LG[@]}; j++ )); do
+      case ${LG[j]} in
+        '    - gap: '* | '    - gap accepted: '*) gap_split "${LG[j]#*': '}" || continue ;;
+        '    - gaps: '*)
+          [[ ${LG[j]} =~ $GAPS_ITEMS_RE ]] || continue
+          IFS=', ' read -r -a given <<<"${BASH_REMATCH[1]}"
+          nums+=(${given[@]+"${given[@]}"})
+          continue ;;
+        '    '*) continue ;;
+        *) break ;;
+      esac
+      if [[ -n $GI ]]; then nums+=("$GI"); fi
+    done
+    not_verified_lists "$t"
+    for (( i = 0; i < ${#NVL[@]}; i++ )); do
+      if inlist "$((i + 1))" ${nums[@]+"${nums[@]}"}; then covered+=("${NVL[i]}"); fi
+    done
+  fi
+  not_verified_lists
+  for it in ${NVL[@]+"${NVL[@]}"}; do
+    inlist "$it" ${covered[@]+"${covered[@]}"} || uncov+=("$it")
+  done
+  NVL=(${uncov[@]+"${uncov[@]}"})
 }
 
 # test_first_key: the shipper's `test-first:` key, one summary of the red-run
@@ -2341,7 +2504,7 @@ enter_ship() {
   spawn_row "$SHIP" "$smode" "$SHIP-ship"
   if [[ $F_HUM == on ]]; then skey 'prose rules' "$PRP"; fi
   kr_ok_key
-  not_verified_lists
+  uncovered
   slist 'not verified items' ${NVL[@]+"${NVL[@]}"}
   sinputs
   test_first_key
@@ -2362,12 +2525,15 @@ enter_ship() {
 # `1 notes — assessment` entry of an assessment that went on (data-model.md of
 # assess-reasons, What the implementer gets). An answered gate's lines replace
 # what came before its passed: line. On a security bug the Log has their counts
-# only: FA_HID=1, FA_NASM and FA_NANS, and private_lists reads the texts
+# only: FA_HID=1, FA_NASM and FA_NANS, and private_lists reads the texts.
+# FA_TCMDS = the commands approved at the test's gate, for a later tester only:
+# an approval given for a re-test is not one for a fix agent. On a security bug
+# the Log counts them and test_cmds reads them
 HID_TEXT='(security bug: text not logged)'
 HID_RE='^- \[x\] 1 Assess — assumptions: ([0-9]+), answers: ([0-9]+) \(security bug: text not logged\)$'
 fix_lists() {
-  local i in=0
-  FA_CMDS=() FA_ANS=() FA_ASM=()
+  local i in=0 tn=
+  FA_CMDS=() FA_TCMDS=() FA_ANS=() FA_ASM=()
   FA_HID=0 FA_NASM=0 FA_NANS=0
   back_cut 1
   for (( i = R0; i < ${#LG[@]}; i++ )); do
@@ -2378,6 +2544,9 @@ fix_lists() {
       '    - note: question: '*)
         if (( in )); then FA_ANS+=("${LG[i]#'    - note: question: '}"); fi ;;
       '- [x] 1 Assess — approved: '*) in=0; FA_CMDS+=("${LG[i]#'- [x] 1 Assess — approved: '}") ;;
+      '- [x] 3 Test — approved: '*)
+        in=0
+        if [[ ${LG[i]} =~ $TCMDS_RE ]]; then tn=${BASH_REMATCH[1]}; else FA_TCMDS+=("${LG[i]#'- [x] 3 Test — approved: '}"); fi ;;
       '- [x] 1 Assess — assumption: '*) in=0; FA_ASM+=("${LG[i]#'- [x] 1 Assess — assumption: '}") ;;
       '- [x] 1 Assess — answer: '*) in=0; FA_ANS+=("${LG[i]#'- [x] 1 Assess — answer: '}") ;;
       '    - passed: '*) FA_ANS=() FA_ASM=() FA_HID=0 ;;
@@ -2388,6 +2557,45 @@ fix_lists() {
         fi ;;
     esac
   done
+  if [[ -n $tn ]]; then test_cmds "$tn"; fi
+}
+
+# test_cmds <n>: FA_TCMDS = the commands approved at a security bug's test
+# gate, from reports/3-approved.in.md (one per line after `state.sh inputs`'s
+# own), which must hold the <n> the Log counts: anything else approves none,
+# with no error, and the gap they would close stops the run again
+TCMDS_RE='^- \[x\] 3 Test — approved: ([0-9]+) \(security bug: text not logged\)$'
+test_cmds() {
+  local f=$SFDIR/reports/3-approved.in.md line first=1 l=()
+  FA_TCMDS=()
+  if [[ -L $SFDIR/reports || -L $f || ! -f $f || ! -r $f ]]; then return 0; fi
+  while IFS= read -r line || [[ -n $line ]]; do
+    if (( first )); then
+      first=0
+      [[ $line == "$IN_HDR" ]] || return 0
+      continue
+    fi
+    l+=("$line")
+  done <"$f"
+  if [[ ${#l[@]} == "$1" ]]; then FA_TCMDS=(${l[@]+"${l[@]}"}); fi
+}
+
+# test_approve: the commands approved at the test's gate (A_APPROVED), one Log
+# line each; on a security bug all of them since the latest back to 1 go to the
+# private file, before the Log line that counts them
+test_approve() {
+  local a l
+  (( ${#A_APPROVED[@]} )) || return 0
+  if ! security_bug; then
+    for a in "${A_APPROVED[@]}"; do qlog "- [x] 3 Test — approved: $a"; done
+    return 0
+  fi
+  fix_lists
+  l=(${FA_TCMDS[@]+"${FA_TCMDS[@]}"})
+  for a in "${A_APPROVED[@]}"; do clean "$a"; l+=("$C"); done
+  st report-path "$SF" 3-approved
+  st inputs -- "$SF" "${ST%/*}/3-approved.md" "${l[@]}"
+  qlog "- [x] 3 Test — approved: ${#l[@]} $HID_TEXT"
 }
 
 # private_write: reports/1-answers.in.md, a security bug's assumptions kept
@@ -2724,8 +2932,8 @@ next_step() {
       if [[ $WHO_HEAD == '5 implementer' ]]; then ST='after review fixes'; fi
       skey cycle "$ST"
       kr_ok_key
-      slist 'not verified items' ${NV[@]+"${NV[@]}"}
-      slist 'approved commands' ${FA_CMDS[@]+"${FA_CMDS[@]}"}
+      test_lists
+      slist 'approved commands' ${FA_CMDS[@]+"${FA_CMDS[@]}"} ${FA_TCMDS[@]+"${FA_TCMDS[@]}"}
       sinputs
       skey 'trail script' "$SDIR/trail.sh"
       bline 3 "$RPATH" ;;
@@ -2735,15 +2943,11 @@ next_step() {
   esac
 }
 
-# latest_who: NV = the latest /fix implementer list since the latest back to,
-# for the phase 3 tester: without the red-run items, each `red run of <test>
-# → not run (…)` (who_items already leaves the count lines out):
-# a red run can't be repeated once the fix exists (the code review judges
-# them; the shipper gets their counts, not_verified_lists). WHO_HEAD = that
-# line's head ("" when there is none)
+# latest_who: WHO_HEAD = the head of the latest /fix implementer line since the
+# latest back to ("" when there is none)
 latest_who() {
-  local i it kept=()
-  NV=() WHO_HEAD=
+  local i
+  WHO_HEAD=
   back_cut
   for (( i = ${#LG[@]} - 1; i >= R0; i-- )); do
     [[ -z ${LT[i]} ]] || continue
@@ -2751,14 +2955,6 @@ latest_who() {
       '- [x] 2 implementer — '* | '- [x] 4 implementer — '* | '- [x] 5 implementer — '*)
         head_of "$i"
         WHO_HEAD=$HD
-        who_items "$i"
-        for it in ${NV[@]+"${NV[@]}"}; do
-          case $it in
-            'n/a → red run of '*' → not run ('*) ;;
-            *) kept+=("$it") ;;
-          esac
-        done
-        NV=(${kept[@]+"${kept[@]}"})
         return 0 ;;
     esac
   done
@@ -5359,20 +5555,20 @@ has_tracker_key() {
   return 1
 }
 
-# assess_key <key> [<reason when the default stops>]: what a key's cell for the
-# proposed size does with a match: soft nothing, auto the reason if there is
+# key_reason <n> <size> <key> [<reason when the default stops>]: what gate n's
+# cell of a key does with a match: soft nothing, auto the reason if there is
 # one, hard that reason and `<key>: hard`. It never sets SOFTENED: only a size
 # cell marks the soft line
-assess_key() {
-  reason_cell "$1" 1 "$AS_SIZE"
-  case $RCL in
-    soft) ;;
-    hard)
-      if [[ -n ${2-} ]]; then reason "$2"; fi
-      reason "$1: hard" ;;
-    *) if [[ -n ${2-} ]]; then reason "$2"; fi ;;
-  esac
+key_reason() {
+  reason_cell "$3" "$1" "$2"
+  [[ $RCL != soft ]] || return 0
+  if [[ -n ${4-} ]]; then reason "$4"; fi
+  if [[ $RCL == hard ]]; then reason "$3: hard"; fi
 }
+
+# assess_key <key> [<reason when the default stops>]: key_reason at the
+# assessment, for the proposed size
+assess_key() { key_reason 1 "$AS_SIZE" "$@"; }
 
 # assess_reasons: the reasons of the assessment assess_read read
 # (contracts/gates.md of assess-reasons, Reasons). A plain reason call reads no
@@ -5465,38 +5661,145 @@ TR_GATES=0
 # tr_hard: the reason gates: hard on a hard 3 Test gate when TR_GATES is 1
 tr_hard() { if (( TR_GATES )); then reason 'gates: hard'; fi; }
 
-# test_rows <cycle> <retry-used>: the parsed test report's verdict rows; with
-# TR_GATES 1 (dec_fix_3, fix.3 hard: research R10 of configurable-gates) a
-# soft row is the hard gate `gates: hard; verdict: <v>`, a hard one ends
-# with gates: hard; an answer re-runs them with TR_GATES 0
+# gaps_read: the parsed test report's gaps, control characters as spaces, the
+# symptom one first, an identical one once: G_L = their lines, G_P = the key of
+# each (`gap accepted` when the user already chose to ship with it, else `gap`),
+# G_N = how many per kind (GAP_KINDS' order), G_COUNT = `<n> <kind>, …`, G_W =
+# the new ones per kind: only those are judged
+G_L=() G_P=() G_N=(0 0 0) G_W=(0 0 0) G_COUNT=''
+gaps_read() {
+  local it k p first=() others=()
+  G_L=() G_P=() G_N=(0 0 0) G_W=(0 0 0) G_COUNT=''
+  accepted_gaps
+  pitems 'Missing for verified'
+  for it in ${IT[@]+"${IT[@]}"}; do
+    clean "$it"
+    if inlist "$C" ${first[@]+"${first[@]}"} ${others[@]+"${others[@]}"}; then continue; fi
+    gap_split "$C" || continue
+    if gap_symptom; then first+=("$C"); else others+=("$C"); fi
+  done
+  G_L=(${first[@]+"${first[@]}"} ${others[@]+"${others[@]}"})
+  for it in ${G_L[@]+"${G_L[@]}"}; do
+    gap_split "$it"
+    p=gap
+    if inlist "$GK: $GX" ${AG[@]+"${AG[@]}"}; then p='gap accepted'; fi
+    G_P+=("$p")
+    for (( k = 0; k < 3; k++ )); do
+      [[ $GK == "${GAP_KINDS[k]}" ]] || continue
+      G_N[k]=$((G_N[k] + 1))
+      if [[ $p == gap ]]; then G_W[k]=$((G_W[k] + 1)); fi
+    done
+  done
+  for (( k = 0; k < 3; k++ )); do
+    if (( G_N[k] )); then G_COUNT+="${G_COUNT:+, }${G_N[k]} ${GAP_KINDS[k]}"; fi
+  done
+}
+
+# gaps_log: the gaps as sub-lines of the `3 Test` line just logged; on a
+# security bug one line, their counts and the given items they come from
+gaps_log() {
+  local i nums=()
+  (( ${#G_L[@]} )) || return 0
+  if security_bug; then
+    for i in "${G_L[@]}"; do
+      gap_split "$i"
+      if [[ -n $GI ]] && ! inlist "$GI" ${nums[@]+"${nums[@]}"}; then nums+=("$GI"); fi
+    done
+    J=none
+    if (( ${#nums[@]} )); then comma "${nums[@]}"; fi
+    qlog "    - gaps: $G_COUNT; items $J $HID_TEXT"
+    return 0
+  fi
+  for (( i = 0; i < ${#G_L[@]}; i++ )); do qlog "    - ${G_P[i]}: ${G_L[i]}"; done
+}
+
+# gaps_out <hard|soft>: their count, and at a hard gate each of them
+gaps_out() {
+  local i
+  (( ${#G_L[@]} )) || return 0
+  out 17 "gaps: ${#G_L[@]} ($G_COUNT)"
+  [[ $1 == hard ]] || return 0
+  for (( i = 0; i < ${#G_L[@]}; i++ )); do out 17 "${G_P[i]}: ${G_L[i]}"; done
+}
+
+# test_hard: the hard `3 Test` gate of the reasons so far, with its gaps
+test_hard() { hard_gate '3 Test'; gaps_log; gaps_out hard; }
+
+# test_soft <text>: the soft `3 Test` line, with its gaps
+test_soft() {
+  VERDICT=soft
+  qlog "- [x] 3 Test [soft] — $1"
+  gaps_log
+  gaps_out soft
+}
+
+# failed_checks: FK = the parsed test report's failed checks, by number only
+# (`item 2`, `items 2, 3`, `reproduction`), "" when none: a given item `→ fail`,
+# unless known red on a list the user accepted, or the reproduction `fail`
+ITEM_FAIL_RE='^([1-9][0-9]*)\. .+ → fail( \(.*\))?$'
+failed_checks() {
+  local it n nums=()
+  FK=
+  pitems 'Not verified items'
+  kr_list
+  for it in ${IT[@]+"${IT[@]}"}; do
+    [[ $it =~ $ITEM_FAIL_RE ]] || continue
+    n=${BASH_REMATCH[1]}
+    if (( KR_OK )) && kr_item "$it"; then continue; fi
+    inlist "$n" ${nums[@]+"${nums[@]}"} || nums+=("$n")
+  done
+  if (( ${#nums[@]} )); then
+    comma "${nums[@]}"
+    FK="item $J"
+    if (( ${#nums[@]} > 1 )); then FK="items $J"; fi
+  fi
+  pget 'Reproduction (post-fix)'
+  if [[ $V == fail || $V == 'fail '* ]]; then FK+="${FK:+, }reproduction"; fi
+}
+
+# test_rows <cycle> <retry-used>: the parsed test report's verdict rows (its
+# gaps read, gaps_read); with TR_GATES 1 (dec_fix_3, fix.3 hard: research R10
+# of configurable-gates) a soft verified or failed row is the hard gate `gates:
+# hard; verdict: <v>`, any other ends with gates: hard; an answer re-runs them
+# with TR_GATES 0
 test_rows() {
-  local v
+  local v next=4
+  if [[ $1 == 'after review fixes' ]]; then next=5; fi
   pget Verdict
   case $V in
-    verified)
-      if (( TR_GATES )); then
-        reason 'gates: hard; verdict: verified'
-        hard_gate '3 Test'
-        return 0
+    verified | partial)
+      v=$V
+      failed_checks
+      if [[ -n $FK ]]; then reason "failed check: $FK; verdict: $v"; fi
+      if [[ $v == partial ]]; then
+        v="partial: ${#G_L[@]} gap"
+        if (( ${#G_L[@]} > 1 )); then v+=s; fi
+        v+=" ($G_COUNT)"
+        # a gap already accepted is not judged; no key reaches a regression
+        if (( G_W[2] )); then reason "regression: ${G_W[2]}"; fi
+        size_col
+        if (( G_W[1] )); then key_reason 3 "$SC" needs-approval "needs approval: ${G_W[1]}"; fi
+        if (( G_W[0] )); then key_reason 3 "$SC" cant-run-here; fi
+        if [[ -z $FK ]] && (( ${#REASONS[@]} + TR_GATES )); then REASONS=("$v" ${REASONS[@]+"${REASONS[@]}"}); fi
       fi
-      VERDICT=soft
-      qlog '- [x] 3 Test [soft] — verified'
-      if [[ $1 == 'after review fixes' ]]; then enter 5; else enter 4; fi ;;
-    partial)
-      pget 'Missing for verified'
-      reason "partial: $V"
-      tr_hard
-      hard_gate '3 Test' ;;
+      if (( ${#REASONS[@]} )); then
+        tr_hard
+      # a verified only: a partial or a failed check has its reason by now
+      elif (( TR_GATES )); then
+        reason 'gates: hard; verdict: verified'
+      fi
+      if (( ${#REASONS[@]} )); then test_hard; return 0; fi
+      test_soft "$v"
+      enter "$next" ;;
     failed)
       pget 'Still failing'
       v=$V
       if [[ $1 == first && $2 == no ]]; then
         if (( TR_GATES )); then
           reason 'gates: hard; verdict: failed'
-          hard_gate '3 Test'
+          test_hard
         else
-          VERDICT=soft
-          qlog "- [x] 3 Test [soft] — failed (retry 1 of 1): $v; retry fix"
+          test_soft "failed (retry 1 of 1): $v; retry fix"
           pget 'Test report'
           TEST_REPORT=$V
           enter 2
@@ -5504,27 +5807,26 @@ test_rows() {
       else
         reason "failed: $v"
         tr_hard
-        hard_gate '3 Test'
+        test_hard
       fi ;;
   esac
 }
 
-# unaccounted: UA = the given not-verified items the test report leaves out
+# unaccounted: UA = the checks of the given not-verified items (test_lists)
+# whose number the test report answers on no line, whatever its words
 unaccounted() {
-  local g c it hit given=()
+  local i c it hit
   UA=()
-  latest_who
-  given=(${NV[@]+"${NV[@]}"})
-  pget 'Not verified items'
+  not_verified_lists
   pitems 'Not verified items'
-  for g in ${given[@]+"${given[@]}"}; do
-    c=${g#*' → '}
-    c=${c%' → '*}
+  for (( i = 0; i < ${#NVL[@]}; i++ )); do
     hit=0
     for it in ${IT[@]+"${IT[@]}"}; do
-      if [[ ${it%' → '*} == "$c" ]]; then hit=1; fi
+      if [[ $it == "$((i + 1)). "* ]]; then hit=1; fi
     done
-    (( hit )) || UA+=("$c")
+    (( ! hit )) || continue
+    c=${NVL[i]#*' → '}
+    UA+=("${c%' → '*}")
   done
 }
 
@@ -5536,6 +5838,7 @@ dec_fix_3() {
   gate_cfg 3 "$SC"
   if [[ $GC == hard ]]; then TR_GATES=1; fi
   if reparse 0 test; then
+    gaps_read
     pget Sections; if [[ $V == error:* ]]; then reason "sections: ${V#error: }"; fi
     pget Slug; if [[ $V == mismatch* ]]; then v=${V#mismatch (}; reason "slug mismatch: ${v%)}"; fi
     if (( ! ${#REASONS[@]} )); then
@@ -5562,7 +5865,7 @@ dec_fix_3() {
     if (( ! ${#REASONS[@]} )); then test_rows "$cyc" "$ru"; answer_call 3; return 0; fi
   fi
   tr_hard
-  hard_gate '3 Test'
+  test_hard
   answer_call 3
 }
 
@@ -5638,18 +5941,23 @@ answer_valid() {
       case $SKILL:$OG_TOKEN in
         feat:2 | feat:3 | feat:4 | feat:5 | feat:6 | feat:7-fixes | feat:8-fixes | *:move) ;;
         feat:8 | fix:5) [[ $rest == "$SCAN_GATE" ]] || { refuse "changed is not valid at $OG_HEAD"; return 1; } ;;
-        fix:3) [[ $rest == 'partial: '* || $rest == 'unaccounted items: '* ]] || { refuse "changed is not valid at $OG_HEAD"; return 1; } ;;
+        fix:3) [[ $rest == 'partial: '* || $rest == 'failed check: '* || $rest == 'unaccounted items: '* ]] || { refuse "changed is not valid at $OG_HEAD"; return 1; } ;;
         *) refuse "changed is not valid at $OG_HEAD"; return 1 ;;
       esac ;;
     picked*) (( review )) || { refuse "picked is not valid at $OG_HEAD"; return 1; } ;;
     stay) [[ $OG_TOKEN == move && ( $rest == 'undone ('*' → '*')' || $rest == 'commit refused ('*' → '*')' ) ]] || { refuse "stay is not valid at $OG_HEAD"; return 1; } ;;
     'ship with partial' | 'ship with failed')
-      [[ $SKILL:$OG_TOKEN == fix:3 && $rest == "${MAIN#ship with }: "* ]] || { refuse "$MAIN is not valid at $OG_HEAD"; return 1; } ;;
+      # a failed check is no gap to accept: only `ship with failed` ships it
+      case $SKILL:$OG_TOKEN:$MAIN:$rest in
+        'fix:3:ship with partial:partial: '* | 'fix:3:ship with failed:failed: '* | 'fix:3:ship with failed:failed check: '*) ;;
+        *) refuse "$MAIN is not valid at $OG_HEAD"; return 1 ;;
+      esac ;;
     approved)
-      if [[ $SKILL:$OG_TOKEN == fix:3 ]] && [[ $rest == 'partial: '* || $rest == 'failed: '* ]]; then
-        refuse "approved is not valid at $OG_HEAD: answer ship with ${rest%%:*}, changed or back to"
-        return 1
-      fi ;;
+      case $SKILL:$OG_TOKEN:$rest in
+        'fix:3:partial: '*) refuse "approved is not valid at $OG_HEAD: answer ship with partial, changed or back to"; return 1 ;;
+        'fix:3:failed check: '*) refuse "approved is not valid at $OG_HEAD: answer ship with failed, changed or back to"; return 1 ;;
+        'fix:3:failed: '*) refuse "approved is not valid at $OG_HEAD: answer ship with failed or back to"; return 1 ;;
+      esac ;;
     'back to')
       if [[ $SKILL == fix ]]; then lo=1; fi
       if (( MAIN_N < lo )) || { [[ -n $OG_N ]] && (( MAIN_N > OG_N )); }; then
@@ -5697,6 +6005,12 @@ do_answer() {
       return 0
     fi
     if [[ $SKILL:$tok:$MAIN == fix:1:approved ]]; then assess_answers || return 0; fi
+    # a gate opened before the report's format changed: its verdict rows can't
+    # be read again
+    if [[ $SKILL:$tok:$MAIN == fix:3:approved ]] && (( ${RP_BAD[0]:-0} )); then
+      refuse "the test report does not parse (${RP_UR[0]}): answer changed, back to 3 or stop"
+      return 0
+    fi
   else
     for f in ${A_REPORTS[@]+"${A_REPORTS[@]}"}; do
       RP_PATH+=("$f") RP_NEW+=(0) RP_BAD+=(0) RP_UR+=('') RP_TEXT+=('')
@@ -5852,13 +6166,18 @@ apply_answer() {
       fi ;;
     fix:2) enter 3 ;;
     fix:3)
-      if [[ $MAIN == changed ]]; then enter 3; return 0; fi
+      if [[ $MAIN == changed ]]; then
+        test_approve
+        enter 3
+        return 0
+      fi
       if [[ $rest == 'unaccounted items: '* ]]; then
         s=${rest#'unaccounted items: '}
         s=${s%'; verdict: '*}
         qlog "- [x] 3 Test — unaccounted: $s (user: \"$1\")"
       fi
       reparse 0 test || die "the test report did not parse"
+      gaps_read
       # the verdict's row: a soft one is this call's `answered`; a hard
       # one (partial, failed) is a new gate with its own answer call
       test_rows "$CYC_A" "$RU"
@@ -6169,8 +6488,8 @@ do_resume() {
 }
 
 # show_gate: the open gate (OG) as its decision printed it: hard:, its
-# reasons from the Log line, its design problem: lines or an assessment's
-# lines (assess_out), and its answer call
+# reasons from the Log line, its design problem: lines, an assessment's lines
+# (assess_out) or a test's gaps (gaps_out), and its answer call
 # (the record's, when it is this gate's; else no such line, and the token
 # alone, enough for back to and stop)
 show_gate() {
@@ -6186,7 +6505,7 @@ show_gate() {
     # call's token shows the record is this gate's
     case $l in
       'design problem: '* | 'question: '* | 'remediation: '* | 'alternatives: '* \
-        | 'behaviour change: '* | 'assumptions: '* | 'assumption: '* \
+        | 'behaviour change: '* | 'assumptions: '* | 'assumption: '* | 'gaps: '* | 'gap: '* | 'gap accepted: '* \
         | 'permission rule: '* | 'refused command: '*) dp+=("$l") ;;
     esac
     [[ $l == "answer call:$TAB"* ]] || continue

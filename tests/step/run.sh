@@ -180,7 +180,7 @@ case_log() {
 inputs_check() {
   local line rep='' p f
   INS=''
-  if grep -Eq '^  (apply|instructions|secret hits|failures|rejected|accepted sec|approved commands|answers|assumptions|not verified items):|^  story\.sh output' <<<"$out"; then
+  if grep -Eq '^  (apply|instructions|secret hits|failures|rejected|accepted sec|approved commands|answers|assumptions|not verified items|accepted gaps):|^  story\.sh output' <<<"$out"; then
     fail "$1: stdout still holds a list line"
   fi
   while IFS= read -r line; do
@@ -1255,7 +1255,7 @@ run fix "$sf" "${CALL[@]}" 'answer: changed (user: "use test-token")'
 put_fixes fix-fail 5-fixes
 run fix "$sf" 5-fixes "$R"
 spawned feat-bug-assessor
-grep -qxF '  - n/a → live run → no credentials' "$rd/3-test.in.md" || fail "the tester does not get the ship fixes' list"
+grep -qxF '  - 1. n/a → live run → no credentials' "$rd/3-test.in.md" || fail "the tester does not get the ship fixes' list"
 put bug-assessor/test-failed 3-test
 run fix "$sf" 3 "$R"
 [ "$(head -n 1 <<<"$out")" = 'hard:' ] || fail "a failed test after the ship fixes is not hard"
@@ -3081,7 +3081,7 @@ done
 # R15: every Log line step.sh wrote in a golden or a full run is a tagged
 # gate line or one of the untagged records
 current="tags: gate lines tagged, records not"
-records='^- \[x\] (0 Setup — |6 US[0-9]+ — |[245] implementer — |7 review fixes — |8 ship fixes — |1 notes — assessment: [0-9]+$|6 notes — US[0-9]+: [0-9]+$|7 notes — review fixes: [0-9]+$|8 notes — ship fixes: [0-9]+$|(4 notes — review|5 notes — ship) fixes: [0-9]+( \(security bug: text not logged\))?$|3 Plan — (merged with 4|amended)|[58] Ship$|size (small|medium|large) — was |back to [0-9] — |1 Assess — (stopped|approved|assumption|answer|security): |1 Assess — assumptions: [0-9]+, answers: [0-9]+ \(security bug: text not logged\)$|3 Test — unaccounted: |4 Code review — ship go-ahead |move — |known red — (on [0-9a-f@A-Z]+ \([^)]+\):|accepted on ))'
+records='^- \[x\] (0 Setup — |6 US[0-9]+ — |[245] implementer — |7 review fixes — |8 ship fixes — |1 notes — assessment: [0-9]+$|6 notes — US[0-9]+: [0-9]+$|7 notes — review fixes: [0-9]+$|8 notes — ship fixes: [0-9]+$|(4 notes — review|5 notes — ship) fixes: [0-9]+( \(security bug: text not logged\))?$|3 Plan — (merged with 4|amended)|[58] Ship$|size (small|medium|large) — was |back to [0-9] — |1 Assess — (stopped|approved|assumption|answer|security): |1 Assess — assumptions: [0-9]+, answers: [0-9]+ \(security bug: text not logged\)$|3 Test — (unaccounted|approved): |4 Code review — ship go-ahead |move — |known red — (on [0-9a-f@A-Z]+ \([^)]+\):|accepted on ))'
 for f in "$ex"/*.log "$fx"/logs/full-*.md; do
   bad="$(grep '^- \[x\] ' "$f" | grep -vE '^- \[x\] [^—]* \[(soft|hard)\] — ' | grep -vE "$records" || true)"
   [ -z "$bad" ] || fail "${f##*/}: an untagged line that is no record: ${bad%%$'\n'*}"
@@ -6241,7 +6241,7 @@ S log '- [x] 2 implementer — not verified:' '    - n/a → live run → no cre
 run resume "$sf"
 [ "$rc" = 0 ] || fail "exit $rc"
 inputs_check tdd-fix3-old-line
-grep -qF '  - n/a → live run → no credentials' <<<"$INS" || fail "the tester's list lacks the report's own item"
+grep -qF '  - 1. n/a → live run → no credentials' <<<"$INS" || fail "the tester's list lacks the report's own item"
 ! grep -qF 'passed first' <<<"$INS" || fail "the tester's list holds the old count line"
 put bug-assessor/test-verified 3-test
 run fix "$sf" 3 "$R"
@@ -6526,7 +6526,7 @@ grep -qxF "$TFL" "$sf" || fail "no count sub-line"
 [ "$(grep -c '^    - n/a → red run of ' "$sf")" = 0 ] || fail "a red-run sub-line for a passed first test"
 # the phase 3 tester's list leaves the count sub-line out: it names no test to
 # run, so the tester could only call it missing (issue #146, B1)
-grep -qF '  - n/a → live run → no credentials' <<<"$INS" || fail "the tester's list lacks the report's own item"
+grep -qF '  - 1. n/a → live run → no credentials' <<<"$INS" || fail "the tester's list lacks the report's own item"
 ! grep -qF 'passed first' <<<"$INS" || fail "the tester's list holds the count sub-line"
 # and a tester report without it is verified, not unaccounted
 put bug-assessor/test-verified 3-test
@@ -7269,6 +7269,806 @@ run feat "$sf" "${CALL[@]}"
 check putback-resume 0
 relocked
 logged 1
+
+# --- the kinds of gap after /fix's test (specs/035-test-gap-reasons) -----------------------------
+# The fixture test-partial has one `needs approval:` gap, for the given item 1;
+# a sed on it makes the other reports.
+
+NV1=('- [x] 2 implementer — not verified:' '    - n/a → live run → no credentials'
+  '- [x] 2 Fix [soft] — applied; no deviations; checks pass')
+# gap_at <name> [<Log line>...]: a run at 3 Test, one item given by default
+gap_at() {
+  fix_at "$1" '3 Test'
+  shift
+  (($#)) || set -- "${NV1[@]}"
+  S log "$@"
+}
+# gap_test <sed script> [<report key>]: test-partial so changed, then its boundary
+gap_test() {
+  put bug-assessor/test-partial "${2:-3-test}"
+  sed -i -e "$1" "$R"
+  run fix "$sf" 3 "$R"
+  [ "$rc" = 0 ] || fail "exit $rc"
+}
+CANT="s/^- needs approval:/- can't run here:/"
+NO_REPRO='s/^Reproduction (post-fix): .*/Reproduction (post-fix): not-run — no device/'
+
+# FR-004: each broken report, one reformat turn with the numbered items, then
+# the gate: <sed script>|<Key, a regex>|<why, empty for a missing line>
+broken=(
+  's/^Missing for verified:$/Missing for verified: a run on the device/;/^- needs approval:/d|Missing for verified|text after a list header'
+  "s/^- needs approval: /- /|Missing for verified|a gap with no kind (can't run here:, needs approval: or regression:)"
+  "s/^- needs approval:/- not possible:/|Missing for verified|a gap with no kind (can't run here:, needs approval: or regression:)"
+  "s/^- needs approval: .*/- needs approval: item 1 — /|Missing for verified|a gap with no kind (can't run here:, needs approval: or regression:)"
+  's/^Missing for verified:$/Missing for verified: none/;/^- needs approval:/d|Missing for verified|partial with no gap'
+  's/^Verdict: partial$/Verdict: verified/|Missing for verified|a gap under verified'
+  "$NO_REPRO|Missing for verified|the symptom was not checked and no gap says so"
+  's/^Reproduction (post-fix): .*/Reproduction (post-fix): skipped/|Missing for verified|the symptom was not checked and no gap says so'
+  's/^\(- needs approval: \)item 1 — /\1/|Not verified items|a missing item with no gap carrying its number'
+  's/^\(- needs approval: \)item 1 — /\1item 11 — /|Not verified items|a missing item with no gap carrying its number'
+  's/^- 1\. live run/- live run/|Not verified items|an item outside its format'
+  's/→ missing (no device)/→ unknown/|Not verified items|an item outside its format'
+  '/^Reproduction (post-fix):/d|Reproduction \(post-fix\)|'
+  's/^Reproduction (post-fix): .*/Reproduction (post-fix): maybe/|Reproduction \(post-fix\)|a value outside its format'
+)
+i=0
+for v in "${broken[@]}"; do
+  i=$((i + 1))
+  why="${v##*|}" v="${v%|*}"
+  key="${v##*|}" v="${v%|*}"
+  gap_at "gaps: broken report $i"
+  gap_test "$v"
+  if [ "$i" = 1 ]; then check gap-reformat 0; fi
+  reformat_on "$key"
+  if [ -n "$why" ]; then reformat_why "$why"; fi
+  inputs_check "broken report $i"
+  grep -qxF '  - 1. n/a → live run → no credentials' <<<"$INS" || fail "the reformat lacks the numbered items"
+  gap_test "$v" 3-test-2
+  [[ "$out" == $'hard:\n- unparsable: 3-test-2.md: '* ]] || fail "no unparsable: gate after the reformat turn"
+done
+
+# FR-007: only `can't run here:` gaps: no stop
+gap_at "gaps: only can't run here: phase 4"
+gap_test "$CANT"
+check gap-cant 0
+! grep -q '^gap: ' <<<"$out" || fail "a soft decision printed a gap"
+
+gap_at "gaps: only can't run here after the review fixes: the ship" "${NV1[@]}" \
+  '- [x] 3 Test [soft] — verified' '- [x] 4 Code review [soft] — auto-applied B1' '- [x] 4 implementer — B1 → applied; not verified: none'
+gap_test "$CANT"
+check gap-cant-ship 0
+
+SYMPTOM="- can't run here: symptom not checked after the fix — no device"
+for v in "s/^- can't run here: item 1/$SYMPTOM\\n&/" "s/^- can't run here: item 1.*/&\\n$SYMPTOM/"; do
+  gap_at "gaps: the symptom not checked: $v"
+  gap_test "$NO_REPRO;$CANT;$v"
+  check gap-symptom 0
+done
+
+gap_at "gaps: an identical gap counts once"
+gap_test "$CANT;s/^- can't run here: .*/&\\n&/"
+grep -qxF "gaps: 1 (1 can't run here)" <<<"$out" || fail "the same gap counted twice"
+[ "$(grep -c '^    - gap: ' "$sf")" = 1 ] || fail "the same gap logged twice"
+
+# the other two kinds stop, every gap shown, and again on resume
+gap_at "gaps: a regression beside can't run here"
+gap_test "$CANT;s/^- can't run here: .*/&\\n- regression: the first page lost its title/"
+check gap-regression 0
+shown="$(grep -E '^gaps?: ' <<<"$out")"
+run resume "$sf"
+[ "$(grep -E '^gaps?: ' <<<"$out")" = "$shown" ] || fail "resume does not show the same gaps"
+
+gap_at "gaps: size hard stops on can't run here"
+gates_field fix.3=hard
+gap_test "$CANT"
+[[ "$out" == $'hard:\n- partial: 1 gap (1 can\'t run here)\n- gates: hard\n'* ]] || fail "size: hard did not stop"
+
+# FR-026, FR-027: the latest list of each implementer, numbered, past a back to 3
+gap_at "gaps: the tester gets every implementer's latest list" "${NV1[@]}" \
+  '- [x] 3 Test [soft] — verified' '- [x] 4 Code review [soft] — auto-applied B1' '- [x] 4 implementer — B1 → applied; not verified:' \
+  '    - n/a → e2e suite → no browser' '    - n/a → live run → no credentials' '- [x] back to 3 — again'
+run resume "$sf"
+inputs_check gap-lists
+[ "$(grep -A 9 'not verified items:' <<<"$INS")" = 'not verified items:
+  - 1. n/a → e2e suite → no browser
+  - 2. n/a → live run → no credentials
+approved commands: none' ] || { out="$INS"; fail "not both lists, an identical item once"; }
+
+# --- what stops after /fix's test, and the answers there (US2) ---
+
+# stops <line>...: a hard gate, its first lines after `hard:`
+stops() {
+  local want
+  want="$(printf '%s\n' hard: "$@")"
+  [[ "$out"$'\n' == "$want"$'\n'* ]] || fail "not this gate: $want"
+  ! grep -qE '^spawn: ' <<<"$out" || fail "a stopped run spawned an agent"
+  ! grep -qF 'retry 1 of 1' "$sf" || fail "an automatic retry"
+}
+# goes_to <verdict> <agent>
+goes_to() {
+  [ "${out%%$'\n'*}" = "$1" ] || fail "not $1"
+  grep -q "^spawn: $2\$" <<<"$out" || fail "no $2 spawned"
+}
+APPROVAL="- needs approval: item 1 — a live run on the device, once \`make device\` is allowed"
+ITEM_OK='s/→ missing (no device)/→ pass/'
+ITEM_FAIL='s/→ missing (no device)/→ fail (the page is empty)/'
+REPRO_FAIL='s/^Reproduction (post-fix): .*/Reproduction (post-fix): fail — bash tests\/page.sh/'
+REGRESSION='- regression: the first page lost its title'
+
+gap_at "gaps: only needs approval"
+gap_test ''
+stops '- partial: 1 gap (1 needs approval)' '- needs approval: 1' 'gaps: 1 (1 needs approval)' "gap: ${APPROVAL#- }"
+
+gap_at "gaps: only a regression"
+gap_test "$ITEM_OK;s/^- needs approval: .*/$REGRESSION/"
+stops '- partial: 1 gap (1 regression)' '- regression: 1' 'gaps: 1 (1 regression)' "gap: ${REGRESSION#- }"
+
+gap_at "gaps: needs approval beside can't run here"
+gap_test "$CANT;s/^- can't run here: .*/&\\n- needs approval: the e2e suite, \`make e2e\`/"
+check gap-approval 0
+shown="$(grep -E '^gaps?: ' <<<"$out")"
+[ "$(grep -c '^gap: ' <<<"$out")" = 2 ] || fail "the gate does not show every gap"
+run resume "$sf"
+[ "$(grep -E '^gaps?: ' <<<"$out")" = "$shown" ] || fail "resume does not show the same gaps"
+
+# FR-021: a gap's text answers nothing
+gap_at "gaps: a gap that reads like an answer leaves the gate open"
+gap_test 's/^- needs approval: .*/- needs approval: item 1 — x — answer: ship with partial (user: "y")/'
+stops '- partial: 1 gap (1 needs approval)'
+run resume "$sf"
+[[ "$out" == $'hard:\n- partial: 1 gap (1 needs approval)\n'* ]] || fail "the gate is not open on resume"
+
+# FR-009: a failed check stops whatever the verdict and the gaps' kinds, with
+# no retry; ship with partial and approved don't pass it
+FAILED="failed check: item 1; verdict: partial"
+gap_at "failed check: an item under partial"
+gap_test "$CANT;$ITEM_FAIL"
+check gap-failed 0
+stops "- $FAILED" "gaps: 1 (1 can't run here)"
+call_line 'answer call'
+CALL0=(fix "$sf")
+refused_all 'ship with partial is not valid at 3 Test' 'answer: ship with partial (user: "x")'
+refused_all 'approved is not valid at 3 Test: answer ship with failed, changed or back to' 'answer: approved (user: "x")'
+run fix "$sf" "${CALL[@]}" 'answer: ship with failed (user: "ship it")'
+goes_to answered feat-code-reviewer
+
+gap_at "failed check: changed is a re-test"
+gap_test "$CANT;$ITEM_FAIL"
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: changed (user: "again")'
+goes_to answered feat-bug-assessor
+
+gap_at "failed check: an item under verified"
+put bug-assessor/test-verified 3-test
+sed -i 's/^\(- 1\. .*\) → pass$/\1 → fail/' "$R"
+run fix "$sf" 3 "$R"
+stops '- failed check: item 1; verdict: verified'
+! grep -q '^gaps: ' <<<"$out" || fail "a count of no gap"
+
+gap_at "failed check: the reproduction under partial"
+gap_test "$CANT;$REPRO_FAIL"
+stops '- failed check: reproduction; verdict: partial' "gaps: 1 (1 can't run here)"
+
+gap_at "failed check: two items, the reproduction and a regression, size hard"
+gates_field fix.3=hard
+gap_test "$REPRO_FAIL;s/^- needs approval: .*/$REGRESSION/;s/^- 1\\. live run .*/- 1. live run → fail\\n- 2. e2e → pass\\n- 3. lint → fail (x)/"
+stops '- failed check: items 1, 3, reproduction; verdict: partial' '- regression: 1' '- gates: hard' 'gaps: 1 (1 regression)'
+
+# known red counts as failed unless the user accepted this base's list and
+# every test named is on it: <why>|<goes on or stops>|<what the item names>|<accepted>
+for v in "the list accepted|on|${KR_SHA:0:7}: tests\\/a.sh|yes" \
+  "recorded, not accepted|stops|${KR_SHA:0:7}: tests\\/a.sh|no" \
+  "a test off the list|stops|${KR_SHA:0:7}: tests\\/a.sh, tests\\/b.sh|yes" \
+  "another base|stops|1111111: tests\\/a.sh|yes"; do
+  IFS='|' read -r why does names ok <<<"$v"
+  kr=("${NV1[@]}" "$KR_LIST" "$KR_ITEM")
+  if [ "$ok" = yes ]; then kr+=("$KR_OK"); fi
+  gap_at "failed check: known red, $why" "${kr[@]}"
+  gap_test "$CANT;s/→ missing (no device)/→ fail (known red on $names)/"
+  if [ "$does" = on ]; then goes_to soft feat-code-reviewer; else stops "- $FAILED"; fi
+done
+
+# the verdict failed keeps its own rows: gaps logged and, once hard, shown
+# (fix3-retry and fix3-failed-hard); it takes ship with failed only
+gap_at "a failed verdict: the answers" "${NV1[@]}" '- [x] 3 Test [hard] — failed: the page is empty'
+CALL=(3) CALL0=(fix "$sf")
+refused_all 'approved is not valid at 3 Test: answer ship with failed or back to' 'answer: approved (user: "x")'
+refused_all 'ship with partial is not valid at 3 Test' 'answer: ship with partial (user: "x")'
+refused_all 'changed is not valid at 3 Test' 'answer: changed (user: "x")'
+
+# approved at `unaccounted items` runs the rows again: a failed check still stops
+gap_at "failed check: behind unaccounted items" '- [x] 2 implementer — not verified:' \
+  '    - n/a → live run → no credentials' '    - n/a → e2e suite → no browser' '- [x] 2 Fix [soft] — applied; no deviations; checks pass'
+gap_test "$CANT;$ITEM_FAIL"
+stops '- unaccounted items: e2e suite; verdict: partial'
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: approved (user: "seen it")'
+stops "- $FAILED"
+
+# R14: gates left open by a version whose reports had no kinds
+# old_gate <name> <the gate's reasons>: an open gate on a report of that format
+old_gate() {
+  gap_at "$1" "${NV1[@]}" "- [x] 3 Test [hard] — $2"
+  put bug-assessor/test-partial 3-test
+  sed -i -e 's/^Missing for verified:$/Missing for verified: a run on the device/' -e '/^- needs approval:/d' "$R"
+  CALL=(3 "$R" "sum=3-test.md:$(git -C "$top" hash-object --no-filters -- "$R" | cut -c 1-12)")
+  CALL0=(fix "$sf")
+}
+old_gate "old gate: partial with a text" 'partial: a run on the device'
+run fix "$sf" "${CALL[@]}" 'answer: ship with partial (user: "fine")'
+goes_to answered feat-code-reviewer
+old_gate "old gate: approved on a report that does not parse" 'unaccounted items: live run; verdict: partial'
+refused_all 'the test report does not parse (3-test.md: line 8 (Missing for verified) — text after a list header): answer changed, back to 3 or stop' \
+  'answer: approved (user: "x")'
+run fix "$sf" "${CALL[@]}" 'answer: changed (user: "again")'
+goes_to answered feat-bug-assessor
+
+# FR-036: a command approved at the gate reaches the later testers and no other
+# agent, until a back to 1
+# cmds <what>: the next spawn's `approved commands`, as INS holds them
+cmds() {
+  inputs_check "$1"
+  sed -n '/^approved commands/,/^[^ ]/{/^  - /p;}' <<<"$INS"
+}
+gap_answer() {
+  gap_test '' "$1"
+  call_line 'answer call'
+  run fix "$sf" "${CALL[@]}" "${@:2}"
+  [ "$rc" = 0 ] || fail "exit $rc"
+}
+gap_at "approved at the test's gate: the later testers only" '- [x] 1 Assess — approved: make fixtures' "${NV1[@]}"
+gap_answer 3-test 'answer: changed (user: "run it")' 'approved: make device' 'approved: docker compose up -d'
+check gap-approved 0
+want='  - make fixtures
+  - make device
+  - docker compose up -d'
+[ "$(cmds changed)" = "$want" ] || fail "the next tester lacks the commands"
+gap_answer 3-test-2 'answer: back to 2 (user: "redo it")'
+goes_to answered feat-implementer
+[ "$(cmds 'back to 2')" = '  - make fixtures' ] || fail "the implementer's commands are not the assessment's only"
+put implementer/bug-pass 2-fix
+run fix "$sf" 2 "$R"
+goes_to soft feat-bug-assessor
+[ "$(cmds 'the test after back to 2')" = "$want" ] || fail "back to 2 dropped the commands"
+gap_answer 3-test-3 'answer: back to 1 (user: "re-assess")'
+[ -z "$(cmds 'back to 1')" ] || fail "the re-assessment gets a command"
+put bug-assessor/assess-soft 1-assess
+run fix "$sf" 1 "$R"
+put implementer/bug-pass 2-fix-2
+run fix "$sf" 2 "$R"
+goes_to soft feat-bug-assessor
+[ -z "$(cmds 'the test after back to 1')" ] || fail "back to 1 kept a command"
+
+# --- an accepted gap is not asked about again (US3) ---
+
+GAP="a live run on the device, once \`make device\` is allowed"
+B1=('- [x] 4 Code review [soft] — auto-applied B1' '- [x] 4 implementer — B1 → applied; not verified: none')
+PARTIAL='answer: ship with partial (user: "fine")'
+
+# accepted: the next tester's `accepted gaps`, as INS holds them
+accepted() { sed -n '/^accepted gaps/,/^[^ ]/{/^  - /p;}' <<<"$INS"; }
+# ships_partial <sed script> [<answer>...]: a first test, answered ship with partial
+ships_partial() {
+  gap_test "$1"
+  call_line 'answer call'
+  run fix "$sf" "${CALL[@]}" "${@:2}" "$PARTIAL"
+  goes_to answered feat-code-reviewer
+}
+# test_again <Log line>...: what came after that, then the next tester's spawn
+test_again() {
+  command rm -f "$rd/last-step.md"
+  S set 'Current phase' '3 Test'
+  S log "$@"
+  run resume "$sf"
+  goes_to soft feat-bug-assessor
+  inputs_check "$current"
+}
+# gives <item>...: exactly these accepted gaps were given, numbered
+gives() {
+  local want='' k=0 v
+  for v in "$@"; do k=$((k + 1)); want+="${want:+
+}  - $k. $v"; done
+  [ "$(accepted)" = "$want" ] || { out="$INS"; fail "not these accepted gaps: ${want:-none}"; }
+  if [ -z "$want" ] && grep -q '^accepted gaps' <<<"$INS"; then fail "an empty accepted gaps list"; fi
+}
+
+# FR-012, FR-013, FR-015: the same line, whatever its kind, goes on to the ship
+for kind in 'needs approval' "can't run here" regression; do
+  gap_at "accepted gap: $kind"
+  # a gap that can't run here is accepted at a gate another reason made hard
+  if [ "$kind" = "can't run here" ]; then gates_field fix.3=hard; fi
+  ships_partial "s/^- needs approval:/- $kind:/"
+  sed -i 's/^- Gates: .*/- Gates: none/' "$sf"
+  test_again "${B1[@]}"
+  gives "$kind: $GAP"
+  gap_test "s/^- needs approval:/- $kind:/" 3-test-2
+  goes_to soft feat-shipper
+  if [ "$kind" = 'needs approval' ]; then check gap-accepted 0; fi
+  [ "$(grep -A 1 -xF -- "- [x] 3 Test [soft] — partial: 1 gap (1 $kind)" "$sf")" = "- [x] 3 Test [soft] — partial: 1 gap (1 $kind)
+    - gap accepted: $kind: item 1 — $GAP" ] || fail "the gap is not logged as accepted"
+  ! grep -qE '^gap( accepted)?: ' <<<"$out" || fail "a soft decision printed a gap"
+done
+
+# a wider line is new: both shown and counted, the cause counting the new one
+WIDER="s/^- needs approval: .*/&\\n- needs approval: every live run, once \`make devices\` is allowed/"
+gap_at "accepted gap: a wider one stops"
+ships_partial ''
+test_again "${B1[@]}"
+gap_test "$WIDER" 3-test-2
+check gap-wider 0
+stops '- partial: 2 gaps (2 needs approval)' '- needs approval: 1' 'gaps: 2 (2 needs approval)' "gap accepted: needs approval: item 1 — $GAP" \
+  "gap: needs approval: every live run, once \`make devices\` is allowed"
+shown="$(grep -E '^gap' <<<"$out")"
+run resume "$sf"
+[ "$(grep -E '^gap' <<<"$out")" = "$shown" ] || fail "resume does not show the same gaps"
+# only ship with partial accepts: back to 3 keeps what was, and adds nothing
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: back to 3 (user: "again")'
+goes_to answered feat-bug-assessor
+inputs_check "$current"
+gives "needs approval: $GAP"
+gap_test "$WIDER" 3-test-3
+stops '- partial: 2 gaps (2 needs approval)' '- needs approval: 1'
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" "$PARTIAL"
+goes_to answered feat-code-reviewer
+test_again "${B1[@]}"
+gives "needs approval: $GAP" "needs approval: every live run, once \`make devices\` is allowed"
+# a reformat by a fresh agent gets the list too
+gap_test 's/^- needs approval: /- /' 3-test-4
+[ "${out%%$'\n'*}" = reformat ] || fail "no reformat"
+inputs_check "$current"
+gives "needs approval: $GAP" "needs approval: every live run, once \`make devices\` is allowed"
+gap_test "$WIDER" 3-test-5
+goes_to soft feat-shipper
+
+gap_at "accepted gap: size hard still stops"
+gates_field fix.3=hard
+ships_partial ''
+test_again "${B1[@]}"
+gap_test '' 3-test-2
+stops '- partial: 1 gap (1 needs approval)' '- gates: hard' 'gaps: 1 (1 needs approval)' "gap accepted: needs approval: item 1 — $GAP"
+
+gap_at "accepted gap: a size answered with it"
+ships_partial '' 'answer: size medium (user: "medium")'
+test_again "${B1[@]}"
+gives "needs approval: $GAP"
+
+gap_at "accepted gap: changed accepts none"
+gap_test ''
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: changed (user: "again")'
+inputs_check "$current"
+gives
+
+# the item's number is no part of the gap
+gap_at "accepted gap: its item renumbered"
+ships_partial ''
+test_again "${B1[0]}" '- [x] 4 implementer — B1 → applied; not verified:' '    - n/a → e2e suite → no browser'
+gives "needs approval: $GAP"
+grep -qxF '  - 2. n/a → live run → no credentials' <<<"$INS" || fail "the item kept its number"
+gap_test 's/item 1 — /item 2 — /;s/^- 1\. live run .*/- 1. e2e suite → pass\n- 2. live run → missing (no device)/' 3-test-2
+goes_to soft feat-shipper
+
+NO_ITEM='s/item 1 — //;s/^Not verified items:$/Not verified items: n\/a/;/^- 1\. /d'
+gap_at "accepted gap: its item gone"
+ships_partial ''
+test_again '- [x] 2 implementer — not verified: none' "${B1[@]}"
+gap_test "$NO_ITEM" 3-test-2
+goes_to soft feat-shipper
+
+gap_at "accepted gap: now a given item" '- [x] 2 Fix [soft] — applied; no deviations; checks pass'
+ships_partial "$NO_ITEM"
+test_again "${B1[0]}" '- [x] 4 implementer — B1 → applied; not verified:' '    - n/a → live run → no credentials'
+gap_test '' 3-test-2
+goes_to soft feat-shipper
+
+gap_at "accepted gap: the same words for another item" "${NV1[@]:0:2}" '    - n/a → e2e suite → no browser' "${NV1[2]}"
+ships_partial 's/^- 1\. live run .*/&\n- 2. e2e suite → pass/'
+test_again "${B1[@]}"
+gap_test 's/item 1 — /item 2 — /;s/^- 1\. live run .*/- 1. live run → pass\n- 2. e2e suite → missing (no browser)/' 3-test-2
+goes_to soft feat-shipper
+
+# FR-014: what drops the accepted gaps
+gap_at "accepted gap: back to 1"
+ships_partial ''
+test_again '- [x] back to 1 — wrong cause' "${NV1[@]}"
+gives
+gap_test '' 3-test-2
+stops '- partial: 1 gap (1 needs approval)' '- needs approval: 1' 'gaps: 1 (1 needs approval)' "gap: ${APPROVAL#- }"
+
+gap_at "accepted gap: back to 2"
+ships_partial ''
+test_again '- [x] back to 2 — redo it' "${NV1[@]}"
+gives
+gap_test '' 3-test-2
+stops '- partial: 1 gap (1 needs approval)' '- needs approval: 1'
+
+gap_at "accepted gap: the automatic retry"
+ships_partial ''
+test_again '- [x] back to 3 — again'
+gives "needs approval: $GAP"
+put bug-assessor/test-failed 3-test-2
+run fix "$sf" 3 "$R"
+goes_to soft feat-implementer
+put implementer/bug-pass 2-fix
+run fix "$sf" 2 "$R"
+goes_to soft feat-bug-assessor
+inputs_check "$current"
+gives
+
+# back to 3 and later keep them
+gap_at "accepted gap: back to 3"
+ships_partial ''
+test_again '- [x] back to 3 — again'
+gives "needs approval: $GAP"
+gap_test '' 3-test-2
+goes_to soft feat-code-reviewer
+
+gap_at "accepted gap: back to 4"
+ships_partial ''
+test_again '- [x] back to 4 — review again' "${B1[@]}"
+gives "needs approval: $GAP"
+gap_test '' 3-test-2
+goes_to soft feat-shipper
+
+# --- a security bug, and what the shipper gets (US4) ---
+
+# log_has <n> <line>: that Log line, n times
+log_has() { [ "$(grep -cxF -- "$2" "$sf" || true)" = "$1" ] || fail "not $1 time(s) in the Log: $2"; }
+NV2=("${NV1[@]:0:2}" '    - n/a → e2e suite → no browser' "${NV1[2]}")
+E2E_OK='s/^- 1\. live run .*/&\n- 2. e2e suite → pass/'
+# ship_items: the shipper's not verified items, as its inputs file holds them
+ship_items() {
+  goes_to "$1" feat-shipper
+  inputs_check "$current"
+  sed -n '/^not verified items:$/,/^[^ ]/{/^  - /p;}' <<<"$INS"
+}
+SEC_PASS='- [x] 1 Assess [soft] — gate: valid, high confidence, reproduced, 1 remediation(s); size small; risk area security; performance bug no'
+# FR-016: an item a gap covers is the gap's line, listed by ship.sh
+for v in "${SEC_PASS/risk area security/risk area none}" "$SEC_PASS"; do
+  gap_at "ship: no gap and no item one covers: ${v##*risk area }" "$v" "${NV2[@]}" "${B1[@]}"
+  gap_test "$CANT;$E2E_OK"
+  [ "$(ship_items soft)" = '  - n/a → e2e suite → no browser' ] || { out="$INS"; fail "not the uncovered item alone"; }
+  # the number is a position in the test's list, not in a later one
+  S log '- [x] 4 implementer — not verified:' '    - n/a → lint → not installed' '    - n/a → live run → other words'
+  command rm -f "$rd/last-step.md"
+  run resume "$sf"
+  [ "$(ship_items soft)" = '  - n/a → lint → not installed
+  - n/a → live run → other words
+  - n/a → e2e suite → no browser' ] || { out="$INS"; fail "an item covered by its number or its check alone"; }
+done
+gap_at "ship: an item an accepted gap covers" "${NV2[@]}"
+ships_partial "$E2E_OK"
+test_again "${B1[@]}"
+gap_test "$E2E_OK" 3-test-2
+[ "$(ship_items soft)" = '  - n/a → e2e suite → no browser' ] || { out="$INS"; fail "not the uncovered item alone"; }
+
+# FR-020: counts only in the state file, the texts on stdout
+# no_gap_text: no gap's text nor approved command in the state file
+no_gap_text() {
+  local t
+  for t in 'on the device' 'make ' 'docker' 'symptom not checked'; do
+    ! grep -qF -- "$t" "$sf" || fail "the state file holds: $t"
+  done
+}
+gap_at "a security bug: soft" "$SEC_PASS" "${NV1[@]}"
+gap_test "$NO_REPRO;$CANT;s/^- can't run here: item 1/$SYMPTOM\\n&/"
+goes_to soft feat-code-reviewer
+log_has 1 "    - gaps: 2 can't run here; items 1 $NOT_LOGGED"
+no_gap_text
+
+gap_at "a security bug: no item" "$SEC_PASS" "${NV1[2]}"
+gap_test "$NO_ITEM;$CANT"
+log_has 1 "    - gaps: 1 can't run here; items none $NOT_LOGGED"
+
+gap_at "a security bug: an accepted gap is asked about again" "$SEC_PASS" "${NV2[@]}"
+SEC_GAPS="s/^- needs approval: .*/&\\n- can't run here: item 2 — the e2e suite on the device/;s/^- 1\\. live run .*/&\\n- 2. e2e suite → missing (x)/"
+gap_test "$SEC_GAPS"
+check gap-security 0
+stops "- partial: 2 gaps (1 can't run here, 1 needs approval)" '- needs approval: 1' "gaps: 2 (1 can't run here, 1 needs approval)" \
+  "gap: ${APPROVAL#- }" "gap: can't run here: item 2 — the e2e suite on the device"
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" "$PARTIAL"
+goes_to answered feat-code-reviewer
+test_again "${B1[@]}"
+gives
+for v in "$rd"/3-*.in.md; do [[ "$v" == "$rd"/3-test* ]] || fail "a new private file: ${v##*/}"; done
+gap_test "$SEC_GAPS" 3-test-2
+stops "- partial: 2 gaps (1 can't run here, 1 needs approval)" '- needs approval: 1'
+! grep -q '^gap accepted: ' <<<"$out" || fail "a gap reads as accepted"
+no_gap_text
+
+# FR-037: the commands approved at the gate, in the private file only
+# sec_cmds <name>: one, then a second one, approved; the next tester spawned
+SEC_CMDS='  - make fixtures
+  - make device
+  - docker compose up -d'
+sec_cmds() {
+  gap_at "a security bug, approved commands: $1" '- [x] 1 Assess — approved: make fixtures' "${SEC_PASS}" "${NV1[@]}"
+  gap_answer 3-test 'answer: changed (user: "run it")' 'approved: make device'
+  log_has 1 "- [x] 3 Test — approved: 1 $NOT_LOGGED"
+  gap_answer 3-test-2 'answer: changed (user: "that too")' 'approved: docker compose up -d'
+  goes_to answered feat-bug-assessor
+  log_has 1 "- [x] 3 Test — approved: 2 $NOT_LOGGED"
+  [ "$(cmds "$current")" = "$SEC_CMDS" ] || { out="$INS"; fail "the next tester lacks the commands"; }
+  sed '/1 Assess — approved: /d' "$sf" >"$work/sf.tmp"
+  ! grep -qE 'make |docker' "$work/sf.tmp" || fail "a command reached the state file"
+}
+sec_cmds "kept"
+git -C "$top" check-ignore -q "$rd/3-approved.in.md" || fail "the private file is not ignored by git"
+gap_answer 3-test-3 'answer: back to 2 (user: "redo it")'
+goes_to answered feat-implementer
+grep -qxF '  - make fixtures' <<<"$(cmds 'back to 2')" || fail "the assessment's command is lost"
+[ "$(cmds 'back to 2')" = '  - make fixtures' ] || fail "the implementer got a tester's command"
+put implementer/bug-pass 2-fix
+run fix "$sf" 2 "$R"
+goes_to soft feat-bug-assessor
+[ "$(cmds 'the test after back to 2')" = "$SEC_CMDS" ] || fail "back to 2 dropped the commands"
+
+for v in deleted 'one line added' 'one line cut' 'its first line cut' 'a symlink'; do
+  sec_cmds "the private file, $v"
+  f="$rd/3-approved.in.md"
+  case $v in
+    deleted) command rm -f "$f" ;;
+    'one line added') printf 'make evil\n' >>"$f" ;;
+    'one line cut') sed -i '$d' "$f" ;;
+    'its first line cut') sed -i 1d "$f" ;;
+    'a symlink') command mv -f "$f" "$rd/x.md"; ln -s x.md "$f" ;;
+  esac
+  run resume "$sf"
+  goes_to soft feat-bug-assessor
+  [ "$(cmds "$current")" = '  - make fixtures' ] || { out="$INS"; fail "a command counts as approved"; }
+  # a fresh approval counts alone, whatever the file held
+  if [ "$v" != 'a symlink' ]; then
+    gap_answer 3-test-3 'answer: changed (user: "once more")' 'approved: make device'
+    [ "$(cmds "$current")" = '  - make fixtures
+  - make device' ] || { out="$INS"; fail "not the new command alone"; }
+  fi
+done
+
+sec_cmds "back to 1"
+test_again '- [x] back to 1 — wrong cause' "$SEC_PASS" "${NV1[@]}"
+[ -z "$(cmds "$current")" ] || fail "back to 1 kept a command"
+gap_answer 3-test-3 'answer: changed (user: "run it")' 'approved: make device'
+[ "$(cmds "$current")" = '  - make device' ] || fail "not the new command alone"
+
+# a bug found to be a security one: what the Log held of its gaps goes
+gap_at "now a security bug: the gaps and the commands go" "${NV1[@]}"
+gap_answer 3-test 'answer: changed (user: "run it")' 'approved: make device'
+gap_answer 3-test-2 'answer: back to 1 (user: "it leaks")'
+put bug-assessor/assess-soft 1-assess
+sed -i -e "$SEC" "$R"
+run fix "$sf" 1 "$R"
+[ "${out%%$'\n'*}" = hard: ] || fail "not hard"
+no_gap_text
+log_has 2 "    - gap: needs approval: $GONE"
+log_has 1 "- [x] 3 Test — approved: $GONE"
+
+# --- not verified items, by number and past a back to (US5) ---
+
+# SC-004: the number answers the item, not its words
+gap_at "items: reworded under their numbers" "${NV2[@]}"
+put bug-assessor/test-verified 3-test
+sed -i 's/^- 1\. live run .*/- 2. the browser tests → pass\n- 1. the page, opened for real → pass/' "$R"
+run fix "$sf" 3 "$R"
+goes_to soft feat-code-reviewer
+
+# FR-011: a number left out stops, whatever the verdict, with no reformat turn
+# and no retry; the gate shows and logs the gaps
+# left_out <verdict> <checks> <sed script>: item 1 and 2 given, the report so changed
+left_out() {
+  gap_at "items: left out under $1: $2" "${NV2[@]}"
+  put "bug-assessor/test-$1" 3-test
+  sed -i -e "$3" "$R"
+  run fix "$sf" 3 "$R"
+  [ "$rc" = 0 ] || fail "exit $rc"
+  stops "- unaccounted items: $2; verdict: $1"
+}
+CANT_GAP="can't run here: item 1 — $GAP"
+FAILED_GAP="can't run here: item 1 — a live run, no credentials here"
+NO_ITEMS='s/^Not verified items:$/Not verified items: n\/a/;/^- [0-9]*\. /d'
+left_out verified 'e2e suite' ''
+left_out partial 'e2e suite' "$CANT"
+check gap-unaccounted 0
+stops '- unaccounted items: e2e suite; verdict: partial' "gaps: 1 (1 can't run here)" "gap: $CANT_GAP"
+log_has 1 "    - gap: $CANT_GAP"
+shown="$(grep -E '^gaps?: ' <<<"$out")"
+run resume "$sf"
+[[ "$out" == $'hard:\n- unaccounted items: e2e suite\n'* ]] || fail "the gate is not open on resume"
+[ "$(grep -E '^gaps?: ' <<<"$out")" = "$shown" ] || fail "resume does not show the same gaps"
+left_out failed 'e2e suite' ''
+stops '- unaccounted items: e2e suite; verdict: failed' "gaps: 1 (1 can't run here)" "gap: $FAILED_GAP"
+log_has 1 "    - gap: $FAILED_GAP"
+for v in verified failed; do left_out "$v" 'live run, e2e suite' "$NO_ITEMS"; done
+left_out partial 'live run, e2e suite' "$NO_ITEMS;$CANT;s/item 1 — //"
+
+# approved there: the verdict's own rows, without gates: hard
+# passes <verdict> <sed script>: item 2 left out, then approved
+passes() {
+  left_out "$1" 'e2e suite' "$2"
+  call_line 'answer call'
+  run fix "$sf" "${CALL[@]}" 'answer: approved (user: "seen it")'
+  [ "$rc" = 0 ] || fail "exit $rc"
+}
+passes partial "$CANT"
+goes_to answered feat-code-reviewer
+log_has 1 "- [x] 3 Test [soft] — partial: 1 gap (1 can't run here)"
+log_has 2 "    - gap: $CANT_GAP"
+passes partial ''
+stops '- partial: 1 gap (1 needs approval)' '- needs approval: 1' 'gaps: 1 (1 needs approval)' "gap: ${APPROVAL#- }"
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" "$PARTIAL"
+goes_to answered feat-code-reviewer
+passes partial "$ITEM_OK;s/^- needs approval: .*/$REGRESSION/"
+stops '- partial: 1 gap (1 regression)' '- regression: 1' 'gaps: 1 (1 regression)' "gap: ${REGRESSION#- }"
+# a first failed still gets its one retry
+passes failed ''
+goes_to answered feat-implementer
+
+gap_at "items: approved with size hard" "${NV2[@]}"
+gates_field fix.3=hard
+gap_test "$CANT"
+stops '- unaccounted items: e2e suite; verdict: partial' '- gates: hard' "gaps: 1 (1 can't run here)"
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: approved (user: "seen it")'
+goes_to answered feat-code-reviewer
+
+# FR-026 to FR-028, SC-006 (#180): only back to 1 and back to 2 drop the lists
+REVIEWED=('- [x] 3 Test [soft] — verified' '- [x] 4 Code review [soft] — auto-applied B1'
+  '- [x] 4 implementer — B1 → applied; not verified:' '    - n/a → e2e suite → no browser')
+# items_given <item>...: the tester's numbered list; then, at the ship, the
+# shipper's, with no number
+items_given() {
+  local want='' ship='' k=0 v
+  for v in "$@"; do
+    k=$((k + 1))
+    want+="${want:+
+}  - $k. $v"
+    ship+="${ship:+
+}  - $v"
+  done
+  [ "$(sed -n '/^not verified items:/,/^[^ ]/{/^  - /p;}' <<<"$INS")" = "$want" ] || { out="$INS"; fail "not the tester's items: ${want:-none}"; }
+  command rm -f "$rd/last-step.md"
+  S set 'Current phase' 'done (shipping)'
+  run resume "$sf"
+  [ "$(ship_items soft)" = "$ship" ] || { inputs_check "$current"; out="$INS"; fail "not the shipper's items: ${ship:-none}"; }
+}
+LIVE='n/a → live run → no credentials' E2E='n/a → e2e suite → no browser'
+for v in 1 2; do
+  gap_at "items: back to $v drops them" "${NV1[@]}" "${REVIEWED[@]}"
+  test_again "- [x] back to $v — again"
+  items_given
+done
+for v in 3 4 5; do
+  gap_at "items: back to $v keeps them" "${NV1[@]}" "${REVIEWED[@]}"
+  test_again "- [x] back to $v — again"
+  items_given "$E2E" "$LIVE"
+done
+
+# the same by the answer itself, the tester spawned at once
+gap_at "items: back to 3 answered" "${NV1[@]}" "${REVIEWED[@]}"
+gap_test 's/item 1 — /item 2 — /;s/^- 1\. live run .*/- 1. e2e suite → pass\n- 2. live run → missing (no device)/'
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: back to 3 (user: "again")'
+goes_to answered feat-bug-assessor
+inputs_check "$current"
+for v in "1. $E2E" "2. $LIVE"; do
+  grep -qxF "  - $v" <<<"$INS" || { out="$INS"; fail "the tester lacks: $v"; }
+done
+
+# a newer list of the same implementer replaces its older one
+gap_at "items: a second list" "${NV1[@]}" "${REVIEWED[@]}"
+test_again '- [x] back to 4 — again' '- [x] 4 implementer — B2 → applied; not verified:' '    - n/a → lint → not installed'
+items_given 'n/a → lint → not installed' "$LIVE"
+gap_at "items: a second list with none" "${NV1[@]}" "${REVIEWED[@]}"
+test_again '- [x] back to 4 — again' '- [x] 4 implementer — B2 → applied; not verified: none'
+items_given "$LIVE"
+
+# --- a project sets whether each kind stops (US6) ---
+
+# key_test <name> <gates> <size> <sed script>: one test under those gates
+key_test() {
+  gap_at "test keys: $1"
+  gates_field "$2"
+  S set Size "$3"
+  gap_test "$4"
+}
+ONE_CANT="- partial: 1 gap (1 can't run here)" ONE_NEEDS='- partial: 1 gap (1 needs approval)'
+key_test "cant-run-here hard" fix.3.cant-run-here=hard small "$CANT"
+stops "$ONE_CANT" '- cant-run-here: hard' "gaps: 1 (1 can't run here)" "gap: $CANT_GAP"
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" "$PARTIAL"
+goes_to answered feat-code-reviewer
+
+# the check is not done: counted, logged, and its command approved for nobody
+key_test "needs-approval soft" fix.3.needs-approval=soft small ''
+goes_to soft feat-code-reviewer
+grep -qxF 'gaps: 1 (1 needs approval)' <<<"$out" || fail "no count"
+log_has 1 '- [x] 3 Test [soft] — partial: 1 gap (1 needs approval)'
+log_has 1 "    - gap: ${APPROVAL#- }"
+! grep -q '^- \[x\] 3 Test — approved: ' "$sf" || fail "a command counts as approved"
+
+key_test "needs-approval soft, both kinds" fix.3.needs-approval=soft small \
+  "$CANT;s/^- can't run here: .*/&\\n- needs approval: the e2e suite, \`make e2e\`/"
+goes_to soft feat-code-reviewer
+
+key_test "needs-approval hard" fix.3.needs-approval=hard small ''
+stops "$ONE_NEEDS" '- needs approval: 1' '- needs-approval: hard' 'gaps: 1 (1 needs approval)'
+key_test "cant-run-here soft, the default written" fix.3.cant-run-here=soft small "$CANT"
+goes_to soft feat-code-reviewer
+
+# every reason, in order; a key matches its own kind alone
+key_test "every reason" 'fix.3=hard fix.3.cant-run-here=hard fix.3.needs-approval=hard' small \
+  "$CANT;s/^- can't run here: .*/&\\n- needs approval: the e2e suite\\n$REGRESSION/"
+stops "- partial: 3 gaps (1 can't run here, 1 needs approval, 1 regression)" '- regression: 1' '- needs approval: 1' \
+  '- needs-approval: hard' '- cant-run-here: hard' '- gates: hard' "gaps: 3 (1 can't run here, 1 needs approval, 1 regression)"
+key_test "cant-run-here hard, only needs approval" 'fix.3.cant-run-here=hard fix.3.needs-approval=soft' small ''
+goes_to soft feat-code-reviewer
+key_test "size soft lifts no key" 'fix.3=soft fix.3.cant-run-here=hard' small "$CANT"
+stops "$ONE_CANT" '- cant-run-here: hard' "gaps: 1 (1 can't run here)"
+
+# per size: the run's
+PER_SIZE='fix.3.cant-run-here.large=hard fix.3.needs-approval.small=soft'
+key_test "cant-run-here.large on small" "$PER_SIZE" small "$CANT"
+goes_to soft feat-code-reviewer
+key_test "cant-run-here.large on large" "$PER_SIZE" large "$CANT"
+stops "$ONE_CANT" '- cant-run-here: hard'
+key_test "needs-approval.small on small" "$PER_SIZE" small ''
+goes_to soft feat-code-reviewer
+key_test "needs-approval.small on medium" "$PER_SIZE" medium ''
+stops "$ONE_NEEDS" '- needs approval: 1' 'gaps: 1 (1 needs approval)'
+
+# SC-002: no setting lifts a regression, a failed check or a number left out
+BOTH_SOFT='fix.3=soft fix.3.cant-run-here=soft fix.3.needs-approval=soft'
+key_test "both soft: a regression" "$BOTH_SOFT" small "$ITEM_OK;s/^- needs approval: .*/$REGRESSION/"
+stops '- partial: 1 gap (1 regression)' '- regression: 1' 'gaps: 1 (1 regression)'
+key_test "both soft: a failed item" "$BOTH_SOFT" small "$ITEM_FAIL"
+stops "- $FAILED" 'gaps: 1 (1 needs approval)'
+key_test "both soft: a failed reproduction" "$BOTH_SOFT" small "$REPRO_FAIL"
+stops '- failed check: reproduction; verdict: partial' 'gaps: 1 (1 needs approval)'
+gap_at "test keys: both soft: known red on a list nobody accepted" "${NV1[@]}" "$KR_LIST" "$KR_ITEM"
+gates_field "$BOTH_SOFT"
+gap_test "s/→ missing (no device)/→ fail (known red on ${KR_SHA:0:7}: tests\\/a.sh)/"
+stops "- $FAILED" 'gaps: 1 (1 needs approval)'
+gap_at "test keys: both soft: a number left out" "${NV2[@]}"
+gates_field "$BOTH_SOFT"
+gap_test ''
+stops '- unaccounted items: e2e suite; verdict: partial' 'gaps: 1 (1 needs approval)'
+
+# approved at a number left out: the keys still judge the gaps
+gap_at "test keys: approved at unaccounted items" "${NV2[@]}"
+gates_field fix.3.cant-run-here=hard
+gap_test "$CANT"
+call_line 'answer call'
+run fix "$sf" "${CALL[@]}" 'answer: approved (user: "seen it")'
+stops "$ONE_CANT" '- cant-run-here: hard'
+
+# FR-013: an accepted gap is not judged, whatever the keys
+for kind in 'needs approval' "can't run here" regression; do
+  gap_at "test keys: both hard, accepted: $kind"
+  gates_field 'fix.3.cant-run-here=hard fix.3.needs-approval=hard'
+  ships_partial "s/^- needs approval:/- $kind:/"
+  test_again "${B1[@]}"
+  gap_test "s/^- needs approval:/- $kind:/" 3-test-2
+  goes_to soft feat-shipper
+  log_has 1 "    - gap accepted: $kind: item 1 — $GAP"
+done
+
+# the tokens of Gates: on fix.3 only, after its size tokens, in order
+gap_at "test keys: every token form"
+gates_field 'fix.1.question=soft fix.3.large=hard fix.3.cant-run-here.small=soft fix.3.cant-run-here.large=hard fix.3.needs-approval=soft fix.4.bugs=soft'
+run resume "$sf"
+[ "$rc" = 0 ] || fail "exit $rc"
+for v in 'fix.1.cant-run-here=hard' 'fix.2.needs-approval=soft' 'fix.4.cant-run-here=hard' 'feat.7.needs-approval=soft' \
+  'fix.3.question=soft' 'fix.3.prose=soft' 'fix.3.needs-approval=auto' 'fix.3.needs-approval=soft fix.3.cant-run-here=hard' \
+  'fix.3.cant-run-here=hard fix.3=soft' 'fix.3.cant-run-here=hard fix.3.cant-run-here=hard' \
+  'fix.3.cant-run-here=hard fix.3.cant-run-here.large=soft' 'fix.3.needs-approval.large=hard fix.3.needs-approval.small=soft'; do
+  gap_at "test keys: Gates: $v"
+  gates_field "$v"
+  run resume "$sf"
+  one_line 1 "step: error: Gates: $v is not a canonical fix gates value"
+done
 
 if [ "$update" = 1 ] && [ "$updated" = 1 ]; then
   echo "step: expected/ rewritten; review it with git diff tests/step/expected"

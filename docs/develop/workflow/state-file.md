@@ -40,7 +40,9 @@ finding reason (`feat.7.prose=soft`, `feat.7.bugs.large=hard`;
 `feat.6.design-note.<size>=<v>`, after `feat.6`'s size tokens. `/fix`'s
 assessment reasons are `fix.1.<key>=<v>` or `fix.1.<key>.<size>=<v>`, after
 `fix.1`'s size tokens, `<key>` in the order `remediations`,
-`behaviour-change`, `question`, `assumptions`.
+`behaviour-change`, `question`, `assumptions`. Its test reasons are
+`fix.3.cant-run-here[.<size>]=<v>`, then `fix.3.needs-approval[.<size>]=<v>`,
+after `fix.3`'s size tokens.
 
 The `TDD:` header field holds the `tdd.command` of a repository that turned
 TDD on ([Writing tests first](../../use/configure/write-tests-first.md)),
@@ -194,6 +196,67 @@ gate replaces what the soft line it overrode had logged.
   reason of an assess gate, every "back to 1", from any gate, and a "no
   issue" answer. Each line keeps its head, so the gates and `back to` read
   as before.
+
+## What the test left open
+
+Each `/fix` `3 Test` gate line, soft or hard, lists the gaps of its report as
+sub-lines, the unchecked symptom first. The leading `partial: <n> gaps (…)`
+counts every gap, the reasons after it only the new ones:
+
+```markdown
+- [x] 3 Test [soft] — partial: 1 gap (1 can't run here)
+    - gap: can't run here: item 1 — a live run of the workflow, no token here
+- [x] 3 Test [hard] — partial: 1 gap (1 needs approval); needs approval: 1
+    - gap: needs approval: the integration suite, once `docker compose up` runs
+    - answer: ship with partial (user: "fine")
+- [x] 3 Test [soft] — partial: 1 gap (1 needs approval)
+    - gap accepted: needs approval: the integration suite, once `docker compose up` runs
+```
+
+- **Accepted gaps** have no record of their own: `step.sh` rebuilds them from
+  the `gap:` and `gap accepted:` lines of the gates answered `ship with
+  partial`, and gives them to each later tester. A gap is the same when its
+  kind and its text are, the `item <n> — ` part aside: the number is a
+  position in one test's list, and moves.
+- **A command approved at this gate** (`changed` with `approved: <command>`)
+  is a `- [x] 3 Test — approved: <command>` line, read for the testers only.
+- **The PR body** reads the latest tagged `3 Test` line since the last "back
+  to 1" or "back to 2": `state.sh test-gaps` prints its gaps and
+  `shipped-verdict` its verdict, with `ship with <x>` when the user decided
+  and `not asked` when a `partial` raised no gate. A `partial` with no gap
+  listed, from an older version, is an error: the PR body says that the gaps
+  could not be read.
+
+What each "back to" keeps:
+
+| Answered | Not verified items | Accepted gaps | Commands approved at the test |
+|---|---|---|---|
+| back to 1 | dropped | dropped | dropped |
+| back to 2 | dropped | dropped | kept |
+| back to 3, 4 or 5 | kept | kept | kept |
+| the automatic retry | kept until the new fix's list replaces the old one | dropped | kept |
+
+**On a security bug** the Log holds counts only:
+
+```markdown
+    - gaps: 1 can't run here, 1 needs approval; items 1, 3 (security bug: text not logged)
+- [x] 3 Test — approved: 1 (security bug: text not logged)
+```
+
+- No accepted gap is carried: each test's gaps are new, and the user is asked
+  again. The item numbers only let `step.sh` leave those items out of the
+  shipper's list.
+- The commands approved at this gate go to `reports/3-approved.in.md`, which
+  git ignores. It counts only when it holds as many commands as the latest
+  `approved: <n>` line says; otherwise none is approved, with no error, and
+  the gap stops the run again.
+- The committed `test.md` still holds the gaps' text: the publication notice
+  of the assess gate covers that trail.
+- When a new assessment makes the bug a security one, `redact-notes` removes
+  the text of the `gap:` and `gap accepted:` lines, their kind kept, the
+  commands of the `3 Test — approved: ` lines, and the user's words at the
+  test's gate: its answers, its `override: hard` reason, and the "back to" and
+  `unaccounted:` lines it logs.
 
 ## Resume, and tests already red
 
