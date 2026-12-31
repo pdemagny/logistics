@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.4.0](https://github.com/pdemagny/logistics/compare/v1.3.0...v1.4.0) (2026-12-31)
+
+
+### Features
+
+* **feat:** ask once about a check already broken on main ([8414408](https://github.com/pdemagny/logistics/commit/841440800dc08716844b17e3e20a44f375cdb9ac))
+* **fix:** go on past a partial test when the gap can't be checked here ([8a220ff](https://github.com/pdemagny/logistics/commit/8a220ff2f3edf942ff3fc4a9242cd6b2e6b7866e))
+* **gates:** a medium size no longer stops /fix after the assessment ([3fb9aa5](https://github.com/pdemagny/logistics/commit/3fb9aa5f22d1c2555bbcb9f78beab81e3f676b33))
+* **gates:** stop the run only on blockers, record notes ([2f5a384](https://github.com/pdemagny/logistics/commit/2f5a3844050c590c22e200931cea5a62d587e8d4))
+* **review:** put back files tools rewrite during a review ([59e55ff](https://github.com/pdemagny/logistics/commit/59e55ff254142a21eede47708a06b3c1ac02a071))
+* **secret-scan:** let fake values through the ship scan and list them ([3d5cf99](https://github.com/pdemagny/logistics/commit/3d5cf99db1a2c35dbd41d46bcaaa9b66acf28a1b))
+* **tdd:** accept guard tests that already hold, stop only when one fails ([33e84df](https://github.com/pdemagny/logistics/commit/33e84dfbd0f73f721bac54e6a19b027254650717))
+
+
+### Bug Fixes
+
+* **feat:** gate a move whose temporary commit auto mode refuses ([e286a82](https://github.com/pdemagny/logistics/commit/e286a82a160b4d9aea825355c6fc01b17b69af3d))
+* **step:** ask once per run about a test already red on main ([4276bd6](https://github.com/pdemagny/logistics/commit/4276bd62c9a90ec7506ae39f85ea8a58a5c5d4db))
+* **step:** give /fix ship fixes the assessment's answers and assumptions ([90a3b0d](https://github.com/pdemagny/logistics/commit/90a3b0ddaddea2203abe35c1b9f7965c4a2cc0b2))
+* **step:** keep the assessment after "back to 2" or later ([7d559f8](https://github.com/pdemagny/logistics/commit/7d559f8c90f642b07c72441fea83a7c6964b658f))
+* **step:** keep the size from the brief when the task count is low ([90581bf](https://github.com/pdemagny/logistics/commit/90581bf8a757fd0a1bf32c2f945f80f7992b7e1d))
+* **step:** let approved go on to lens 7e when a finding needs the user ([469b819](https://github.com/pdemagny/logistics/commit/469b81974d8f9357114b0a0622d96f9f2ab60ce9))
+* **tdd:** keep each story green and stop tests landing after their code ([69f8280](https://github.com/pdemagny/logistics/commit/69f8280ba99c7ba0e4f2c6f5afd9ff39fa94c17b))
+* **tracker:** adapt to main 5f35ec4 ([9ec9d0a](https://github.com/pdemagny/logistics/commit/9ec9d0add9f7f0a66af40b26ffbe6ff866265a27))
+
 ## [1.3.0](https://github.com/pdemagny/logistics/compare/v1.2.1...v1.3.0) (2026-12-14)
 
 
