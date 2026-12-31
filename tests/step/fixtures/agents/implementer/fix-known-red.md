@@ -1,7 +1,11 @@
 Tasks done: n/a
 Tasks not done: n/a
 Checks:
-- bash tests/a.sh → fail (known red on @BASE@: tests/a.sh)
+- bash tests/a.sh → fail (expected 2, got 3)
+Check errors:
+- check: bash tests/a.sh
+- ended: yes
+- run test: tests/a.sh
 Not verified: none
 Design problems: none
 Files changed: 1

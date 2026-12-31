@@ -4,4 +4,5 @@
 # /fix state: a reported bug
 --
     - answer: approved (user: "carry on")
-- [x] known red — accepted on @BASE@ (user: "carry on")
+- [x] known red check — accepted on @BASE@: bash tests/run.sh
+    - user: "carry on"

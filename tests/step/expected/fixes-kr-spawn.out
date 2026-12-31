@@ -12,6 +12,9 @@ spawn: feat-implementer
   continue: fresh
   who: review fixes
   known red: on @BASE@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
+  known red file: @TOP@/specs/x/reports/known-red-@BASE12@.in.md
   inputs: @TOP@/specs/x/reports/7-fixes.in.md
   step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
   boundary:	7-fixes	@TOP@/specs/x/reports/7-fixes.md

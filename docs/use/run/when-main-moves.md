@@ -32,6 +32,13 @@ before the step, with the move undone and the run on its old base:
 When the ship's own rebase conflicted, `stay` is refused until a move goes
 through: the ship would meet the same conflict again.
 
+The new main may come with a check that is broken there. The run stays on
+it and asks once whether to carry on (`approved`) or fix the check here
+(`changed`); `stay` is refused, as the move is made. If you already accepted
+that check on the old main, your answer holds and you are not asked, unless
+main now shows a new error in it ([When a check is already broken on
+main](answer-a-gate.md#when-a-check-is-already-broken-on-main)).
+
 A move saves the run's work in a temporary commit, which auto mode may
 refuse. The run then stops with nothing moved and names the permission rule to
 add: answer `ok` once you have added it, or `stay` to go on without the move.
@@ -52,10 +59,16 @@ behaviour stops for your call; nothing is pushed until you answer. With
 several PRs, the ones that need you wait and the others go on: their
 questions come together in one gate at the end, grouped by PR.
 
+A check that is broken on the new main, and that you haven't accepted yet,
+also stops for your call before the push: `approved` pushes, `changed` has
+it fixed first, `stop` leaves the PR as it is. A check your branch breaks
+doesn't stop the push: the note in the PR names it.
+
 Every move is logged in the run's state file. On a PR, that log line
 lands in its own commit, `docs(specs): log rebase onto <short sha>`
 (nothing but log lines), and the PR body gets a note under `### Rebases`
-with what was resolved alone, what you decided and the checks.
+with what was resolved alone, what you decided, the checks, and those
+already broken on main.
 
 At the end you get one line per PR: pushed, with what was resolved alone
 and what you decided; nothing to do; skipped, with why; waiting; or its

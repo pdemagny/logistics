@@ -66,8 +66,8 @@ When changing it:
   `mise run lint` runs them all and `actionlint` on `.github/workflows/`,
   `mise run test:tracker`, `mise run test:spec-number`,
   `mise run test:story`, `mise run test:state`, `mise run test:sizes`,
-  `mise run test:step`, `mise run test:ship`, `mise run test:preflight`
-  and `mise run test:trail` the offline tests.
+  `mise run test:step`, `mise run test:ship`, `mise run test:preflight`,
+  `mise run test:trail` and `mise run test:base-check` the offline tests.
   `step.sh` is the one call a coordinator makes at each boundary: Bash
   3.2, no jq, no Python; its tests are `tests/step` (fixtures in,
   expected output out). `ship.sh` runs the shipper's git and gh steps
@@ -78,6 +78,11 @@ When changing it:
   sections, slug, redact, sourcing `secret-scan.sh`'s rules), under the
   same rules; their tests are `tests/preflight` (throwaway repos, a stub
   `gh` and tracker) and `tests/trail` (fixtures, golden outputs).
+  `base-check.sh` runs one failing check on a clean copy of the base commit,
+  next to the worktree, under the same rules (tests: `tests/base-check`).
+  Who does what about a check already broken on main: the agents copy its
+  errors (`.apm/skills/feat/references/known-red.md`, the one place for
+  their rules), `step.sh` compares and decides.
   `measure.py` is the one shipped Python script and
   `docs/diagrams/sizes.py` the repo-only one: Python 3.11 or later,
   standard library only (constitution principle V); `mise run lint`

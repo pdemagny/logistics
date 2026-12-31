@@ -4,7 +4,7 @@ Slug: ok
 Verdict: failed
 Reproduction (post-fix): fail — bash tests/page.sh
 Checks:
-- bash tests/run.sh → fail
+- bash tests/run.sh → fail (expected 2, got 3)
 Missing for verified:
 - can't run here: item 1 — a live run, no credentials here
 Not verified items:

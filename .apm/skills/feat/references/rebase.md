@@ -38,9 +38,18 @@ own reports, from the digests (never a report file).
   absolute path, with at most a `-C <absolute path>` after it, both paths
   made only of `A-Z a-z 0-9 . _ @ + - /` and without `..` (else show the
   command, no rule);
-  every `Checks` item for the PR note's `checks <result>` (`pass`, or
-  `fail: <the first failing check>`); `Resolved alone`, `Decided` and
-  `Needs decision` for the note and the move gate.
+  `Resolved alone`, `Decided` and `Needs decision` for the note and the
+  move gate.
+- **Its checks**, whatever that outcome: `T '<skill>' '<state file>' checks
+  '<its report path>'` (harness, Step script), after the `Wrote:` check. It
+  compares each failing check with main, records it and prints `checks: pass`,
+  `checks: own` or `checks: ask`, the `known red…`, `new error:` and `not
+  compared:` lines, then one `failing check:` line per failing check. The PR
+  note's and the Log line's `checks <result>` is `pass` when it printed no
+  `failing check:` line, else `fail: ` and the first one's text, copied as
+  printed, from the last such call. Never use a `Checks` item's text there. A
+  `refused:` or `step: error:` line: log `- [!] move — PR #<n> <that line>`;
+  it is the PR's result, and nothing is pushed.
 
 1. **Targets, from the JSON alone, before any other git command.** Once:
    `gh repo view --json nameWithOwner --jq .nameWithOwner` and
@@ -101,31 +110,67 @@ own reports, from the digests (never a report file).
 4. Spawn `feat-implementer` in rebase mode on the *implement row* of the
    size step 2 printed (model and effort above), with the worktree,
    default branch, state file, *resolver context*, `Shipped: yes`,
-   `Action: move`, the PR URL, `Lease: <headRefOid>`, any `Decisions:`
-   and its report path (step 3's `move` path; a later spawn for the same
-   PR gets a new one from `S report-path '<state file>' 'move'`, chained
-   onto the `log` made before it). Its digest gets the `Wrote:` check,
-   then gives the move's outcome (above).
+   `Action: move`, the PR URL, `Lease: <headRefOid>`, any `Decisions:`,
+   `Known red: on <the full sha of origin/<default>>` (`git rev-parse
+   'origin/<default>'`), `Known red rules: <dir>/references/known-red.md`,
+   `Base check script: <dir>/scripts/base-check.sh` (`<dir>` being the folder
+   above the *step script*'s `scripts/`) and its report path (step 3's `move`
+   path; a later spawn for the same PR gets a new one from `S report-path
+   '<state file>' 'move'`, chained onto the `log` made before it). Its digest
+   gets the `Wrote:` check, then gives the move's outcome; then its checks'
+   call (above).
 5. The `Move:` line:
-   - `<old> → <new>`: log it (`PR #<n>`, move.md, Log) `&& S report-path '<state file>'
-     'ship'`, and spawn `feat-shipper` in rebase mode on the *ship row*
+   - `<old> → <new>`, the checks' call having printed a `known red:` line
+     (`checks: ask`, or `checks: own` with some): the known red gate below,
+     before anything is pushed. Else, or once it is answered: log it (`PR
+     #<n>`, move.md, Log) `&& S report-path '<state file>' 'ship'`, and spawn `feat-shipper` in rebase mode on the *ship row*
      with that report path, the worktree, default branch,
      branch, PR URL, lease, state file, `State script:` (the *state
      script*), `Ship script:` (the *ship script*), conventions, *number
      check*, *secret-scan script*, `Check fixes:` (the files of the `Resolved
-     alone:` lines marked `check fix:`, or `none`) and the PR note `-
+     alone:` lines marked `check fix:` in every report of this move, or
+     `none`), no known red line, and the PR note `-
      Rebased onto <new> (<date>): resolved alone <files | none>; decided
      <file → answer | none>; checks <result>[; not verified: <items>]`;
    - `nothing to do`: "nothing to do", next PR;
    - `undone` or `commit refused`: step 6.
+
+   **Known red gate**, hard: a check fails on the new main too, and the user
+   was not asked about it. The branch is moved, nothing is pushed. Show the
+   printed `known red…` lines and, beside them, the run's own failures (`new
+   error:`, `not compared:`), as they are (harness, Known red).
+
+   ```
+   ## PR #<n>: a check is broken on main — needs your call
+   **What I did:** <old7> → <new7>, not pushed yet; checks <result>
+   **What you should know:** <each check, its errors on main, its note>; the run's own failures: <listed | none>
+   **Your call:** push with <checks> broken on main, or have them fixed here first? I recommend pushing, with an issue for them
+   **Next:** "ok": the push; "changed": the fix, its checks again, then the push; "stop": nothing pushed, the branch stays moved
+   ```
+   - `approved`: the same checks' call with one more argument, `'answer:
+     approved (user: "<their words>")'`. It prints the verdict left; go on.
+   - `changed`: `feat-implementer` in rebase mode as in 4, with `Action: fix`,
+     the user's words as `instructions`, one `Fix known red: <command>` line
+     per `known red:` line, no `Decisions:`, and a new report path from `S
+     report-path '<state file>' 'move'`. Its digest gets the `Wrote:` check,
+     then the checks' call runs on its report, and this gate again if it
+     prints a `known red:` line. Its `Move: nothing to do` is expected: go on
+     with the first report's `<old> → <new>`.
+   - `stop`: nothing pushed, the branch stays moved; that is the PR's result.
+
+   Without an argument the PR waits, and its question joins the one gate at
+   the end (step 6).
 
    The shipper's digest gets the `Wrote:` check (above). After the
    shipper's report, whatever it says, `S set '<state file>'
    'Current phase' 'done (PR #<n>)'` again (its `restore-phase` put the
    committed value back), at the numbered path from the shipper's
    `Wrote:` when it numbered the dir. Its `PR:` line:
-   - `conflict` (main moved again; the shipper put the branch back on the
-     lease): back to 4, once;
+   - `conflict` (main moved again, before the shipper ran the checks or with
+     one that fails after them; the branch is back on the lease, so the check
+     fixes are gone): back to 4, once: the new move is compared, asked about
+     and fixed again before the next push. A second `conflict` is the PR's
+     result, nothing pushed;
    - `blocked`: log `- [!] move — PR #<n> <its ! line>`; that line is the
      PR's result, nothing overwritten.
 6. `Move: undone`: with an argument, the move gate (move.md), then 4 with
@@ -138,7 +183,10 @@ own reports, from the digests (never a report file).
    the PR waits, and in the one gate its heading's only item is "the
    permission check refused the move's temporary commit", with the rule to
    add once for all such PRs (or the command, when it gets no rule). "ok" is 4 again for each, once the user has
-   added the rule; never add it for them.
+   added the rule; never add it for them. A PR waiting at the known red gate
+   (step 5) lists there its checks broken on main, with their lines and the
+   run's own failures, as "push, or fix here?"; each answer is then that
+   gate's.
 
    ```
    ## Main moved under <k> PRs — needs your call

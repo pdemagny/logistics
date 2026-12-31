@@ -1,0 +1,11 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 2 Fix
+# /fix state: a reported bug
+--
+- [x] known red check — on @BASE@ (3-test, compared): mise run docs
+    - error: docs/a.md: broken link, "x" — not found
+    - 2 x error: docs/b.md: REF_NOT_FOUND
+- [x] 3 Test [soft] — failed (retry 1 of 1): the last item is still missing; retry fix
+    - gap: can't run here: item 1 — a live run, no credentials here
+    - known red to ask: @BASE@ mise run docs

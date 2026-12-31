@@ -13,6 +13,9 @@ spawn: feat-implementer
   tdd command: CI=1 mise run test-fast
   who: US1
   story: US1
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   inputs: @TOP@/specs/x/reports/6-US1.in.md
   step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
   boundary:	6	@TOP@/specs/x/reports/6-US1.md

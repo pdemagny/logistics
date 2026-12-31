@@ -1,0 +1,17 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 6 Implement
+# /feat state: Test feature
+--
+- [x] 6 US1 — not verified:
+    - T004 → manual run → no terminal
+    - wrote: src/new.sh
+- [x] known red check — on @BASE@ (6-US1, compared): mise run docs
+    - error: docs/a.md: broken link, "x" — not found
+    - 2 x error: docs/b.md: REF_NOT_FOUND
+- [x] known red check — on @BASE@ (6-US1, compared): npx eslint .
+    - error: src/a.js: no-var, no-undef
+    - stopped before its end
+- [x] 6 Implement [hard] — US1: known red on @BASE@: mise run docs, npx eslint .
+    - known red: @BASE@ mise run docs
+    - known red: @BASE@ npx eslint .

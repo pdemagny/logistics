@@ -8,7 +8,10 @@ spawn: feat-bug-assessor
   report: @TOP@/specs/x/reports/3-test.md
   continue: fresh
   cycle: first
-  known red: accepted on @BASE@
+  known red: on @BASE@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
+  known red file: @TOP@/specs/x/reports/known-red-@BASE12@.in.md
   inputs: @TOP@/specs/x/reports/3-test.in.md
   trail script: @SKILL@/scripts/trail.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md

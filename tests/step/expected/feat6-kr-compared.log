@@ -1,0 +1,11 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 6 Implement
+# /feat state: Test feature
+--
+- [x] 6 US2 — not verified: none
+- [x] known red check — on @BASE@ (6-US2, compared): mise run docs
+    - error: docs/a.md: broken link, "x" — not found
+    - 2 x error: docs/b.md: REF_NOT_FOUND
+- [x] 6 Implement [hard] — US2: known red on @BASE@: mise run docs
+    - known red: @BASE@ mise run docs

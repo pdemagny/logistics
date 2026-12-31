@@ -139,12 +139,13 @@ run() {
 }
 
 # norm: out = raw with the top level written @TOP@ and the hashes of `- <hash7> `
-# lines written @H<k>@ in order of first appearance
+# lines written @H<k>@ in order of first appearance, prepare's `Base:` @BASE@
 norm() {
   local line h i k hs=()
   out=""
   while IFS= read -r line; do
     line="${line//"$top"/@TOP@}"
+    if [[ "$line" =~ ^Base:\ [0-9a-f]{40}$ ]]; then line='Base: @BASE@'; fi
     if [[ "$line" =~ ^-\ ([0-9a-f]{7})\  ]]; then
       h="${BASH_REMATCH[1]}"
       k=""
@@ -471,6 +472,52 @@ subjects
 [ "$S" = $'docs(specs): specify x\nfeat(x): add new' ] || fail "subjects: $S"
 ok
 
+# base_line: prepare's Base: is origin/main's commit, the handoff's own, right
+# after Notes:
+base_line() {
+  local b
+  b="$(git -C "$top" rev-parse refs/remotes/origin/main)"
+  [[ $'\n'"$raw" == *$'\nNotes: '*$'\n'"Base: $b"$'\nCommits:'* ]] || fail "no Base: $b after Notes: in $raw"
+  grep -qx "Base: $b" "$top/specs/001-x/reports/ship-handoff.md" || fail "the handoff has another Base:"
+}
+
+new_case "ship: prepare prints the base it rebased onto"
+std_notes
+ship prepare
+want_rc 0
+base_line
+ok
+
+new_case "ship: prepare again after a held ship commits nothing twice"
+std_notes
+ship prepare
+want_rc 0
+sd="$top/specs/001-x"
+rd="$sd/reports"
+# the ship was held at the checks: the gate, the answer and the ship fixes
+# are in the state file and the tree when the next shipper prepares
+printf '%s\n' '- [x] 8 Ship [hard] — checks fail: mise run lint' '    - held' \
+  '    - answer: changed (user: "fix it")' '- [x] 8 ship fixes — not verified: none' '- [x] 8 Ship' >>"$sd/feat-state.md"
+printf 'echo fix\n' >>"$top/src/a.sh"
+git clone -q "$org" "$c/other" 2>/dev/null
+printf 'moved\n' >>"$c/other/README.md"
+git -C "$c/other" -c user.name=t -c user.email=t@example.com commit -q -a -m 'docs: moved'
+git -C "$c/other" push -q origin HEAD:main 2>/dev/null
+ship prepare
+want_rc 0
+base_line
+subjects
+[ "$S" = $'docs(specs): specify x\nfeat(x): add new' ] || fail "subjects: $S"
+grep -q 'echo fix' < <(git -C "$top" show HEAD:src/a.sh) || fail "the fix is not in its commit"
+grep -q '^    - held$' < <(git -C "$top" show HEAD:specs/001-x/feat-state.md) || fail "the held gate is not in its commit"
+index_empty
+no_push
+ship publish
+want_rc 0
+subjects
+[ "$S" = $'docs(specs): specify x\nfeat(x): add new' ] || fail "subjects after publish: $S"
+ok
+
 new_case "ship: a check fix between the calls is folded into its commit"
 std_notes
 ship prepare
@@ -537,11 +584,78 @@ grep -q 'specs/001-x' "$top/docs/notes.md" || fail "docs/notes.md was changed"
 grep -qF -- '- `docs/notes.md` still names `specs/001-x`' "$SHIP_CASE/pr-body" || fail "not in the points to look at"
 ok
 
-# --- what the secret scan lets through ---------------------------------------------------
-
 # fake_line and url_line match a rule and are obvious fakes
 fake_line="Unknown${sec^} = \"unknown${sec^}\""
 url_line="see https:/""/user:${pw}@host/db"
+
+# --- the checks already broken on main ----------------------------------------------------
+
+# kr_log <state file>: a docs build and a test check accepted on origin's main
+# ($kr7 its short sha), a third one asked about and not accepted
+kr_log() {
+  local b
+  b="$(git -C "$org" rev-parse refs/heads/main)"
+  kr7="${b:0:7}"
+  printf '%s\n' "- [x] known red check — on $b (6-US1, compared): mise run docs" \
+    '    - error: docs/a.md: broken link, "x" — not found' "    - 2 x error: docs/b.md: ${tok}=<redacted>" '    - … and 7 more' \
+    "- [x] known red check — on $b (6-US1, compared): npx eslint ." '    - error: src/a.js: no-var' \
+    "- [x] known red check — on $b (6-US2, compared): bash tests/all.sh" '    - test: pkg::TestA' '    - stopped before its end' \
+    "- [x] known red check — accepted on $b: mise run docs" '    - user: "ok"' \
+    "- [x] known red check — accepted on $b: bash tests/all.sh" '    - user: "ok"' >>"$1"
+}
+# the list the PR shows for it
+# shellcheck disable=SC2016 # backticks of the Markdown lines, not commands
+kr_items='- `mise run docs`
+  - `docs/a.md: broken link, "x" — not found`
+  - 2 × `docs/b.md: '"$tok"'=<redacted>`
+  - … and 7 more
+- `bash tests/all.sh` — stopped before its end: it can'\''t verify this change
+  - `pkg::TestA`'
+
+new_case "broken on main: the accepted checks are listed before Not verified"
+kr_log "$sd/feat-state.md"
+printf '%s\n' "$fake_line" >>"$top/src/new.sh"
+std_notes
+ship prepare
+want_rc 0
+ship publish
+want_rc 0
+body="$(cat "$SHIP_CASE/pr-body")"
+want_part=" — key-literal
+
+### Already broken on main
+
+These checks already fail on main at $kr7; the user chose to carry on:
+
+$kr_items
+
+### Not verified
+"
+[[ "$body" == *"$want_part"* ]] || { out="$body"; fail "no section in the PR body"; }
+ok
+
+new_case "broken on main: a secret in the list stops the ship"
+kr_log "$sd/feat-state.md"
+std_notes
+ship prepare
+want_rc 0
+# past the scans of the files: the list as the state script would print it
+# shellcheck disable=SC2016 # the wrapper's own code, expanded when it runs
+printf '%s\n' "if [ \"\$1\" = known-red ]; then echo '- \`uses ${gh_pre}${long}\`'; exit; fi" \
+  "exec bash '$src/state.sh' \"\$@\"" >"$c/state.sh"
+flags
+F[9]="$c/state.sh"
+run publish ship "${F[@]}"
+blocked '! secret scan: PR body matches github-token'
+no_push
+printf '%s\n' "if [ \"\$1\" = known-red ]; then echo 'state: error: boom'; exit 1; fi" \
+  "exec bash '$src/state.sh' \"\$@\"" >"$c/state.sh"
+run publish ship "${F[@]}"
+blocked '! state: error: boom'
+no_push
+ok
+
+# --- what the secret scan lets through ---------------------------------------------------
 
 # listing: LS = the sub-lines of the committed state file's listing, their
 # lead left out; empty without one
@@ -849,6 +963,18 @@ Fixes #10'
 [ "$(cat "$brd/5-ship.md")" = "$raw" ] || fail "report file differs from stdout"
 ok
 
+fix_case "fix: the checks already broken on main are listed" '#10' '- [x] 3 Test — verified: all checks pass'
+kr_log "$bd/feat-state.md"
+fix_notes
+fix prepare --security-bug no
+want_rc 0
+fix publish --security-bug no
+want_rc 0
+body="$(cat "$SHIP_CASE/pr-body")"
+[[ "$body" == *$'\n### Already broken on main\n\nThese checks already fail on main at '"$kr7; the user chose to carry on:"$'\n\n'"$kr_items"$'\n\n### Not verified\n'* ]] ||
+  { out="$body"; fail "no section in the PR body"; }
+ok
+
 fix_case "fix: the state file's test paths apply" 'none' '- [x] 3 Test — verified: all checks pass'
 test_paths "$bd/feat-state.md" 'e2e/'
 e2e_fake web/e2e/a.ts
@@ -1015,6 +1141,17 @@ hook() {
   printf '#!/bin/sh\n%s\n' "$2" >"$org/hooks/$1"
   chmod +x "$org/hooks/$1"
 }
+
+new_case "broken on main: no section without an accepted check on the ship's base"
+kr_log "$sd/feat-state.md"
+on_main docs/other.md $'other\n'
+std_notes
+ship prepare
+want_rc 0
+ship publish
+want_rc 0
+! grep -q 'Already broken on main' "$SHIP_CASE/pr-body" || fail "a section for another base"
+ok
 
 new_case "stop: spec-number error in prepare"
 std_notes
@@ -1560,6 +1697,40 @@ want_rc 0
   { out="$(cat "$SHIP_CASE/pr-edit-body")"; fail "PR body differs"; }
 ok
 
+shipped_case "rebase: the checks already broken on main are listed under the note"
+on_main docs/other.md $'other\n'
+kr_log "$sd/feat-state.md"
+rebase_notes
+for v in section none; do
+  if [ "$v" = none ]; then printf '%s\n' 'feat-x' 'https://github.com/o/r/pull/42' '## Why' 'Because.' >"$SHIP_CASE/pr-view"; fi
+  reb prepare
+  want_rc 0
+  reb publish
+  want_rc 0
+  want_note="- moved onto main
+${kr_items//$'\n'/$'\n'  }"
+  want_note="${want_note/$'\n'- /$'\n'  - }"
+  if [ "$v" = section ]; then
+    want_body=$'## Why\nBecause.\n\n### Rebases\n\n- onto aaaaaaa\n'"$want_note"$'\n\n### Not verified\n\nnone'
+  else
+    want_body=$'## Why\nBecause.\n\n### Rebases\n\n'"$want_note"
+  fi
+  [ "$(cat "$SHIP_CASE/pr-edit-body")" = "$want_body" ] || { out="$(cat "$SHIP_CASE/pr-edit-body")"; fail "PR body differs ($v)"; }
+done
+# the next move's note goes after the whole list
+lease="$(git -C "$top" rev-parse HEAD)"
+{ printf '%s\n' 'feat-x' 'https://github.com/o/r/pull/42' && cat "$SHIP_CASE/pr-edit-body"; } >"$c/view"
+command mv -f "$c/view" "$SHIP_CASE/pr-view"
+on_main docs/more.md $'more\n'
+printf '%s\n' '- [x] rebase — moved again' >>"$sd/feat-state.md"
+note='- moved again'
+reb prepare
+want_rc 0
+reb publish
+want_rc 0
+[ "$(cat "$SHIP_CASE/pr-edit-body")" = "$want_body"$'\n- moved again' ] || { out="$(cat "$SHIP_CASE/pr-edit-body")"; fail "the second note is not after the list"; }
+ok
+
 shipped_case "rebase: a refused push resets to the lease"
 on_main docs/other.md $'other\n'
 rebase_notes
@@ -1603,6 +1774,92 @@ moved_main
 at_lease
 ! grep -q '^pr view' "$SHIP_CASE/calls" 2>/dev/null || fail "gh pr view was called"
 [ "$(cat "$rd/r-ship.md")" = "$raw" ] || fail "report file differs from stdout"
+ok
+
+shipped_case "rebase: --checks-failed pushes nothing and resets to the lease"
+on_main docs/other.md $'other\n'
+rebase_notes
+reb prepare
+want_rc 0
+reb publish --checks-failed
+moved_main
+golden rebase-checks-failed
+[ "$(git -C "$top" rev-parse HEAD)" = "$lease" ] || fail "not reset to the lease"
+index_empty
+at_lease
+[ ! -e "$SHIP_CASE/calls" ] || fail "gh was called"
+[ "$(cat "$rd/r-ship.md")" = "$raw" ] || fail "report file differs from stdout"
+# the same call without the flag: the handoff's head is gone, nothing goes out
+reb publish
+want_rc 1
+at_lease
+ok
+
+# what the user answered about main's broken checks is in the Log lines prepare
+# commits: every reset to the lease drops that commit, never those lines
+for v in checks-failed moved conflict refused; do
+  shipped_case "rebase: the answers about broken checks stay in the Log ($v)"
+  case "$v" in
+    conflict) on_main src/a.sh $'echo a\necho main\n' ;;
+    *) on_main docs/other.md $'other\n' ;;
+  esac
+  # the first check's lines are already in the PR
+  kr_log "$c/kr"
+  head -n 4 "$c/kr" >>"$sd/feat-state.md"
+  git -C "$top" commit -q -m 'docs: log' -- specs/001-x/feat-state.md
+  git -C "$top" push -q origin feat-x 2>/dev/null
+  lease="$(git -C "$top" rev-parse HEAD)"
+  tail -n +5 "$c/kr" >>"$sd/feat-state.md"
+  rebase_notes
+  reb prepare
+  case "$v" in
+    checks-failed) reb publish --checks-failed ;;
+    moved) on_main docs/more.md $'more\n'; reb publish ;;
+    refused)
+      git clone -q "$org" "$c/gone" 2>/dev/null
+      git -C "$c/gone" checkout -q feat-x
+      printf 'gone\n' >>"$c/gone/README.md"
+      git -C "$c/gone" commit -q -am 'docs: pushed meanwhile'
+      git -C "$c/gone" push -q origin feat-x 2>/dev/null
+      reb publish ;;
+  esac
+  want_rc 1
+  [ "$(git -C "$top" rev-parse HEAD)" = "$lease" ] || fail "not reset to the lease"
+  [ "$(sed -n '/known red check — /,$p' "$sd/feat-state.md")" = "$(cat "$c/kr")" ] ||
+    { out="$(cat "$sd/feat-state.md")"; fail "the known red lines are not all there once"; }
+  index_empty
+  ok
+done
+
+shipped_case "rebase: --checks-failed, a change the reset can't keep blocks"
+on_main docs/other.md $'other\n'
+rebase_notes
+reb prepare
+want_rc 0
+printf 'local\n' >>"$top/docs/other.md"
+head="$(git -C "$top" rev-parse HEAD)"
+reb publish --checks-failed
+blocked '! git reset: *'
+[ "$(git -C "$top" rev-parse HEAD)" = "$head" ] || fail "HEAD changed"
+at_lease
+ok
+
+shipped_case "usage: --checks-failed outside publish rebase, given twice, with a value"
+rebase_notes
+rflags
+run prepare rebase "${F[@]}" --checks-failed
+usage_err '--checks-failed is for publish rebase only'
+run publish rebase "${F[@]}" --checks-failed --checks-failed
+usage_err '--checks-failed given twice'
+run publish rebase "${F[@]}" --checks-failed yes
+usage_err 'unknown argument: yes'
+std_notes
+flags
+run publish ship "${F[@]}" --checks-failed
+usage_err '--checks-failed is for publish rebase only'
+run publish fix --checks-failed
+usage_err '--checks-failed is for publish rebase only'
+at_lease
 ok
 
 shipped_case "rebase: --pr of another branch, then of another repo"

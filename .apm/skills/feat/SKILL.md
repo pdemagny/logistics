@@ -333,12 +333,13 @@ the plan is wrong: recommend `changed` (the story runs again, and its implemente
 decision to the test and its mark), or `back to 5` or `back to 3` to redo
 the tasks or the plan. Say that `approved` keeps the story as built, and
 that a guard still failing then fails the checks of the next stories, the
-review fixes and the ship. A check failing only on tests already red on the
-base (`US<n>: known red on <base7>: <tests>`) gets no retry and gates once
-per base: name the tests, and recommend `approved` (carry on; suggest an
-issue for the red test) or `changed` (fix it here). `step.sh` logs an
-`approved` and holds it for the later stories, the review fixes and the
-ship (it passes the list to their spawns): never carry it forward yourself.
+review fixes and the ship. A check that shows only errors already on the base
+(`US<n>: known red on <base7>: <checks>`) gets no retry and gates once per
+check and base: show its `known red error:` lines, and recommend `approved`
+(carry on; suggest an issue for the broken check) or `changed` (fix it here:
+the next implementer gets it on a `fix known red:` key). `step.sh` holds an
+`approved` for the later stories, the review fixes and the ship (harness,
+Known red).
 
 ## 7. Code review
 
@@ -373,9 +374,9 @@ phase that is wrong (harness, Design problems), never those same
 instructions. There, `changed` → a fresh fix-mode implementer with the user's
 instructions; `approved` → phase 8 as it is. When the fixes go on with
 notes (`design notes: <n>`), one line says `review fixes: <n> design
-notes`. A check failing only on known
-red tests gets no retry: a `known red on <base7>: <tests>` gate unless the
-user already approved that base's list, as in phase 6.
+notes`. A check that shows only errors already on the base gets no retry: a
+`known red on <base7>: <checks>` gate with its errors, unless the user already
+approved that check on that base, as in phase 6.
 
 ## 8. Ship
 
@@ -387,8 +388,8 @@ spec-number script (`<this skill's base dir>/scripts/spec-number.sh`),
 the *secret-scan script* and the issue, if any. It updates the docs the
 conventions call for, writes its notes (the commit split among them),
 runs `ship.sh prepare` (numbering, commits, rebase), the checks, then
-`ship.sh publish` (secret scan, push, PR), or reports `blocked` or
-`conflict`. Never merge.
+`ship.sh publish` (secret scan, push, PR), or reports `blocked`,
+`conflict` or `held` (a check fails: nothing was pushed). Never merge.
 
 - `done: PR #N`: the final message, once the `done:` check (harness)
   printed it, never from the shipper's block alone.
@@ -404,6 +405,15 @@ runs `ship.sh prepare` (numbering, commits, rebase), the checks, then
 - `hard:` `ship blocked` alone: show the `command:` line as an error, not a
   command; `approved` ships again, `changed` isn't offered. On a `! secret
   scan: history: …` line, the user rewrites the branch's history first.
+- `hard:` `checks fail: <checks>` (a failure of the run's own), `known red on
+  <base7>: <checks>` (already broken on main), or both, or `ship held: checks
+  could not be matched`: a check held the ship. Say that nothing was pushed,
+  and show the printed error lines (harness, Known red). Your call:
+  `approved` accepts the checks broken on main and ships again; `changed`
+  with what to do (a fresh fix-mode implementer, then the ship again; no
+  second code review); or `stop`. With a failure of the run's own recommend
+  `changed`: `approved` only tries the ship again, and it is held again while
+  that check fails. With `known red on …` alone, recommend as in phase 6.
 - `hard:` at the `8 ship fixes` gate (`design problem`, `checks fail after
   retry: …`, `Not verified line missing`, `known red on <base7>: …`):
   recommend `changed` with new instructions, with no value (harness, Secret

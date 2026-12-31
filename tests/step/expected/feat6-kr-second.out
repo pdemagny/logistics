@@ -1,0 +1,7 @@
+hard:
+- US2: known red on @BASE@: npx eslint .
+tasks: 1 done, 0 not verified; checks pass but known red
+known red: npx eslint .
+known red error: src/a.js: error Unexpected var
+stories: US1, US2; last
+answer call:	6	@TOP@/specs/x/reports/6-US2.md	sum=6-US2.md:@SUM@

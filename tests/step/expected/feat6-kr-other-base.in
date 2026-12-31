@@ -10,4 +10,4 @@ T004 [ ] paths: tests/a.sh
 files: src/a.sh src/b.sh tests/a.sh
 ````
 failures:
-  - bash tests/a.sh → fail (known red on @BASE@: tests/a.sh)
+  - bash tests/a.sh: not on main's record: tests/a.sh

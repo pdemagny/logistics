@@ -1,0 +1,14 @@
+hard:
+- US1: known red on @BASE@: make build, npx eslint ., bash tests/a.sh
+tasks: 2 done, 1 not verified; checks pass but known red
+known red: make build
+known red note: stopped before its end: it can't verify what the run broke behind its first error
+known red error: src/m.c: no such header
+known red: npx eslint .
+known red error: src/a.js: error Unexpected var, "x" — no-var
+known red error: src/b.js: error Unexpected var, "x" — no-var
+known red error: src/c.js: error Parsing
+known red: bash tests/a.sh
+known red error: tests/a.sh
+stories: US1, US2; next US2
+answer call:	6	@TOP@/specs/x/reports/6-US1.md	sum=6-US1.md:@SUM@

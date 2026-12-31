@@ -56,6 +56,9 @@ spawn: feat-implementer
   continue: fresh
   who: US1
   story: US1
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   inputs: @TOP@/specs/x/reports/6-US1.in.md
   step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
   boundary:	6	@TOP@/specs/x/reports/6-US1.md
@@ -72,6 +75,9 @@ spawn: feat-shipper
   effort: low
   report: @TOP@/specs/x/reports/8-ship.md
   continue: fresh
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   ship script: @SKILL@/scripts/ship.sh
   step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
   boundary:	8	@TOP@/specs/x/reports/8-ship.md
@@ -104,6 +110,9 @@ spawn: feat-implementer
   report: @TOP@/specs/x/reports/2-fix.md
   continue: fresh
   security bug: no
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   trail script: @SKILL@/scripts/trail.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
   boundary:	2	@TOP@/specs/x/reports/2-fix.md
@@ -121,6 +130,9 @@ spawn: feat-bug-assessor
   report: @TOP@/specs/x/reports/3-test.md
   continue: fresh
   cycle: first
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   trail script: @SKILL@/scripts/trail.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
   boundary:	3	@TOP@/specs/x/reports/3-test.md
@@ -137,6 +149,9 @@ spawn: feat-shipper
   effort: low
   report: @TOP@/specs/x/reports/5-ship.md
   continue: fresh
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   security bug: no
   ship script: @SKILL@/scripts/ship.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
@@ -200,6 +215,9 @@ spawn: feat-implementer
   continue: fresh
   who: US1
   story: US1
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   inputs: @TOP@/specs/x/reports/6-US1.in.md
   step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
   boundary:	6	@TOP@/specs/x/reports/6-US1.md
@@ -216,6 +234,9 @@ spawn: feat-shipper
   effort: medium
   report: @TOP@/specs/x/reports/8-ship.md
   continue: fresh
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   ship script: @SKILL@/scripts/ship.sh
   step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
   boundary:	8	@TOP@/specs/x/reports/8-ship.md
@@ -248,6 +269,9 @@ spawn: feat-implementer
   report: @TOP@/specs/x/reports/2-fix.md
   continue: fresh
   security bug: no
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   trail script: @SKILL@/scripts/trail.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
   boundary:	2	@TOP@/specs/x/reports/2-fix.md
@@ -265,6 +289,9 @@ spawn: feat-bug-assessor
   report: @TOP@/specs/x/reports/3-test.md
   continue: fresh
   cycle: first
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   trail script: @SKILL@/scripts/trail.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
   boundary:	3	@TOP@/specs/x/reports/3-test.md
@@ -281,6 +308,9 @@ spawn: feat-shipper
   effort: medium
   report: @TOP@/specs/x/reports/5-ship.md
   continue: fresh
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   security bug: no
   ship script: @SKILL@/scripts/ship.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
@@ -344,6 +374,9 @@ spawn: feat-implementer
   continue: fresh
   who: US1
   story: US1
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   inputs: @TOP@/specs/x/reports/6-US1.in.md
   step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
   boundary:	6	@TOP@/specs/x/reports/6-US1.md
@@ -360,6 +393,9 @@ spawn: feat-shipper
   effort: high
   report: @TOP@/specs/x/reports/8-ship.md
   continue: fresh
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   ship script: @SKILL@/scripts/ship.sh
   step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
   boundary:	8	@TOP@/specs/x/reports/8-ship.md
@@ -392,6 +428,9 @@ spawn: feat-implementer
   report: @TOP@/specs/x/reports/2-fix.md
   continue: fresh
   security bug: no
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   trail script: @SKILL@/scripts/trail.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
   boundary:	2	@TOP@/specs/x/reports/2-fix.md
@@ -409,6 +448,9 @@ spawn: feat-bug-assessor
   report: @TOP@/specs/x/reports/3-test.md
   continue: fresh
   cycle: first
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   trail script: @SKILL@/scripts/trail.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
   boundary:	3	@TOP@/specs/x/reports/3-test.md
@@ -425,6 +467,9 @@ spawn: feat-shipper
   effort: high
   report: @TOP@/specs/x/reports/5-ship.md
   continue: fresh
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   security bug: no
   ship script: @SKILL@/scripts/ship.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md

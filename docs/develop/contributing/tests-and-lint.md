@@ -22,7 +22,7 @@ same on every pull request.
   `mise run test:spec-number`, `mise run test:story`,
   `mise run test:state`, `mise run test:sizes`, `mise run test:step`,
   `mise run test:ship`, `mise run test:preflight`, `mise run test:trail`,
-  `mise run test:secret-scan` and `mise run test:measure`.
+  `mise run test:base-check`, `mise run test:secret-scan` and `mise run test:measure`.
 
 `mise tasks` lists them all.
 

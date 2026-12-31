@@ -8,7 +8,7 @@ block).
 Runs go in parallel, one worktree each; when one merges, the others fall
 behind `origin/<default>`. `step.sh` runs the base check and the repair
 check, prints the rebase-mode spawn (`feat-implementer` on the *implement
-row*, `action: move` or `repair`, `shipped: no`, key `move`) in place of
+row*, `action: move`, `fix` or `repair`, `shipped: no`, key `move`) in place of
 the phase's, and reads the move's report at its `move` or `repair`
 boundary. Give that spawn the worktree, the default branch, the state
 file, the *resolver context* and the fields the spawn block prints. The
@@ -23,12 +23,17 @@ Its `Move:` line, after `step.sh` checked the report like any other:
   phase's spawn (under a new snapshot when the phase's reviewers run under
   one). The next gate, or the final message, shows `Main moved <old> →
   <new>; checks <result>`, then its `Resolved alone:` lines, one per file.
-  It is not a surprise.
+  It is not a surprise. When only checks already broken on the new main
+  fail and one waits for an answer, `step.sh` logs the move, then stops: the
+  known red gate (below). A failure of the run's own doesn't stop here; the
+  question about main's checks comes when `step.sh` next judges the
+  project's checks, not at a review gate.
 - `undone (<old> → <new>)`: the move gate (below), before the phase.
 - `commit refused (<old> → <new>)`: nothing moved and nothing conflicts;
   the permission check refused the move's temporary commit. The refused
   commit gate (below), before the phase.
-- `nothing to do`: nothing is logged or shown.
+- `nothing to do`: nothing is logged or shown, except after `action: fix`
+  (below): its checks are judged and logged like a kept move's.
 - `repaired`: a move that died part way was put back; `step.sh` logs it
   and goes on.
 
@@ -62,6 +67,33 @@ Answers:
   (user: "<words>")` and runs the phase on `<old>`; that base is not
   offered again. `step.sh` refuses it after a ship conflict (above).
 - `stop`: as at any gate.
+
+## Known red gate
+
+A hard gate whose reason is `known red on <base7>: <checks>`: the move is
+kept, and the new main came with a check that fails there too. Show the
+printed `known red:`, `known red note:` and `known red error:` lines as they
+are (harness, Known red).
+
+```
+## Main moved before phase <N> <name> — a check is broken on main
+**What I did:** feat-implementer, rebase mode (<model · effort>): <old7> → <new7>, kept; checks <result>
+**What you should know:** <each check, its errors on main, its note>; resolved alone: <n> files (listed)
+**Your call:** carry on with <checks> broken on main, or have them fixed here? I recommend carrying on, with an issue for them
+**Next:** "ok": phase <N> <name>; "changed": the fix, its checks again, then phase <N> <name>
+```
+
+At ship, the heading and **Next:** name the ship, as at the move gate.
+
+Answers:
+
+- `approved` ("ok"): accepted for this base; `step.sh` prints the phase's
+  spawn, or the ship's.
+- `changed`: `step.sh` prints a rebase-mode spawn with `action: fix`, the
+  user's words in its `inputs:` file and a `fix known red:` key per check.
+  Pass both on as printed. Its report comes back at the `move` boundary, and
+  this gate again while such a check still waits.
+- `back to <N>`, `stop`: as at any gate. `stay` is refused: the move is made.
 
 ## Refused commit gate
 
@@ -133,11 +165,15 @@ boundaries; `rebase` writes its own `PR #<n>` moves with `S log`.
         - resolved: <file> — <how>
         - asked: <file> — <decision> (user: "<words>" | as recommended)
 
-`<result>` is `pass` or `fail: <the first failing check>`. The move's not
-verified items stay on that line and at the next gate; they are not passed
-on (the ship's full checks run after any move).
+`<result>` is `pass`, or `fail: <command> — <fixed words>` for the first
+failing check, the run's own first: `already broken on main <base7>`, `fails,
+not on main <base7>` or `fails, main not compared`, never an error's text. The
+move's not verified items stay on that line and at the next gate; they are not
+passed on (the ship's full checks run after any move). After `action: fix` the
+entry reads `- [x] move — fix (<report>, <where>): checks <result>; …`.
 
-The tests already red on the old base, and the user's answer about them,
-stay with that base. The tree already holds the run's work, so no spawn
-is asked to record a list on the new base: its spawns get no `known red:`
-key and every failing check there is the run's.
+**An answer holds.** What the user accepted about a check on the old base
+still holds on the new one while every error main shows there was already on
+the old base's record: `step.sh` logs `- [x] known red check — held on <base>
+(move): <command>` and doesn't stop. A new error of main in that check, or an
+earlier list that isn't whole any more, is asked about once.

@@ -39,6 +39,16 @@ read only by a `rebase` run.
   alone the conflicts that keep both sides' intent and undoes the whole
   move to ask you about the others (`move.md` has the rules); then the
   checks (the full ones on a PR).
+- **A check broken on the new main**: a check that fails after a move is
+  compared with the new base. When all its errors are main's, the move is
+  kept and the `move` gate asks whether to carry on (`known red on <base7>:
+  <checks>`): `approved`, `changed` (a rebase-mode spawn with `action: fix`),
+  `back to N` or `stop`; `stay` is refused, since the move is made. What you
+  accepted on the old base holds, with no question, while main shows no
+  error in that check that wasn't there already (`known red check — held
+  on`). A failure of the run's own doesn't stop there: it is logged, and the
+  question about main's checks comes at the next step that judges the
+  project's checks (a review or tasks gate doesn't ask it).
 - **Uncommitted work**: set aside in a temporary `logistics-wip:` commit
   and a pre-move ref, never the stash and never pushed, both gone once the
   move reports.
@@ -93,13 +103,29 @@ read only by a `rebase` run.
   stops the rebase before any commit. What it lets through is listed
   nowhere, and a stop offers no `changed`.
   Before the push it checks that the PR's head is the run's branch and
-  the PR is in this repo. A check that fails after the move is listed
-  under `Not verified`, never fixed at this point. It adds a
+  the PR is in this repo. It adds a
   note under `### Rebases` in the PR body (what was resolved alone, what
-  you decided, the checks), and points the body's state-file link at the
+  you decided, the checks, and those already broken on main with their
+  errors), and points the body's state-file link at the
   new path when the spec number changed.
+- **Before the push**: `rebase` runs `step.sh … checks` on the move's
+  report. It compares each failing check with the new main and records it,
+  and leaves the state file's phase alone. When a check broken there needs
+  your answer, a hard gate asks before anything is pushed: `approved`
+  pushes, `changed` has the check fixed first, `stop` pushes nothing and
+  leaves the branch moved. A failure of the run's own alone doesn't stop
+  the push: the note in the PR body names it (`checks fail: <check> —
+  fails, not on main <base7>`).
+- **When main moves again during the push**: the shipper pushes nothing and
+  the branch goes back to the PR head. If one of its checks then fails, it
+  calls `publish` with `--checks-failed`, which does the same, since that
+  check was never compared with the newer main. The move is made again,
+  once, with its comparison and its question. The Log keeps what you already
+  answered about checks broken on main, so the same errors aren't asked
+  about twice.
 - **Several PRs waiting on you**: without an argument, a PR whose move
-  needs your call waits, undone, and the next one goes on. After the last
+  needs your call waits, undone, and one with a check broken on main to ask
+  about waits, moved and not pushed; the next one goes on. After the last
   PR, one gate lists every waiting PR's questions under `PR #<n>`
   headings, after what was already pushed or skipped; then each one moves
   with your answers. A PR you refuse stays as it is, its `stayed on` line

@@ -1,0 +1,7 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 2 Fix
+# /fix state: a reported bug
+--
+    - answer: back to 2 (user: "fix the links too")
+- [x] back to 2 — fix the links too

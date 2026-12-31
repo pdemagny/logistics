@@ -1,0 +1,11 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 8 Ship
+# /feat state: Test feature
+--
+- [x] known red check — on @BASE@ (8-ship, compared): mise run docs
+    - error: docs/a.md: broken link, "x" — not found
+    - 2 x error: docs/b.md: REF_NOT_FOUND
+- [x] 8 Ship [hard] — known red on @BASE@: mise run docs
+    - known red: @BASE@ mise run docs
+    - held

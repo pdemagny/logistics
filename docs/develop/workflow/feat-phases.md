@@ -253,18 +253,28 @@ the retry. A project can stop on a story's notes with
 [`design-note: hard`](../../use/configure/gates.md#design-note-at-implement).
 An item with neither label gets the reformat turn and becomes `blocks:`.
 
-A test already red on main is not the story's failure. The first
-implementer, while the tree still equals the base commit, runs the checks
-before its first edit and reports what fails (`Known red:`); `step.sh`
-logs that list with the base commit and gives it to every later
-implementer. A check that fails only on those tests is reported `fail
-(known red on <base7>: <test>)`: no retry, one hard gate the first time,
-and your `approved` there holds for every later story and the review fixes
-on that base; the shipper notes such a check in the PR summary instead of
-fixing it. A check with any other failure still goes back once, then
-gates. When the first spawn recorded nothing, or after a move to a new
-base, the tree already holds the run's work: no list is recorded and
-every failure is the run's.
+A check already broken on main (build, lint, tests, links) is not the
+story's failure. The first implementer, while the tree still equals the base
+commit, runs the checks before its first edit and records what fails. Later,
+when a check fails on an error that is not on record, the implementer runs
+it once on a clean copy of the base, next to the worktree
+(`<worktree>-base-copy`, made and removed by `base-check.sh`, with nothing
+installed in it), and copies both outputs in its report's `Check errors:`.
+It never says itself which errors are main's: `step.sh` compares the two
+lists error by error, occurrences included.
+
+- **Only errors main shows too**: no retry, one hard gate per check and base
+  (`US<n>: known red on <base7>: <checks>`) with those errors. `approved`
+  holds for the later stories, the review fixes and the ship on that base;
+  `changed` has the check fixed here.
+- **An error of the run's own**: one retry, then a gate, with `main not
+  compared: <check> (<why>)` when the base could not be compared (a missing
+  dependency in the copy, more than 200 errors). A broken check found
+  beside it is asked about at the next step that judges the checks.
+
+What the Log keeps of it: [The state
+file](state-file.md#resume-and-checks-already-broken-on-main). The agents'
+side is `references/known-red.md`.
 
 A check that could not run (no credentials, a service down, a manual step,
 a killed or timed-out run) leaves its task unticked and listed as Not
@@ -378,6 +388,10 @@ design problems as a story's does: a blocker is a hard gate (`design
 problem`) with no retry first; notes never stop, whatever `design-note`
 says.
 
+Reviewers get the record of the checks you accepted as broken on main: such
+a check is neither a failed check nor a finding. The review fixes' own
+checks are compared with main as a story's are.
+
 ## 8 Ship (`feat-shipper`)
 Before each shipper spawn, `/feat` marks the state file `done (shipping)`,
 so the copy the shipper commits is already done and `/feat resume` skips
@@ -388,6 +402,18 @@ the PR summary, the points to look at, its own not verified items) and
 makes two calls to `.apm/skills/feat/scripts/ship.sh`, running the
 project's checks in between and fixing what fails. The script does every
 git and gh step, the same way every time.
+
+A check that still fails after that is compared with the commit on
+`prepare`'s `Base:` line. When it shows an error of the run's own, or errors
+of main you haven't been asked about, the shipper reports `PR: held` and
+pushes nothing. The gate names which: `checks fail: <checks>`, `known red on
+<base7>: <checks>`, or `ship held: checks could not be matched`. `approved`
+accepts the checks broken on main and ships again (with a failure of the
+run's own, it is held again while that check fails); `changed` has them
+fixed first, by the ship fixes below. A check broken on main that you
+accepted doesn't hold the ship: the PR lists it with its errors under
+**Already broken on main**. When the PR is already open and nothing is left
+to push, no gate opens: failing checks are listed under `Not verified`.
 
 `ship.sh prepare` checks the notes before touching anything, then numbers
 the spec dir with `.apm/skills/feat/scripts/spec-number.sh`: after fetching `origin/<default>`, the next number free on it and in every open
@@ -411,9 +437,9 @@ change into the unpushed commits, scans the lines it is about to push for
 secrets, then each commit of the branch against its parent (a value a later
 commit removed would still be published), pushes, and opens a non-draft PR titled with the main commit,
 with the brief, accepted design changes, review results and numbers, what
-the scan let through (50 hits at most, then the count of the rest), a
-`Not verified` section (the logged items the shipper's own checks did not
-cover, red runs aside, and its own unrun checks, or `none`), a link to the state file and `Closes #N`. It runs
+the scan let through (50 hits at most, then the count of the rest), the
+checks already broken on main that you accepted, a `Not verified` section
+(the logged items the shipper's own checks did not cover, red runs aside, and its own unrun checks, or `none`), a link to the state file and `Closes #N`. It runs
 the secret rules, strict there, over the rest of the PR body before pushing, and never pushes
 the default branch. A stop after the push (a `gh` failure) can be retried
 with `publish` alone. If the session blocks the call, the shipper returns
@@ -433,8 +459,10 @@ review. Its failing checks go back once, then stop at the `8 ship fixes`
 gate; a blocker in its report stops there at once, and its notes go in the
 PR body as the review fixes' do. There, `changed` starts a new round,
 `approved` ships as it is, `back to 8` gives the same instructions to a
-fresh implementer, and an earlier `back to N` and `stop` work as anywhere. Every other block, a value found
-only in the branch's history included, takes no `changed`. The rules, the
+fresh implementer, and an earlier `back to N` and `stop` work as anywhere.
+A held ship takes `changed` the same way, with no scan hit to rewrite. Every
+other block, a value found only in the branch's history included, takes no
+`changed`. The rules, the
 test paths and the listing: [The secret
 scan](../../use/configure/secret-scan.md).
 

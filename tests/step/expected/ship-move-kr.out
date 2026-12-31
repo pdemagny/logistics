@@ -1,0 +1,8 @@
+hard:
+- known red on @BASE@: npx eslint .
+move: 1a2b3c4 → 5d6e7f8 (at ship); checks fail: npx eslint . — already broken on main @BASE@
+known red: npx eslint .
+known red error: src/a.js: error Unexpected var, "x" — no-var
+known red error: src/b.js: error Unexpected var, "x" — no-var
+known red error: src/c.js: error Parsing
+answer call:	move	@TOP@/specs/x/reports/move.md	sum=move.md:@SUM@

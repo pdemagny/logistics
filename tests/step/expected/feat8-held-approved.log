@@ -1,0 +1,9 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: done (shipping)
+# /feat state: Test feature
+--
+    - answer: approved (user: "carry on")
+- [x] known red check — accepted on @BASE@: mise run docs
+    - user: "carry on"
+- [x] 8 Ship

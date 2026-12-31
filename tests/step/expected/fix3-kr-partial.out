@@ -1,0 +1,8 @@
+hard:
+- known red on @BASE@: mise run docs; verdict: partial
+known red: mise run docs
+known red error: docs/a.md: broken link, "x" — not found
+known red error: 2 x docs/b.md: REF_NOT_FOUND
+gaps: 1 (1 needs approval)
+gap: needs approval: item 1 — a live run on the device, once `make device` is allowed
+answer call:	3	@TOP@/specs/x/reports/3-test.md	sum=3-test.md:@SUM@

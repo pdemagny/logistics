@@ -1,0 +1,25 @@
+soft
+base: same
+gaps: 1 (1 can't run here)
+known red: mise run docs
+known red error: docs/a.md: broken link, "x" — not found
+known red error: 2 x docs/b.md: REF_NOT_FOUND
+spawn: feat-implementer
+  row: 2
+  mode: bug
+  model: sonnet
+  effort: low
+  report: @TOP@/specs/x/reports/2-fix.md
+  continue: fresh
+  security bug: no
+  test report: @TOP@/specs/x/test.md
+  still failing: the last item is still missing
+  known red: on @BASE@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
+  known red file: @TOP@/specs/x/reports/known-red-@BASE12@.in.md
+  trail script: @SKILL@/scripts/trail.sh
+  step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
+  boundary:	2	@TOP@/specs/x/reports/2-fix.md
+boundary:	2	@TOP@/specs/x/reports/2-fix.md
+answer call:	3	@TOP@/specs/x/reports/3-test.md	sum=3-test.md:@SUM@

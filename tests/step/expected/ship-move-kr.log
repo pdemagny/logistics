@@ -1,0 +1,10 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: done (shipping)
+# /feat state: Test feature
+--
+- [x] move — 1a2b3c4 → 5d6e7f8 (at ship): checks fail: npx eslint . — already broken on main @BASE@; not verified: n/a → live run → no credentials
+    - resolved: README.md — kept both entries of the list
+    - asked: src/a.sh — keep main's rename (user: "take main's")
+- [x] move [hard] — known red on @BASE@: npx eslint .
+    - known red: @BASE@ npx eslint .

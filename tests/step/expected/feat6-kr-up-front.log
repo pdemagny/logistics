@@ -1,0 +1,21 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 6 Implement
+# /feat state: Test feature
+--
+- [x] 6 US1 — not verified:
+    - T004 → manual run → no terminal
+    - wrote: src/new.sh
+- [x] known red check — on @BASE@ (6-US1, up front): make build
+    - error: src/m.c: no such header
+    - stopped before its end
+- [x] known red check — on @BASE@ (6-US1, up front): npx eslint .
+    - error: src/a.js: error Unexpected var, "x" — no-var
+    - error: src/b.js: error Unexpected var, "x" — no-var
+    - error: src/c.js: error Parsing
+- [x] known red check — on @BASE@ (6-US1, up front): bash tests/a.sh
+    - test: tests/a.sh
+- [x] 6 Implement [hard] — US1: known red on @BASE@: make build, npx eslint ., bash tests/a.sh
+    - known red: @BASE@ make build
+    - known red: @BASE@ npx eslint .
+    - known red: @BASE@ bash tests/a.sh

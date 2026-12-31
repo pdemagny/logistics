@@ -1,0 +1,11 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 5 Ship
+# /fix state: a reported bug
+--
+- [x] known red check — on @BASE@ (5-ship, compared): mise run docs
+    - error: docs/a.md: broken link, "x" — not found
+    - 2 x error: docs/b.md: REF_NOT_FOUND
+- [x] 5 Ship [hard] — known red on @BASE@: mise run docs
+    - known red: @BASE@ mise run docs
+    - held

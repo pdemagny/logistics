@@ -3,6 +3,6 @@
 - Current phase: 8 Ship
 # /feat state: Test feature
 --
-- [x] 8 ship fixes — instructions → applied; checks: bash tests/a.sh → fail (page 3 is empty); not verified:
+- [x] 8 ship fixes — instructions → applied; checks: bash tests/a.sh → fail; not verified:
     - n/a → live run → no credentials
 - [x] 8 ship fixes [soft] — checks failed (retry 1 of 1): bash tests/a.sh

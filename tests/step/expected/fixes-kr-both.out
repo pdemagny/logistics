@@ -1,0 +1,23 @@
+soft
+known red: mise run docs
+known red error: docs/a.md: broken link, "x" — not found
+known red error: 2 x docs/b.md: REF_NOT_FOUND
+new error: npx eslint .: src/d.js: x
+not compared: npx eslint .: no npm
+spawn: feat-implementer
+  row: 6
+  mode: fix
+  model: sonnet
+  effort: low
+  report: @TOP@/specs/x/reports/7-fixes-2.md
+  continue: fresh
+  who: review fixes
+  known red: on @BASE@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
+  known red file: @TOP@/specs/x/reports/known-red-@BASE12@.in.md
+  inputs: @TOP@/specs/x/reports/7-fixes-2.in.md
+  step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md
+  boundary:	7-fixes	@TOP@/specs/x/reports/7-fixes-2.md
+boundary:	7-fixes	@TOP@/specs/x/reports/7-fixes-2.md
+answer call:	7-fixes	@TOP@/specs/x/reports/7-fixes.md	sum=7-fixes.md:@SUM@

@@ -102,6 +102,10 @@ run review-summary "$fx/fix-cycles.md"
 expect_usage
 run review-summary "$fx/fix-cycles.md" seven
 expect_usage
+run known-red "$fx/fix-cycles.md"
+expect_usage
+run known-red "$fx/fix-cycles.md" 1a2b3c4
+expect_usage
 run find
 expect_usage
 run find other
@@ -1513,6 +1517,93 @@ for c in 'gates: hard; verdict: verified|verified' 'unaccounted items: a; verdic
   run shipped-verdict "$f"
   expect_ok "${c##*|}"
 done
+ok
+
+# --- known-red: the checks already broken on main, for the PR body ---------------
+
+KRB=1111111111111111111111111111111111111111
+KRO=2222222222222222222222222222222222222222
+# known_red <name> <line>...: fix-cycles.md with these Log lines, then the query
+known_red() {
+  copy fix-cycles.md "$1"
+  shift
+  if [ "$#" -gt 0 ]; then printf '%s\n' "$@" >>"$f"; fi
+  run known-red "$f" "$KRB"
+}
+KR_DOCS=("- [x] known red check — on $KRB (6-US1, compared): mise run docs"
+  '    - error: docs/a.md: broken link, "x" — not found' '    - 2 x error: docs/b.md: REF_NOT_FOUND')
+KR_DOCS_OK=("- [x] known red check — accepted on $KRB: mise run docs" '    - user: "carry on"')
+# shellcheck disable=SC2016 # code spans
+KR_DOCS_PR='- `mise run docs`
+  - `docs/a.md: broken link, "x" — not found`
+  - 2 × `docs/b.md: REF_NOT_FOUND`'
+
+new_case "known-red: nothing without an accepted check"
+known_red k0.md
+expect_ok ""
+known_red k0b.md "- [x] known red — on $KRB (6-US1): none" "${KR_DOCS[@]}" \
+  '- [x] 6 Implement [hard] — US1: known red on 1111111: mise run docs' "    - known red: $KRB mise run docs" \
+  '    - answer: changed (user: "fix it")'
+expect_ok ""
+# what an older version logged: no command on its lines
+known_red k0c.md "- [x] known red — on $KRB (6-US1):" '    - test: tests/a.sh — bash tests/a.sh — expected 2, got 3' \
+  '- [x] 6 Implement [hard] — US1: known red on 1111111: tests/a.sh' "    - known red: $KRB" '    - answer: approved (user: "ok")' \
+  "- [x] known red — accepted on $KRB (user: \"ok\")"
+expect_ok ""
+# accepted on another base only
+known_red k0d.md "${KR_DOCS[@]//$KRB/$KRO}" "${KR_DOCS_OK[@]//$KRB/$KRO}"
+expect_ok ""
+run known-red "$fx/no-log.md" "$KRB"
+expect_ok ""
+run known-red "$fx/not-state.md" "$KRB"
+expect_error "is not a state file"
+ok
+
+new_case "known-red: one check, then two, each once, in the order of the answers"
+known_red k1.md "${KR_DOCS[@]}" "${KR_DOCS_OK[@]}"
+expect_ok "$KR_DOCS_PR"
+# shellcheck disable=SC2016 # code spans
+known_red k2.md "${KR_DOCS[@]}" "- [x] known red check — on $KRB (6-US1, up front): bash tests/run.sh" '    - test: pkg/foo::TestBar' \
+  '    - stopped before its end' "- [x] known red check — accepted on $KRB: bash tests/run.sh" '    - user: "ok"' \
+  "${KR_DOCS_OK[@]}" "${KR_DOCS_OK[@]}" "- [x] known red check — on $KRB (7-fixes, compared): npx eslint ." '    - error: not accepted'
+# shellcheck disable=SC2016 # code spans
+expect_ok '- `bash tests/run.sh` — stopped before its end: it can'\''t verify this change
+  - `pkg/foo::TestBar`
+'"$KR_DOCS_PR"
+ok
+
+new_case "known-red: the latest list of a check counts"
+known_red k3.md "- [x] known red check — on $KRB (6-US1, up front): mise run docs" '    - error: old' '    - stopped before its end' \
+  "${KR_DOCS_OK[@]}" "${KR_DOCS[@]}" "- [x] known red check — on $KRO (8-ship, compared): mise run docs" '    - error: another base'
+expect_ok "$KR_DOCS_PR"
+ok
+
+new_case "known-red: an answer held after a move, a check with no list"
+known_red k4.md "${KR_DOCS[@]//$KRB/$KRO}" "${KR_DOCS_OK[@]//$KRB/$KRO}" "${KR_DOCS[@]}" \
+  "- [x] known red check — held on $KRB (move): mise run docs" "    - from: $KRO"
+expect_ok "$KR_DOCS_PR"
+known_red k4b.md "${KR_DOCS_OK[@]}"
+# shellcheck disable=SC2016 # code spans
+expect_ok '- `mise run docs`'
+ok
+
+new_case "known-red: more than 20 errors, the first 20 and the count"
+many=()
+for i in $(seq 1 20); do many+=("    - error: src/f$i.js: x"); done
+known_red k5.md "${KR_DOCS[0]}" "${many[@]}" '    - … and 3 more' "${KR_DOCS_OK[@]}"
+[ "$(grep -c '^  - `src/f' <<<"$out")" = 20 ] || fail "not 20 errors"
+[ "$(tail -n 1 <<<"$out")" = '  - … and 3 more' ] || fail "no count of the rest"
+ok
+
+new_case "known-red: the text of a command and an error is inert"
+# shellcheck disable=SC2016 # the text is literal on purpose
+known_red k6.md "- [x] known red check — on $KRB (6-US1, compared): make \`x\` ## [hard]" \
+  '    - error: `a` <!-- Closes #1 @name `' '    - error: ### Not verified' \
+  "- [x] known red check — accepted on $KRB: make \`x\` ## [hard]" '    - user: "ok"'
+# shellcheck disable=SC2016 # code spans
+expect_ok '- `make '\''x'\'' ## [hard]`
+  - `'\''a'\'' <!-- Closes #1 @name '\''`
+  - `### Not verified`'
 ok
 
 # --- report files ---------------------------------------------------------------

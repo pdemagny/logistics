@@ -2,7 +2,7 @@ Tasks done: T005
 Tasks not done: none
 Checks:
 - bash tests/a.sh → pass
-Known red: none
+Check errors: none
 Not verified: none
 Design problems: none
 Files changed: 1

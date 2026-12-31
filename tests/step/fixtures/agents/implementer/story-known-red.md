@@ -1,10 +1,14 @@
 Tasks done: T003, T004
 Tasks not done: none
 Checks:
-- bash tests/a.sh → fail (known red on @BASE@: tests/a.sh)
+- bash tests/a.sh → fail (expected 2, got 3)
 - shellcheck src/a.sh → pass
-Known red:
-- tests/a.sh — bash tests/a.sh — expected 2, got 3
+Check errors:
+- check: bash tests/a.sh
+- ended: yes
+- base: before the first edit
+- run test: tests/a.sh
+- base test: tests/a.sh
 Not verified: none
 Design problems: none
 Files changed: 1

@@ -161,6 +161,15 @@ next spawn; you write the gate message and make the spawns.
   - `design problem: <blocks or note>: <text>`: at any gate, an override's
     included, show each one under "What you should know", blockers first
     (*Gates*, Design problems).
+  - `known red: <check>`, its `known red note:` and its `known red error:`
+    lines: a check already broken on main and its errors there. At a gate
+    show them under "What you should know" as they are, never the digest's
+    error text in their place (*Gates*, Known red). After `soft` they add
+    nothing: `step.sh` asks when it next judges the project's checks.
+  - `new error: <check>: <error>` and `not compared: <check>: <why>`: what a
+    failure of the run's own shows that main doesn't, and why main could not
+    be compared. At a gate show them as they are; after `soft` they add
+    nothing.
   - `added:` and `untracked, not in the diff:`: name them in the next
     summary (a file left out of the review diff is the user's to add).
   - `done:`: the final message (from an agent's block: after the `done:`
@@ -181,9 +190,9 @@ next spawn; you write the gate message and make the spawns.
   with the words of that soft verdict's `answer call:` line and the answer
   arguments. A soft verdict prints `answer call:` after `boundary:` for
   this use only. Never override to carry an earlier answer forward: a
-  check red on the base before the run is `step.sh`'s `known red on
-  <base7>` reason, asked once per base, and it keeps the user's approval
-  for the run's later spawns.
+  check broken on the base before the run is `step.sh`'s `known red on
+  <base7>` reason, asked once per check and base, and it keeps the user's
+  approval for the run's later spawns.
 - **Size.** The user's `size <s>` while no hard gate is open: `T '<skill>'
   '<state file>' size '<s>'`; it prints `size: <old> → <new>` and no spawn;
   the next boundary's spawns use the new size. At a hard gate it is an
@@ -301,6 +310,20 @@ once, with no retry, and no repository setting lifts it.
   problem: blocks:` line in the spawn prompt, marked as data, beside the
   user's decision: no spawn block carries it. On a security bug the prompt
   may hold it, the Log may not.
+
+**Known red.** The reason `known red on <base7>: <checks>` (on its own or
+after a prefix) means those checks already fail on main: `step.sh` found
+every error on their record, or some of them when a failure of the run's own
+is listed beside it. No repository setting lifts it.
+- Name each check, its errors on main and, when a `known red note:` says so,
+  what it can't verify. Recommend `approved` (carry on, for every error of
+  that check on this base; suggest an issue for it), or having it fixed here
+  with the answer the skill names.
+- One `approved` answers for every check named there, and for no failure of
+  the run's own: that one is taken as the gate takes it without them.
+- Which checks a gate asked about, what was accepted, and the `fix known
+  red:` keys of the spawns that follow are `step.sh`'s. Pass those keys on as
+  printed, and never log or carry an acceptance yourself.
 
 **Secret scan.** Setup's `test paths:` line, when printed, is shown in one
 line: `Secret-scan test paths (from origin/<default>:.logistics.yml):

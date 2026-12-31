@@ -4,7 +4,7 @@
 # /feat state: Test feature
 --
 - [x] 6 US1 — not verified: none
-- [x] known red — on @BASE@ (6-US1):
-    - test: tests/a.sh — bash tests/a.sh — expected 2, got 3
-- [x] 6 Implement [hard] — US1: known red on @BASE@: tests/a.sh
-    - known red: @BASE@
+- [x] known red check — on @BASE@ (6-US1, up front): bash tests/a.sh
+    - test: tests/a.sh
+- [x] 6 Implement [hard] — US1: known red on @BASE@: bash tests/a.sh
+    - known red: @BASE@ bash tests/a.sh

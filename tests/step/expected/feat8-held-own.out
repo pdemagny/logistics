@@ -1,0 +1,4 @@
+hard:
+- checks fail: bash tests/a.sh
+new error: bash tests/a.sh: tests/a.sh
+answer call:	8	@TOP@/specs/x/reports/8-ship.md	sum=8-ship.md:@SUM@

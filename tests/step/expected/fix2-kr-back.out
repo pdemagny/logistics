@@ -1,0 +1,19 @@
+answered
+base: same
+spawn: feat-implementer
+  row: 2
+  mode: bug
+  model: sonnet
+  effort: low
+  report: @TOP@/specs/x/reports/2-fix-2.md
+  continue: fresh
+  security bug: no
+  known red: on @BASE@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
+  known red file: @TOP@/specs/x/reports/known-red-@BASE12@.in.md
+  fix known red: mise run docs
+  trail script: @SKILL@/scripts/trail.sh
+  step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
+  boundary:	2	@TOP@/specs/x/reports/2-fix-2.md
+boundary:	2	@TOP@/specs/x/reports/2-fix-2.md

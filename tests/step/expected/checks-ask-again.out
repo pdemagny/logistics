@@ -1,0 +1,5 @@
+checks: ask
+known red: mise run docs
+known red error: docs/a.md: broken link, "x" — not found
+known red error: 2 x docs/b.md: REF_NOT_FOUND
+failing check: `mise run docs` — already broken on main @BASE@

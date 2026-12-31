@@ -228,8 +228,8 @@ After `/fix`'s test, each always stops:
   you accept it with `ship with partial`);
 - a failed check: a test that failed goes back to the fix once by itself,
   then stops; a check that fails while the bug itself is fixed stops at
-  once. Tests already red before the fix don't count once you accepted
-  their list;
+  once. A check already broken on main doesn't count once you accepted it
+  (below);
 - a check the fix could not run and that the test left out of its report.
 
 At code review, each always stops and needs its own answer (`fix <id>` or
@@ -240,6 +240,10 @@ At code review, each always stops and needs its own answer (`fix <id>` or
 - a security fix taken with no stop that the review fixes reverted (it
   stops them);
 - an unparsable report, a failed check.
+
+A check already broken on main always stops too, in `/feat` and `/fix`, once
+per check and per main commit: see [When a check is already broken on
+main](../run/answer-a-gate.md#when-a-check-is-already-broken-on-main).
 
 A `blocks:` line, after a story, the review fixes or the ship fixes, always
 stops too, whatever `design-note` says: see [When the implementer is

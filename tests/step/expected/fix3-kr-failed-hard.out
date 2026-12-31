@@ -1,0 +1,9 @@
+hard:
+- failed: the last item is still missing
+- known red on @BASE@: mise run docs
+known red: mise run docs
+known red error: docs/a.md: broken link, "x" — not found
+known red error: 2 x docs/b.md: REF_NOT_FOUND
+gaps: 1 (1 can't run here)
+gap: can't run here: item 1 — a live run, no credentials here
+answer call:	3	@TOP@/specs/x/reports/3-test.md	sum=3-test.md:@SUM@

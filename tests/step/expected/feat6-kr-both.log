@@ -1,0 +1,12 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 6 Implement
+# /feat state: Test feature
+--
+- [x] 6 US1 — not verified:
+    - T004 → manual run → no terminal
+    - wrote: src/new.sh
+- [x] known red check — on @BASE@ (6-US1, compared): npx eslint .
+    - error: src/a.js: error Unexpected var, "x" — no-var
+- [x] 6 US1 [soft] — checks failed (retry 1 of 1): npx eslint .
+    - known red to ask: @BASE@ npx eslint .
