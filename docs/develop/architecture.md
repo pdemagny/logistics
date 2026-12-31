@@ -51,8 +51,11 @@ The rules live once, in two places.
 
 Other scripts sit beside `step.sh` under the same rules: `ship.sh` (the
 shipper's git and gh steps), `preflight.sh` (setup checks), `trail.sh` (the
-bug trail's chores), `tracker.sh` (board moves), `state.sh` (the state
-file) and `story.sh` (one story's tasks).
+bug trail's chores), `base-check.sh` (one check run on a clean copy of the
+base commit), `tracker.sh` (board moves), `state.sh` (the state file) and
+`story.sh` (one story's tasks). What the agents do when a check fails that
+may already be broken on main is in `references/known-red.md`, which the
+implementer, the `/fix` tester and the shipper read; `step.sh` decides.
 
 ## Report formats
 

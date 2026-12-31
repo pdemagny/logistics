@@ -1,0 +1,17 @@
+answered
+base: same
+untracked, not in the diff: specs/x/feat-state.md
+untracked, not in the diff: src/new.sh
+diff: git diff @BASE@
+spawn: feat-code-reviewer
+  row: 4a+4b+4d
+  mode: review
+  lenses: 7a+7b+7d
+  model: sonnet
+  effort: low
+  report: @TOP@/specs/x/reports/4-7a+7b+7d.md
+  continue: fresh
+  diff: git diff @BASE@
+  diff file: @TOP@/specs/x/reports/review.diff
+  known red file: @TOP@/specs/x/reports/known-red-@BASE12@.in.md
+boundary:	4	@TOP@/specs/x/reports/4-7a+7b+7d.md	snapshot=@SNAP@

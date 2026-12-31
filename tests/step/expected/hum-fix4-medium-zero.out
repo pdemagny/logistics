@@ -9,6 +9,9 @@ spawn: feat-shipper
   report: @TOP@/specs/x/reports/5-ship.md
   continue: fresh
   prose rules: @SKILL@/references/humanize.md
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   security bug: no
   ship script: @SKILL@/scripts/ship.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md

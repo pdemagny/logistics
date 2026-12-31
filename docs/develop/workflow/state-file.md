@@ -258,7 +258,7 @@ What each "back to" keeps:
   test's gate: its answers, its `override: hard` reason, and the "back to" and
   `unaccounted:` lines it logs.
 
-## Resume, and tests already red
+## Resume, and checks already broken on main
 
 A file that the review's boundary put back before it decided gets one line,
 ahead of the lines of that decision:
@@ -275,32 +275,53 @@ It has no sub-lines and no gate tag, and no query of the Log reads it
 never asked again and an amend it led to is not redone. A gate the user
 has not answered yet is shown again by `resume`, never stepped over.
 
-Tests already red on the run's base commit (the merge base of the branch
-and `origin/<default>`) are one record per base. Only an implementer
-spawned while the tree still equals the base (no run work yet: `/feat`'s
-first story, `/fix`'s first Fix spawn) is asked to record them
-(`known red: record on <base>`): it runs the checks before its first edit
-and reports them. `step.sh` logs the list, tagged with that report's key,
-marks the gate it raises, and logs your approved answer there:
+A check already broken on the run's base commit (the merge base of the
+branch and `origin/<default>`) is not the run's failure. What is known of a
+base is in one file, `reports/known-red-<first 12 characters of its
+sha>.in.md`: per check its command, where its errors come from, whether it
+ran to its end, whether you accepted it, and every error. Like the rest of
+`reports/` it is never committed. The Log, which is, holds a shorter copy,
+with paths relative, line numbers and durations left out and secret values
+written `<redacted>`:
 
 ```markdown
-- [x] known red — on <base> (6-US1):
-    - test: tests/a.sh — bash tests/a.sh — expected 2, got 3
-- [x] 6 Implement [hard] — US1: known red on <base7>: tests/a.sh
-    - known red: <base>
-    - answer: approved (user: "already red on main, carry on")
-- [x] known red — accepted on <base> (user: "already red on main, carry on")
+- [x] known red — on <base> (6-US1): none
+- [x] known red check — on <base> (6-US2, compared): mise run docs
+    - error: docs/a.md: broken link
+    - 2 x error: docs/b.md: REF_NOT_FOUND
+    - … and 7 more
+    - stopped before its end
+- [x] 6 Implement [hard] — US2: known red on <base7>: mise run docs
+    - known red: <base> mise run docs
+    - answer: approved (user: "main is broken, carry on")
+- [x] known red check — accepted on <base>: mise run docs
+    - user: "main is broken, carry on"
+- [x] known red check — held on <new base> (move): mise run docs
+    - from: <base>
 ```
 
-`- [x] known red — on <base> (<key>): none` records a base with nothing
-red. Each later implementer's spawn gets the base (`known red: on
-<base>`) and the list; a check that fails only on those tests gets no
-retry. Once the list is accepted, such a check passes at the later
-stories, the review fixes and `/fix`'s Fix and Test gates on that base,
-and the shipper records it in the PR summary instead of fixing it (the
-`/fix` tester and the shipper get `known red: accepted on <base>` and the
-list). Only an approved answer at a gate `step.sh` marked `known red:`
-accepts the list. With no list on the base and the tree already holding
-run work (a retry whose first spawn recorded nothing, a move to a new
-base), no spawn is asked to record one: known red stays off for that base
-and every failure is the run's.
+- **The list** (`on <base>`): `up front` when an implementer recorded it
+  before its first edit, `compared` when an agent ran the check on a clean
+  copy of the base after it failed; `: none` when nothing failed up front.
+  It shows 20 errors at most, then the count of the others. The latest list
+  of a check on a base counts.
+- **The marks**: a gate that asks about a check has a `known red: <base>
+  <command>` sub-line for each. When a check has to wait (a retry comes
+  first, or a phase that doesn't ask), the line of that step has `known red
+  to ask: <base> <command>` instead. The next step that judges the project's
+  checks asks; the design review, tasks and code review gates don't, and
+  leave the question open.
+- **The acceptance**: an `approved` at a marked gate accepts every check
+  marked there, for all of its errors on that base. The later stories, the
+  review fixes, `/fix`'s test and the ship don't ask again.
+- **Held after a move**: the answer goes on to the new base while every
+  error main shows there was already on the old base's list. A new one is
+  asked about.
+
+`step.sh` writes all of these. When the record file is gone (a run resumed
+in a fresh clone), it is built again from the Log; a list the Log had cut is
+then compared again, and its answer stands.
+
+An older version's list (`- [x] known red — on <base> (<key>):` with `test:`
+lines) and its acceptance name no check, so they are not used: the check is
+compared, and asked about, again.

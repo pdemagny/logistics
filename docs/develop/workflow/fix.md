@@ -146,13 +146,12 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   deviation `scope:` (a behaviour or component neither the assessment nor
   your answers covered) or `detail:` (a different technique, reshaped
   tests, an extra doc line); `detail:` ones are only counted in the soft
-  line. A check that fails only on tests already red on main is not a
-  failing check: the first Fix spawn, while the tree still equals the
-  base, records those tests before its first edit, and the gate asks you
-  once per base whether to carry on (as `/feat` does, [The state
-  file](state-file.md)); your `approved` holds for the Test phase, the
-  review fixes and the ship too (the tester and the shipper get the
-  accepted list).
+  line. A check that fails only on errors main shows too is not a failing
+  check: it is recorded before the first edit, or compared on a clean copy
+  of the base, and the gate asks you once per check and base (as `/feat`
+  does, [Implement](feat-phases.md#6-implement-feat-implementer-per-story)).
+  Your `approved` holds for the Test phase, the review fixes and the ship;
+  "back to 2" has the check fixed here.
 - **Test**: the tester gets the checks the implementers could not run,
   numbered (the latest list of each since the last "back to 1" or "back to
   2"; the fix gate doesn't show them). It runs each one its rules allow and
@@ -184,6 +183,15 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   later testers only. `ship.sh`, not the shipper, lists the last test's gaps
   in the PR body and writes the verdict line, which claims your decision only
   when there was one ([The state file](state-file.md#what-the-test-left-open)).
+
+  The tester compares a failing project check with main too: a failure of
+  the run's own stops even a `verified` test (`checks fail: <checks>;
+  verdict: <v>`), and a check broken on main that you haven't been asked
+  about stops with `known red on <base7>: <checks>; verdict: <v>`, where
+  `approved` goes on to what the verdict calls for. A given item that fails
+  only because of such a check names it (`fail (known red: <command>)`) and
+  is no failed check, as long as `step.sh` finds that check only as broken as
+  main.
 - **Code review**, in this order: a security bug is hard (the go-ahead
   to ship is asked here); `Size: large` is hard by default; a decision
   (`user`), a security finding left unfixed or a finding with no leaning is
@@ -215,8 +223,10 @@ harden phases 1–4 ([Configuring the gates](_index.md#configuring-the-gates)).
   and the report says `instructions → applied (overrides answer <n>)` or
   `(overrides assumption <n>)`, the number alone. That is no blocker. When
   its report fails its check, `back to 5` gives the same instructions to a
-  fresh implementer. Any other block takes `approved` to ship again, never
-  `changed`.
+  fresh implementer. A held ship (`PR: held`: a check fails, nothing was
+  pushed) also takes `changed`, for the same ship fixes and the test after
+  them, or `approved`, which accepts the checks broken on main and ships
+  again. Any other block takes `approved` to ship again, never `changed`.
 - At every phase, a failed check of the agent's `Wrote:` line (assessment.md,
   fix.md or test.md must be on it) makes the gate hard before any other
   rule, as in `/feat`.

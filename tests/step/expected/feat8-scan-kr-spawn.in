@@ -5,5 +5,3 @@ instructions:
 secret hits:
   - src/login.go:14: key-literal
   - config/dev.env:3: github-token
-known red:
-  - tests/a.sh — bash tests/a.sh — expected 2, got 3

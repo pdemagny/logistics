@@ -1,0 +1,9 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+- [x] 7 review fixes — B1 → applied; C1 → applied; R1 → applied; performance: P1: 120 ms → 40 ms (bash bench.sh); checks: npx eslint . → fail, mise run docs → fail; not verified: none
+    - wrote: src/new.sh
+- [x] 7 review fixes [hard] — checks fail after retry: npx eslint .; main not compared: npx eslint . (no npm); known red on @BASE@: mise run docs
+    - known red: @BASE@ mise run docs

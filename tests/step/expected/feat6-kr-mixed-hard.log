@@ -4,4 +4,5 @@
 # /feat state: Test feature
 --
 - [x] 6 US1 — not verified: none
-- [x] 6 Implement [hard] — US1: checks fail after retry: bash tests/b.sh
+- [x] 6 Implement [hard] — US1: checks fail after retry: bash tests/b.sh; US1: known red on @BASE@: bash tests/a.sh
+    - known red: @BASE@ bash tests/a.sh

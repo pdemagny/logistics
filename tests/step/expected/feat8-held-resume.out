@@ -1,0 +1,8 @@
+hard:
+- known red on @BASE@: mise run docs
+resume: 8 Ship
+phase2-mode: none
+known red: mise run docs
+known red error: docs/a.md: broken link, "x" — not found
+known red error: 2 x docs/b.md: REF_NOT_FOUND
+answer call:	8	@TOP@/specs/x/reports/8-ship.md	sum=8-ship.md:@SUM@

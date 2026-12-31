@@ -1,0 +1,15 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+- [x] known red check — on @NEW@ (move, compared): npx eslint .
+    - error: src/a.js: error Unexpected var, "x" — no-var
+    - error: src/b.js: error Unexpected var, "x" — no-var
+    - error: src/c.js: error Parsing
+    - error: src/d.js: error Unexpected var, "x" — no-var
+- [x] move — 1a2b3c4 → 5d6e7f8 (before 3 Test): checks fail: npx eslint . — already broken on main @NEW@; not verified: n/a → live run → no credentials
+    - resolved: README.md — kept both entries of the list
+    - asked: src/a.sh — keep main's rename (user: "take main's")
+- [x] move [hard] — known red on @NEW@: npx eslint .
+    - known red: @NEW@ npx eslint .

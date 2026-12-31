@@ -1,0 +1,2 @@
+checks: pass
+failing check: `mise run docs` — already broken on main @BASE@

@@ -1,0 +1,8 @@
+hard:
+- US1: checks fail after retry: npx eslint .
+- US1: main not compared: npx eslint . (node_modules is missing, nothing to reuse)
+tasks: 2 done, 1 not verified; checks fail
+new error: npx eslint .: src/a.js: error Unexpected var, "x" — no-var
+not compared: npx eslint .: node_modules is missing; nothing to reuse
+stories: US1, US2; next US2
+answer call:	6	@TOP@/specs/x/reports/6-US1-2.md	sum=6-US1-2.md:@SUM@

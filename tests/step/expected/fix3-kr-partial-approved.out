@@ -1,0 +1,6 @@
+hard:
+- partial: 1 gap (1 needs approval)
+- needs approval: 1
+gaps: 1 (1 needs approval)
+gap: needs approval: item 1 — a live run on the device, once `make device` is allowed
+answer call:	3	@TOP@/specs/x/reports/3-test.md	sum=3-test.md:@SUM@

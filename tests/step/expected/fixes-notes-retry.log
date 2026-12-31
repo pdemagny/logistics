@@ -3,7 +3,7 @@
 - Current phase: 7 Code review
 # /feat state: Test feature
 --
-- [x] 7 review fixes — B1 → applied; C1 → applied; R1 → applied; performance: P1: 120 ms → 40 ms (bash bench.sh); checks: bash tests/a.sh → fail (a_test.sh: expected 20, got 30); not verified: none
+- [x] 7 review fixes — B1 → applied; C1 → applied; R1 → applied; performance: P1: 120 ms → 40 ms (bash bench.sh); checks: bash tests/a.sh → fail; not verified: none
 - [x] 7 notes — review fixes: 1
     - note: the plan gives the pager no default — it takes the spec's page size — B1's fix needs one
 - [x] 7 review fixes [soft] — checks failed (retry 1 of 1): bash tests/a.sh

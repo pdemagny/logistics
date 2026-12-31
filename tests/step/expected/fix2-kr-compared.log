@@ -1,0 +1,13 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 2 Fix
+# /fix state: a reported bug
+--
+- [x] 2 implementer — not verified:
+    - n/a → live run → no credentials
+    - wrote: specs/x/fix.md
+- [x] known red check — on @BASE@ (2-fix, compared): mise run docs
+    - error: docs/a.md: broken link, "x" — not found
+    - 2 x error: docs/b.md: REF_NOT_FOUND
+- [x] 2 Fix [hard] — known red on @BASE@: mise run docs
+    - known red: @BASE@ mise run docs

@@ -7,6 +7,9 @@ spawn: feat-shipper
   effort: low
   report: @TOP@/specs/x/reports/8-ship.md
   continue: fresh
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   test-first: 0 red runs not run, 1 test passed first, 0 guards
   ship script: @SKILL@/scripts/ship.sh
   step script:	@SKILL@/scripts/step.sh	feat	@TOP@/specs/x/feat-state.md

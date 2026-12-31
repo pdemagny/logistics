@@ -10,4 +10,7 @@ spawn: feat-implementer
   continue: fresh
   action: move
   shipped: no
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
 boundary:	8	@TOP@/specs/012-x/reports/8-ship.md	@TOP@/specs/012-x/reports/move.md	sum=8-ship.md:@SUM@

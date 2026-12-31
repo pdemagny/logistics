@@ -15,7 +15,7 @@ go = "1.27.5"                   # Hugo fetches its theme as a Go module
 d2 = "0.12.1"                    # renders the diagrams in docs/img (`mise run diagrams`)
 
 [tasks.lint]
-description = "shellcheck the shell scripts (preflight.sh and trail.sh included) and their tests (tests/preflight and tests/trail included), actionlint the workflows, grep the skills for the state-file wording state.sh replaced, grep both SKILL.md files for a size table or a gate table, both and harness.md for merge rules 2-6 and the base and repair check prose, harness.md and move.md for the Harness values step.sh replaced (step.sh applies those rules now), both SKILL.md files for the setup prose preflight.sh replaced, the bug assessor and the implementer for the rename, slug and redaction prose trail.sh replaced, compile the Python test stub and measure.py (checked against Python 3.11), check sizes.tsv and the size tables' copies match sizes.json, validate the Claude Code plugin, check every agent denies Artifact, EnterWorktree and Skill, check every agent that may Write tells it to load Write with ToolSearch, check the six agents' Last step paragraphs are the same"
+description = "shellcheck the shell scripts (preflight.sh, trail.sh and base-check.sh included) and their tests (tests/preflight, tests/trail and tests/base-check included), actionlint the workflows, grep the skills for the state-file wording state.sh replaced, grep both SKILL.md files for a size table or a gate table, both and harness.md for merge rules 2-6 and the base and repair check prose, harness.md and move.md for the Harness values step.sh replaced (step.sh applies those rules now), both SKILL.md files for the setup prose preflight.sh replaced, the bug assessor and the implementer for the rename, slug and redaction prose trail.sh replaced, compile the Python test stub and measure.py (checked against Python 3.11), check sizes.tsv and the size tables' copies match sizes.json, validate the Claude Code plugin, check every agent denies Artifact, EnterWorktree and Skill, check every agent that may Write tells it to load Write with ToolSearch, check the six agents' Last step paragraphs are the same"
 run = [
   "shellcheck install.sh",
   "shellcheck .apm/skills/feat/scripts/*.sh",
@@ -28,6 +28,7 @@ run = [
   "shellcheck tests/ship/run.sh tests/ship/bin/gh",
   "shellcheck tests/preflight/run.sh tests/preflight/bin/gh",
   "shellcheck tests/trail/run.sh",
+  "shellcheck tests/base-check/run.sh",
   "shellcheck tests/sizes/run.sh",
   "shellcheck tests/measure/run.sh tests/measure/bin/*",
   "actionlint",
@@ -75,6 +76,7 @@ test -f .claude/skills/feat/scripts/step.sh
 test -f .claude/skills/feat/scripts/ship.sh
 test -f .claude/skills/feat/scripts/preflight.sh
 test -f .claude/skills/feat/scripts/trail.sh
+test -f .claude/skills/feat/scripts/base-check.sh
 test -f .claude/skills/feat/scripts/measure.py
 test -f .claude/skills/feat/sizes.json
 test -f .claude/skills/feat/sizes.tsv
@@ -85,6 +87,7 @@ test -f .claude/skills/fix/SKILL.md
 test -f .claude/skills/tiny/SKILL.md
 test -f .claude/skills/feat/references/humanize.md
 test -f .claude/skills/feat/references/tdd.md
+test -f .claude/skills/feat/references/known-red.md
 '''
 
 [tasks."test:tracker"]
@@ -135,6 +138,10 @@ run = "bash tests/preflight/run.sh"
 [tasks."test:trail"]
 description = "Run the trail script's offline tests (throwaway bug dirs, fixtures, golden outputs, a scratch repo for the secret scan)"
 run = "bash tests/trail/run.sh"
+
+[tasks."test:base-check"]
+description = "Run the clean-copy script's offline tests (scratch repos and worktrees, signals)"
+run = "bash tests/base-check/run.sh"
 
 [tasks.docs]
 description = "Build the documentation website (README.md and docs/, see hugo.toml) into public/"

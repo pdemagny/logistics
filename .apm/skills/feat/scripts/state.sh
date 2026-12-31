@@ -24,6 +24,9 @@
 #                                                   without it, from Size)
 #   state.sh refused-base <state file>              <new> or nothing
 #   state.sh review-summary <state file> <phase>    the PR body's Code review part
+#   state.sh known-red <state file> <base>          the PR body's list of the checks already
+#                                                   broken on that base (full sha) the user
+#                                                   accepted; nothing without one
 #   state.sh find feat|fix                          unfinished runs, one per line
 #   state.sh find rebase feat|fix <default> <branch>
 #   state.sh report-path <state file> <key>         next free <dir>/reports/<key>[-<n>].md
@@ -73,7 +76,7 @@ die() { printf 'state: error: %s\n' "$1"; exit 1; }
 SYN_INIT='state.sh init feat <state file> <brief file> [<Field>=<value>]... | init fix <state file> <title> <report> [<Field>=<value>]...'
 SYN_REBASE='state.sh find rebase feat|fix <default> <branch>'
 SYN_FIND="state.sh find feat|fix | ${SYN_REBASE#state.sh }"
-SYN_ALL='state.sh <init|set|log|redact-notes|let-through|restore-phase|cycle|retry-used|shipped-verdict|test-gaps|phase2-mode|refused-base|review-summary|find|report-path|inputs|record|snapshot|put-back|unchanged> <arguments>'
+SYN_ALL='state.sh <init|set|log|redact-notes|let-through|restore-phase|cycle|retry-used|shipped-verdict|test-gaps|phase2-mode|refused-base|review-summary|known-red|find|report-path|inputs|record|snapshot|put-back|unchanged> <arguments>'
 usage() { printf 'state: usage: %s\n' "${1:-$SYN_ALL}"; exit 2; }
 
 FIELDS=(Branch Worktree Size Agents 'Current phase' Conventions 'Allowed Spec Kit hooks' Map Issue)
@@ -82,6 +85,12 @@ SUB_RE='^    - .'
 HIT_RE='^.+:[0-9]+: [a-z-]+$'
 LET_HEAD='- [x] secret scan — let through:'
 HEX_RE='^[0-9a-f]{7,40}$'
+BASE_RE='^[0-9a-f]{40}([0-9a-f]{24})?$'
+# a known red check's list line after its base, an error under it and the count
+# of the others (step.sh writes them)
+KR_LIST_RE='^\([^ ,()]+, (up front|compared)\): (.+)$'
+KR_ERR_RE='^    - (([0-9]+) x )?(test|error): (.+)$'
+KR_MORE_RE='^    - … and ([0-9]+) more$'
 BRANCH_RE='^[A-Za-z0-9._/-]+$'
 SOFT_RE='^soft([^A-Za-z0-9_-]|$)'
 KEY_RE='^[A-Za-z0-9][A-Za-z0-9+_-]{0,63}$'
@@ -1230,6 +1239,48 @@ cmd_review_summary() {
   if [[ -n $goahead ]]; then printf '**Ship go-ahead**: %s\n' "$goahead"; fi
 }
 
+# known-red: each check accepted on the base, by the user or held after a move,
+# in the order of the answers, with the errors of its latest list there. The
+# Log's texts are already shortened, redacted and relative (step.sh); here they
+# go in code spans, their backticks as ', so that nothing in them is live
+# Markdown. A list with no command on its line (an older version's) is not one
+cmd_known_red() {
+  local syn='state.sh known-red <state file> <base>'
+  (( $# == 2 )) || usage "$syn"
+  [[ $2 =~ $BASE_RE ]] || usage "$syn (base: a full commit sha)"
+  local b=$2 i j c n t at note bt='`' sq="'" cmds=()
+  load "$1"
+  log_lines
+  for (( i = 0; i < ${#G[@]}; i++ )); do
+    case ${G[i]} in
+      "- [x] known red check — accepted on $b: "?*) c=${G[i]#"- [x] known red check — accepted on $b: "} ;;
+      "- [x] known red check — held on $b (move): "?*) c=${G[i]#"- [x] known red check — held on $b (move): "} ;;
+      *) continue ;;
+    esac
+    if ! in_list "$c" ${cmds[@]+"${cmds[@]}"}; then cmds+=("$c"); fi
+  done
+  for c in ${cmds[@]+"${cmds[@]}"}; do
+    at=-1 note='' SUBS=()
+    for (( i = 0; i < ${#G[@]}; i++ )); do
+      [[ ${G[i]} == "- [x] known red check — on $b "* ]] || continue
+      if [[ ${G[i]#"- [x] known red check — on $b "} =~ $KR_LIST_RE && ${BASH_REMATCH[2]} == "$c" ]]; then at=$i; fi
+    done
+    if (( at >= 0 )); then sub_lines "$at"; fi
+    for j in ${SUBS[@]+"${SUBS[@]}"}; do
+      if [[ ${G[j]} == '    - stopped before its end' ]]; then note=" — stopped before its end: it can't verify this change"; fi
+    done
+    printf '%s\n' "- $bt${c//"$bt"/$sq}$bt$note"
+    for j in ${SUBS[@]+"${SUBS[@]}"}; do
+      if [[ ${G[j]} =~ $KR_ERR_RE ]]; then
+        n=${BASH_REMATCH[2]} t=${BASH_REMATCH[4]}
+        printf '%s\n' "  - ${n:+$n × }$bt${t//"$bt"/$sq}$bt"
+      elif [[ ${G[j]} =~ $KR_MORE_RE ]]; then
+        printf '%s\n' "  - … and ${BASH_REMATCH[1]} more"
+      fi
+    done
+  done
+}
+
 # --- find -----------------------------------------------------------------------
 
 # header_of <state file>: reads it; returns 1 when it is not a state file.
@@ -1685,6 +1736,7 @@ case $sub in
   phase2-mode) cmd_phase2_mode "$@" ;;
   refused-base) cmd_refused_base "$@" ;;
   review-summary) cmd_review_summary "$@" ;;
+  known-red) cmd_known_red "$@" ;;
   find) cmd_find "$@" ;;
   report-path) cmd_report_path "$@" ;;
   inputs) cmd_inputs "$@" ;;

@@ -1,0 +1,17 @@
+answered
+spawn: feat-implementer
+  row: 6
+  mode: rebase
+  model: sonnet
+  effort: medium
+  report: @TOP@/specs/x/reports/move-2.md
+  continue: fresh
+  action: fix
+  shipped: no
+  known red: on @NEW@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
+  known red file: @TOP@/specs/x/reports/known-red-@NEW12@.in.md
+  fix known red: npx eslint .
+  inputs: @TOP@/specs/x/reports/move-2.in.md
+boundary:	move	@TOP@/specs/x/reports/move-2.md

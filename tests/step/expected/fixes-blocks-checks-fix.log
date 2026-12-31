@@ -3,6 +3,6 @@
 - Current phase: 4 Code review
 # /fix state: a reported bug
 --
-- [x] 4 implementer — B1 → reverted (it changes the page size); checks: bash tests/a.sh → fail (a_test.sh: expected 20, got 30); not verified:
+- [x] 4 implementer — B1 → reverted (it changes the page size); checks: bash tests/a.sh → fail; not verified:
     - n/a → live run → no credentials
 - [x] 4 implementer [hard] — design problem

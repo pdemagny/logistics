@@ -8,4 +8,7 @@ spawn: feat-implementer
   continue: fresh
   action: move
   shipped: no
+  known red: on @OLD@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
 boundary:	move	@TOP@/specs/x/reports/move-2.md

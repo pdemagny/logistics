@@ -1,5 +1,8 @@
 hard:
 - US1: checks fail after retry: bash tests/b.sh
+- US1: known red on @BASE@: bash tests/a.sh
 tasks: 1 done, 0 not verified; checks fail
+known red: bash tests/a.sh
+known red error: tests/a.sh
 stories: US1, US2; next US2
 answer call:	6	@TOP@/specs/x/reports/6-US1-2.md	sum=6-US1-2.md:@SUM@

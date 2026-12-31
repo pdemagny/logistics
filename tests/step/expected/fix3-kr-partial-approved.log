@@ -1,0 +1,10 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+    - answer: approved (user: "carry on")
+- [x] known red check — accepted on @BASE@: mise run docs
+    - user: "carry on"
+- [x] 3 Test [hard] — partial: 1 gap (1 needs approval); needs approval: 1
+    - gap: needs approval: item 1 — a live run on the device, once `make device` is allowed

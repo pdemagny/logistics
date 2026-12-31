@@ -1,0 +1,8 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 7 Code review
+# /feat state: Test feature
+--
+    - answer: approved (user: "carry on")
+- [x] known red check — accepted on @BASE@: mise run docs
+    - user: "carry on"

@@ -1,0 +1,6 @@
+hard:
+- known red on @BASE@: mise run docs
+known red: mise run docs
+known red error: docs/a.md: broken link, "x" — not found
+known red error: 2 x docs/b.md: REF_NOT_FOUND
+answer call:	4-fixes	@TOP@/specs/x/reports/4-fixes.md	sum=4-fixes.md:@SUM@

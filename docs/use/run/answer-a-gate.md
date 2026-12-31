@@ -112,6 +112,32 @@ without asking** (on a `/fix` security bug, only how many there are). To be
 asked after each story that has one, set
 [`design-note: hard`](../configure/gates.md#design-note-at-implement).
 
+## When a check is already broken on main
+
+The reason `known red on <commit>: <checks>` means a check (build, lint,
+tests, links) fails, and every error it shows is on main without your
+change. The run knows it from running the check before its first edit, or on
+a clean copy of main. The gate shows the check and its errors there, 20 at
+most, and says so when the check stopped before its end: it then can't tell
+what your change broke further on. You have two answers:
+
+- `approved`: carry on. It covers all the errors that check has on that main
+  commit, for the rest of the run, and the PR lists them under **Already
+  broken on main**. Consider an issue for the check.
+- have it fixed here: `changed` in `/feat`, and at a ship or after a move in
+  `/fix`; `back to 2` at `/fix`'s other gates.
+
+An error your change adds to such a check is never covered: it is handled as
+any failing check. So is a check that could not be compared with main; the
+gate then says why (`main not compared: …`). A check with more than 200
+different errors is one of these: it is not recognised as broken on main,
+even when it is.
+
+**A ship is held** when a check fails just before the push: nothing was
+pushed. `approved` accepts the checks broken on main and ships again;
+`changed` has the failing check fixed, then ships. If your change broke the
+check, choose `changed`: `approved` would only be held again.
+
 ## What you can say
 
 Answer in plain words ("apply D1, leave D2: behind the VPN"). Rejections

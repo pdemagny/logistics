@@ -12,6 +12,9 @@ spawn: feat-implementer
   tdd rules: @SKILL@/references/tdd.md
   tdd command: CI=1 mise run test-fast
   security bug: no
+  known red: on @SHA@
+  known red rules: @SKILL@/references/known-red.md
+  base check script: @SKILL@/scripts/base-check.sh
   trail script: @SKILL@/scripts/trail.sh
   step script:	@SKILL@/scripts/step.sh	fix	@TOP@/specs/x/feat-state.md
   boundary:	2	@TOP@/specs/x/reports/2-fix.md

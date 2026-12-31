@@ -6,7 +6,7 @@
 - [x] 2 implementer — not verified:
     - n/a → live run → no credentials
     - wrote: specs/x/fix.md
-- [x] known red — on @BASE@ (2-fix):
-    - test: tests/a.sh — bash tests/run.sh — expected 2, got 3
-- [x] 2 Fix [hard] — known red on @BASE@: tests/a.sh
-    - known red: @BASE@
+- [x] known red check — on @BASE@ (2-fix, up front): bash tests/run.sh
+    - test: tests/a.sh
+- [x] 2 Fix [hard] — known red on @BASE@: bash tests/run.sh
+    - known red: @BASE@ bash tests/run.sh

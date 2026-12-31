@@ -1,0 +1,9 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 4 Code review
+# /fix state: a reported bug
+--
+    - answer: approved (user: "carry on")
+- [x] known red check — accepted on @BASE@: mise run docs
+    - user: "carry on"
+- [x] 3 Test [soft] — verified

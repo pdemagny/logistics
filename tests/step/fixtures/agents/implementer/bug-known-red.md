@@ -1,9 +1,13 @@
 Tasks done: n/a
 Tasks not done: n/a
 Checks:
-- bash tests/run.sh → fail (known red on @BASE@: tests/a.sh)
-Known red:
-- tests/a.sh — bash tests/run.sh — expected 2, got 3
+- bash tests/run.sh → fail (expected 2, got 3)
+Check errors:
+- check: bash tests/run.sh
+- ended: yes
+- base: before the first edit
+- run test: tests/a.sh
+- base test: tests/a.sh
 Not verified:
 - n/a → live run → no credentials
 Design problems: none

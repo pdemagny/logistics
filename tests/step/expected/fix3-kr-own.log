@@ -1,0 +1,10 @@
+- Size: small
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Test
+# /fix state: a reported bug
+--
+- [x] known red check — on @BASE@ (3-test, compared): mise run docs
+    - error: docs/a.md: broken link, "x" — not found
+    - 2 x error: docs/b.md: REF_NOT_FOUND
+- [x] 3 Test [hard] — checks fail: bash tests/run.sh; known red on @BASE@: mise run docs; verdict: verified
+    - known red: @BASE@ mise run docs

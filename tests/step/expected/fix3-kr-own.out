@@ -1,0 +1,7 @@
+hard:
+- checks fail: bash tests/run.sh
+- known red on @BASE@: mise run docs; verdict: verified
+known red: mise run docs
+known red error: docs/a.md: broken link, "x" — not found
+known red error: 2 x docs/b.md: REF_NOT_FOUND
+answer call:	3	@TOP@/specs/x/reports/3-test.md	sum=3-test.md:@SUM@

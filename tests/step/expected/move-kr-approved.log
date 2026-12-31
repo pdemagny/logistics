@@ -1,0 +1,8 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: 3 Plan
+# /feat state: Test feature
+--
+    - answer: approved (user: "carry on")
+- [x] known red check — accepted on @NEW@: npx eslint .
+    - user: "carry on"

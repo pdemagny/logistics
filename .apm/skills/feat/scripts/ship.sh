@@ -9,26 +9,31 @@
 # --notes <file> --state-script <path> --secret-scan <path>, then by mode
 # --spec-number <path>, --report <path>, --not-verified-file <path>,
 # --security-bug yes|no, --branch <name>, --pr <url>, --lease <sha>,
-# --check-fix <path> (repeatable) and --pr-note <line>.
+# --check-fix <path> (repeatable) and --pr-note <line>. `publish rebase` alone
+# also takes --checks-failed, with no value: a check failed after prepare.
 #
 # prepare checks the notes file, numbers the spec dir (ship mode), scans
 # everything the notes commit at once, lists what the secret scan let through
 # in the state file (its `- Test paths:` header line, the project's own test
 # paths, goes to every scan), commits each notes commit by path, fetches and rebases
-# onto origin/<default> and writes the handoff next to the notes. publish folds
+# onto origin/<default>, prints its commit (`Base:`, what a failing check is
+# compared with) and writes the handoff next to the notes. publish folds
 # the check fixes made between the calls, fetches origin/<default> again
 # (moved since prepare: `PR: conflict` with `Conflicts: none`, nothing
 # pushed), checks the spec number again, runs the WIP check, the range scan
 # and the scan of each commit (a value a later one removed blocks too),
-# builds the PR body (what the range scan let through listed, 50 at most),
-# pushes and opens the PR. Rebase mode reads the test paths from
-# origin/<default>'s .logistics.yml (through the tracker.sh next to
-# --secret-scan), lists nothing and skips the scan of each commit: prepare
+# builds the PR body (what the range scan let through listed, 50 at most, and
+# the checks already broken on main that the user accepted), pushes and opens
+# the PR. Rebase mode reads the test paths from origin/<default>'s
+# .logistics.yml (through the tracker.sh next to --secret-scan), lists nothing
+# of the scan and skips the scan of each commit: prepare
 # commits the --check-fix paths and the Log lines before its rebase and
 # prints `Brought in:`; publish folds nothing, makes the same base check
 # (moved: the branch back on the lease), checks the --pr URL's head and
 # repo, pushes with the lease (reset to it when refused) and edits the PR
-# body under `### Rebases`.
+# body under `### Rebases` (the accepted checks under the note). With --checks-failed it only puts the branch back
+# on the lease and reports as if main had moved again: the run moves, compares
+# the check and asks before any push.
 #
 # Exit 0 done (prepare prints its own output, publish the report), 1 `PR:
 # blocked` or `PR: conflict` (the shipper's report, printed and written to
@@ -72,6 +77,7 @@ V_worktree='' V_default='' V_state='' V_notes='' V_state_script=''
 V_secret_scan='' V_spec_number='' V_report='' V_not_verified_file=''
 V_security_bug='' V_branch='' V_pr='' V_lease='' V_pr_note=''
 CHECK_FIX=()
+CHECKS_FAILED=0
 
 (($# >= 2)) || usage "$SYN"
 CMD=$1 MODE=$2
@@ -106,6 +112,14 @@ while (($#)); do
   a=$1
   case $a in --?*) ;; *) usage "unknown argument: $a" ;; esac
   name=${a#--}
+  # the one flag with no value
+  if [[ $a == --checks-failed ]]; then
+    [[ $CMD == publish && $MODE == rebase ]] || usage "$a is for publish rebase only"
+    ((! CHECKS_FAILED)) || usage "$a given twice"
+    CHECKS_FAILED=1
+    shift
+    continue
+  fi
   flag_spec "$name" || usage "unknown flag: $a"
   (($# >= 2)) || usage "$a needs a value"
   v=$2
@@ -899,6 +913,45 @@ fetch_default() {
   gx fetch fetch -q origin "+refs/heads/$V_default:refs/remotes/origin/$V_default"
 }
 
+# known_red_lines: KL = the state file's `known red check` Log lines, each
+# followed by its sub-lines
+known_red_lines() {
+  local line on=0
+  KL=()
+  [[ -f $AD/$STATE_NAME ]] || return 0
+  while IFS= read -r line || [[ -n $line ]]; do
+    case $line in
+      '- [x] known red check — '*) on=1 ;;
+      '    - '*) ;;
+      *) on=0 ;;
+    esac
+    if ((on)); then KL+=("$line"); fi
+  done <"$AD/$STATE_NAME"
+}
+
+# to_lease: rebase mode's branch back on the PR's head, the tree kept; 1 with
+# git's reason in $SCR/err when it can't. The reset drops prepare's commit of
+# the Log, so the lines about main's broken checks (what they show, the user's
+# answers) that the PR's copy lacks are logged again, uncommitted: the next
+# move reads them. A failed log only has the user asked again
+to_lease() {
+  local line l new=() lacks=0 old=()
+  known_red_lines
+  old=(${KL[@]+"${KL[@]}"})
+  git reset -q --keep "$V_lease" >"$SCR/out" 2>"$SCR/err" || return 1
+  known_red_lines
+  for line in ${old[@]+"${old[@]}"}; do
+    if [[ $line == '- '* ]]; then
+      lacks=1
+      for l in ${KL[@]+"${KL[@]}"}; do
+        if [[ $l == "$line" ]]; then lacks=0; break; fi
+      done
+    fi
+    if ((lacks)); then new+=("$line"); fi
+  done
+  if ((${#new[@]})); then bash "$V_state_script" log "$AD/$STATE_NAME" "${new[@]}" >/dev/null 2>&1 || true; fi
+}
+
 # rebase_onto <commit>: the autosquash rebase; a conflict is aborted and
 # reported, an autostash that did not apply is reported as it is
 rebase_onto() {
@@ -912,7 +965,7 @@ rebase_onto() {
       git rebase --abort >/dev/null 2>&1 || true
       if ((${#u[@]})); then
         # rebase mode: the branch back to the PR's head, the tree kept
-        if [[ $MODE == rebase ]]; then git reset -q --keep "$V_lease" >/dev/null 2>&1 || true; fi
+        if [[ $MODE == rebase ]]; then to_lease || true; fi
         conflict "${u[@]}"
       fi
     fi
@@ -1060,7 +1113,7 @@ prepare() {
   write_handoff
   commit_lines
   left_list
-  printf 'Prepared: %s\nNotes: %s\n' "$MODE" "$AD/reports/$NOTES_NAME"
+  printf 'Prepared: %s\nNotes: %s\nBase: %s\n' "$MODE" "$AD/reports/$NOTES_NAME" "$BASE"
   if [[ -n $CL ]]; then printf 'Commits:\n%s' "$CL"; else printf 'Commits: none\n'; fi
   if [[ $MODE == rebase ]]; then printf '%s' "$BI"; fi
   printf 'Left uncommitted: %s\n' "$LL"
@@ -1103,7 +1156,7 @@ base_check() {
   fetch_default
   main=$(git rev-parse -q --verify "refs/remotes/origin/$V_default^{commit}" 2>/dev/null) || main=''
   [[ $main != "$BASE" ]] || return 0
-  if [[ $MODE == rebase ]]; then git reset -q --keep "$V_lease" >/dev/null 2>&1 || true; fi
+  if [[ $MODE == rebase ]]; then to_lease || true; fi
   conflict
 }
 
@@ -1233,6 +1286,17 @@ let_section() {
   if ((n > 50)); then LET_BODY+="- … and $((n - 50)) more, all listed in the state file"$'\n'; fi
 }
 
+# known_red: KR = the state file's list of the checks already broken on the
+# handoff's base that the user accepted, or empty
+known_red() {
+  local rc=0
+  KR=$(bash "$V_state_script" known-red "$AD/$STATE_NAME" "$BASE" 2>&1) || rc=$?
+  if ((rc)); then
+    KR=${KR%%$'\n'*}
+    block "! ${KR:-state.sh known-red: exit $rc}"
+  fi
+}
+
 # build_body: BODY = the PR body (ship and fix mode); BODY_CHECKED = the same
 # without let_section's lines, the scan's own output: the part secret_rule reads
 build_body() {
@@ -1279,7 +1343,12 @@ build_body() {
   fi
   head=$b
   nv=(${gap_l[@]+"${gap_l[@]}"} ${NV_FILE[@]+"${NV_FILE[@]}"} ${NV_NOTES[@]+"${NV_NOTES[@]}"})
-  b=$'\n### Not verified\n\n'
+  known_red
+  b=''
+  if [[ -n $KR ]]; then
+    b=$'\n### Already broken on main\n\n'"These checks already fail on main at ${BASE:0:7}; the user chose to carry on:"$'\n\n'$KR$'\n'
+  fi
+  b+=$'\n### Not verified\n\n'
   if ((${#nv[@]})); then
     for p in "${nv[@]}"; do b+="- $p"$'\n'; done
   else
@@ -1321,9 +1390,19 @@ pre_push() {
   if [[ $MODE != rebase ]]; then scan_history; fi
 }
 
-# add_note <body>: BODY = the body with --pr-note as the last line of its
-# `### Rebases` section (up to the next heading of level 1 to 3), the
-# heading added at the end when missing
+# rebase_note: NOTE = --pr-note, then the checks already broken on main as its
+# sub-items
+rebase_note() {
+  local line
+  NOTE=$V_pr_note
+  known_red
+  [[ -n $KR ]] || return 0
+  while IFS= read -r line; do NOTE+=$'\n'"  $line"; done <<<"$KR"
+}
+
+# add_note <body>: BODY = the body with NOTE at the end of its `### Rebases`
+# section (up to the next heading of level 1 to 3), the heading added at the
+# end when missing
 add_note() {
   local l=() line i s=-1 last b=$1
   if [[ -n $b ]]; then
@@ -1336,7 +1415,7 @@ add_note() {
   if ((s < 0)); then
     while [[ $b == *$'\n' ]]; do b=${b%$'\n'}; done
     if [[ -n $b ]]; then BODY=$b$'\n\n'; fi
-    BODY+='### Rebases'$'\n\n'$V_pr_note$'\n'
+    BODY+='### Rebases'$'\n\n'$NOTE$'\n'
     return 0
   fi
   last=$s
@@ -1348,7 +1427,7 @@ add_note() {
     BODY+=${l[i]}$'\n'
     if ((i == last)); then
       if ((last == s)); then BODY+=$'\n'; fi
-      BODY+=$V_pr_note$'\n'
+      BODY+=$NOTE$'\n'
     fi
   done
 }
@@ -1376,7 +1455,7 @@ lease_push() {
   ((rc)) || return 0
   if grep -qF -e '[rejected]' -e 'stale info' "$SCR/err" 2>/dev/null; then
     l="! push refused: $BRANCH moved on GitHub since ${V_lease:0:7}; nothing overwritten"
-    git reset -q --keep "$V_lease" >/dev/null 2>&1 || l+="; $BRANCH left rebased locally"
+    to_lease || l+="; $BRANCH left rebased locally"
     block "$l"
   fi
   block "! git push: $(push_error "$rc")"
@@ -1405,8 +1484,9 @@ publish_rebase() {
   n=${url#"$REPO_URL/pull/"}
   [[ -n $REPO_URL && $url == "$REPO_URL/pull/"* && $n =~ ^[0-9]+$ ]] || block "! gh pr view: PR is not in $REPO_URL"
   if [[ -n $OLD_REL ]]; then b=${b//"$OLD_REL"/"$AD_REL"}; fi
+  rebase_note
   add_note "$b"
-  if fetched_body_secret "$b" || secret_rule "$V_pr_note"; then block "! secret scan: PR body matches $SECRET_RULE"; fi
+  if fetched_body_secret "$b" || secret_rule "$NOTE"; then block "! secret scan: PR body matches $SECRET_RULE"; fi
   printf '%s' "$BODY" >"$SCR/body"
   lease_push
   gh_run 'pr edit' pr edit "$V_pr" --body-file "$SCR/body"
@@ -1440,6 +1520,10 @@ publish() {
   if [[ $MODE == rebase ]]; then
     # no fold step: nothing is committed after prepare in rebase mode
     [[ $H_LEASE == "$V_lease" ]] || block '! ship: handoff unreadable; run prepare again'
+    if ((CHECKS_FAILED)); then
+      to_lease || block "! git reset: $(first_line "$SCR/err" 1)"
+      conflict
+    fi
     base_test_paths "$BASE"
   else
     # the check fixes made between the calls

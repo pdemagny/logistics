@@ -400,12 +400,13 @@ tester's spawn. **Hard**, each reason `step.sh` printed:
   size <s>" (`size <s>`).
 - `check fails: <check>`: the failing check's first relevant line; options
   "back to 2" with what to change, or "back to 1".
-- `known red on <base7>: <tests>`: tests already red on the base before
-  the fix (the implementer recorded them before its first edit); asked
-  once per base. Options `approved` (carry on; suggest an issue for the
-  red test), which `step.sh` logs and holds for the test, the review
-  fixes and the ship (it passes the list to their spawns), or "back to
-  2" to fix it here.
+- `known red on <base7>: <checks>`: checks already broken on the base before
+  the fix (recorded before its first edit, or compared on a clean copy of
+  the base), with their `known red error:` lines; asked once per check and
+  base. Options `approved` (carry on; suggest an issue for the broken
+  check), which `step.sh` holds for the test, the review fixes and the ship
+  (harness, Known red), or "back to 2" to fix it here (the implementer gets
+  it on a `fix known red:` key).
 - `status <value>`: what the implementer left undone and why (its
   `Tasks not done` and `Design problems`); same options.
 - `Not verified line missing`: the report is broken (harness); recommend
@@ -433,6 +434,12 @@ approved commands (its `inputs:` file); add any environment or evidence the user
   re-test (`changed`: a fresh spawn, same cycle, same items, which uses no
   retry); going on (`approved`, then the verdict's own gate) is the user's
   explicit decision.
+- `checks fail: <checks>; verdict: <v>`: a project check fails on an error
+  that is not on the base, whatever the verdict says; recommend "back to 2"
+  with what fails; going on (`approved`, then the verdict's own gate or
+  phase) is the user's explicit decision.
+- `known red on <base7>: <checks>; verdict: <v>`: as in phase 2; `approved`
+  goes on to the verdict's own gate or phase, "back to 2" fixes it here.
 - `failed check: …`: the failed items or the reproduction, from the digest;
   recommend "back to 2". `changed` (a re-test) or `ship with failed` on the
   user's words.
@@ -492,7 +499,10 @@ before ship, and a `failed` there is a hard gate, with no retry.
 A blocker in the review fixes' report (`design problem`) is a hard stop
 before that phase 3 (harness, Design problems). The gate takes no
 `changed`: recommend "back to 2" (the fix, redone with the user's decision
-and each blocker) or "back to 1" when the assessment is wrong.
+and each blocker) or "back to 1" when the assessment is wrong. A `known red
+on <base7>: <checks>` gate there is phase 2's: `approved` goes on to phase
+3, "back to 2" fixes it here; a failure of the run's own beside it is phase
+3's to judge.
 On a security bug (its risk area names security, or is missing):
 - the text of a note or a blocker goes in no Log line you write, an
   override's reason included.
@@ -513,7 +523,8 @@ dir>/../feat/scripts/secret-scan.sh`) and the issue ref (none when
 spawn block says `security bug: yes|no`. It updates the docs the
 conventions call for and, through `ship.sh prepare` and `ship.sh
 publish`, commits `fix(<scope>)` with the trail, pushes and opens the PR,
-or reports `blocked` or `conflict`. Never merge.
+or reports `blocked`, `conflict` or `held` (a check fails: nothing was
+pushed). Never merge.
 
 - `done: PR #N`: the final message, once the `done:` check (harness)
   printed it, never from the shipper's block alone.
@@ -534,6 +545,16 @@ or reports `blocked` or `conflict`. Never merge.
 - `hard:` `ship blocked` alone: show the `command:` line as an error;
   `approved` ships again, `changed` isn't offered. On a `! secret scan:
   history: …` line, the user rewrites the branch's history first.
+- `hard:` `checks fail: <checks>` (a failure of the run's own), `known red on
+  <base7>: <checks>` (already broken on main), or both, or `ship held: checks
+  could not be matched`: a check held the ship. Say that nothing was pushed,
+  and show the printed error lines (harness, Known red). Your call:
+  `approved` accepts the checks broken on main and ships again; `changed`
+  with what to do (a fresh fix-mode implementer, then phase 3 again and the
+  ship; no second code review); or `stop`. With a failure of the run's own
+  recommend `changed`: `approved` only tries the ship again, and it is held
+  again while that check fails. With `known red on …` alone, recommend
+  `approved`, or `changed` to have the check fixed here.
 - `PR: conflict`: `read:` (harness, Moving onto a new main).
 
 Final message: the PR link, the branch and worktree, the two or three

@@ -1,0 +1,7 @@
+- Size: medium
+- Agents: none (every spawn is fresh)
+- Current phase: done (PR #42)
+# /feat state: Test feature
+--
+- [x] known red check — accepted on @BASE@: mise run docs
+    - user: "carry on"

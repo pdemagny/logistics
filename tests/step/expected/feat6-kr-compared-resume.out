@@ -1,0 +1,8 @@
+hard:
+- US2: known red on @BASE@: mise run docs
+resume: 6 Implement
+phase2-mode: none
+known red: mise run docs
+known red error: docs/a.md: broken link, "x" — not found
+known red error: 2 x docs/b.md: REF_NOT_FOUND
+answer call:	6	@TOP@/specs/x/reports/6-US2.md	sum=6-US2.md:@SUM@
