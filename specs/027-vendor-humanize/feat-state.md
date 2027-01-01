@@ -4,7 +4,7 @@
 - Size: small
 - Agents: specifier a271637eff341887f, planner aa1cbeb323f345e1f, tasker aeee40ffabc4fa697 (for SendMessage)
 - Current phase: done (shipping)
-- Conventions: Conventional commits type(scope): short message, one logical change per commit, the user is the sole author (no co-author lines). Git: call /usr/bin/git directly, one plain command per call (no heredocs, pipes or globs). rm/cp/mv are aliased to -i: use command rm -f, command cp -f, command mv -f. Shell is zsh: quote variables. Before committing: mise run lint and mise run test:apm (plus the test:* task of any script touched). sizes.json changes need mise run diagrams. PR body says Closes #N, never a commit message. Never name orleus anywhere.
+- Conventions: Conventional commits type(scope): short message, one logical change per commit, the user is the sole author (no co-author lines). Git: call /usr/bin/git directly, one plain command per call (no heredocs, pipes or globs). rm/cp/mv are aliased to -i: use command rm -f, command cp -f, command mv -f. Shell is zsh: quote variables. Before committing: mise run lint and mise run test:apm (plus the test:* task of any script touched). sizes.json changes need mise run diagrams. PR body says Closes #N, never a commit message. Never name private projects from outside this repo.
 - Allowed Spec Kit hooks: none
 - Map: none
 - Issue: #137

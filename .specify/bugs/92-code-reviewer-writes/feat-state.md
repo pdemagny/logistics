@@ -4,7 +4,7 @@
 - Size: medium
 - Agents: none (every spawn is fresh)
 - Current phase: done (shipping)
-- Conventions: Conventional commits type(scope): msg, one logical change per commit, never co-author (no Co-Authored-By); in worktrees call /usr/bin/git directly, one plain command per call; mise run lint and mise run test:apm before committing; agent report format changes go with step.sh and tests/step together; step.sh/ship.sh/preflight.sh/trail.sh are Bash 3.2, no jq, no Python, shellcheck clean; sizes.json is the source, regenerate with mise run diagrams, never hand-edit between sizes-start/sizes-end; never name the private project orleus anywhere
+- Conventions: Conventional commits type(scope): msg, one logical change per commit, never co-author (no Co-Authored-By); in worktrees call /usr/bin/git directly, one plain command per call; mise run lint and mise run test:apm before committing; agent report format changes go with step.sh and tests/step together; step.sh/ship.sh/preflight.sh/trail.sh are Bash 3.2, no jq, no Python, shellcheck clean; sizes.json is the source, regenerate with mise run diagrams, never hand-edit between sizes-start/sizes-end; never name private projects from outside this repo
 - Allowed Spec Kit hooks: none
 - Map: none
 - Issue: #92

@@ -4,7 +4,7 @@
 - Size: medium
 - Agents: none (every spawn is fresh)
 - Current phase: done (shipping)
-- Conventions: Conventional commits type(scope): msg, one logical change per commit, concise; never co-author commits (no Co-Authored-By); in worktrees call /usr/bin/git directly, one plain command per call; zsh: quote variables, use command rm/cp/mv -f; step.sh/ship.sh/preflight.sh/trail.sh are Bash 3.2, no jq, no Python, shellcheck clean; change agent report formats, step.sh and tests/step together; checks: mise run lint and the offline tests (mise run test:step, test:state, test:ship, test:preflight, test:trail, test:tracker, test:sizes, test:story, test:spec-number, test:measure) and mise run test:apm; never edit sizes.tsv or sizes-start/end blocks by hand; CHANGELOG is generated; PR body says Fixes/Closes #N, never a commit message; never name orleus
+- Conventions: Conventional commits type(scope): msg, one logical change per commit, concise; never co-author commits (no Co-Authored-By); in worktrees call /usr/bin/git directly, one plain command per call; zsh: quote variables, use command rm/cp/mv -f; step.sh/ship.sh/preflight.sh/trail.sh are Bash 3.2, no jq, no Python, shellcheck clean; change agent report formats, step.sh and tests/step together; checks: mise run lint and the offline tests (mise run test:step, test:state, test:ship, test:preflight, test:trail, test:tracker, test:sizes, test:story, test:spec-number, test:measure) and mise run test:apm; never edit sizes.tsv or sizes-start/end blocks by hand; CHANGELOG is generated; PR body says Fixes/Closes #N, never a commit message; never name private projects from outside this repo
 - Allowed Spec Kit hooks: none
 - Map: none
 - Issue: #146

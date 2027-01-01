@@ -4,7 +4,7 @@
 - Size: small
 - Agents: none (every spawn is fresh)
 - Current phase: done (shipping)
-- Conventions: Conventional commits type(scope): short message, one logical change per commit, concise; never co-author commits (no Co-Authored-By); stage only files of this task; PR body says Fixes #N, never a commit message; in the worktree call /usr/bin/git directly, one plain command per call; mise run lint and mise run test:apm before committing; never name orleus anywhere; sizes.json is the source of models/efforts/loads (mise run diagrams regenerates, never edit between sizes-start/end markers); agent frontmatter has no model/effort/tools/color (use disallowedTools); agent report formats change together with step.sh and tests/step; shellcheck clean; CHANGELOG generated, never edited
+- Conventions: Conventional commits type(scope): short message, one logical change per commit, concise; never co-author commits (no Co-Authored-By); stage only files of this task; PR body says Fixes #N, never a commit message; in the worktree call /usr/bin/git directly, one plain command per call; mise run lint and mise run test:apm before committing; never name private projects from outside this repo; sizes.json is the source of models/efforts/loads (mise run diagrams regenerates, never edit between sizes-start/end markers); agent frontmatter has no model/effort/tools/color (use disallowedTools); agent report formats change together with step.sh and tests/step; shellcheck clean; CHANGELOG generated, never edited
 - Allowed Spec Kit hooks: none
 - Map: none
 - Issue: #103
