@@ -4,7 +4,7 @@
 - Size: small
 - Agents: specifier aaadfc2be4df92287, planner a945e4362a36b24fa, tasker a79d116631aa5697a (for SendMessage)
 - Current phase: done (shipping)
-- Conventions: Conventional commits type(scope): message, one logical change per commit, never co-author commits; git as /usr/bin/git, one plain command per call; zsh, use command rm -f / cp -f / mv -f; checks: mise run lint and mise run test:apm before committing, mise run test:measure for measure.py (Python 3.11+, stdlib only); agent report formats change together with step.sh and tests/step; agent frontmatter has no model/effort/tools/color; a new docs page needs title and weight front matter, a **For**: line and a line in its folder table; CHANGELOG.md is generated, never edit it; never name orleus
+- Conventions: Conventional commits type(scope): message, one logical change per commit, never co-author commits; git as /usr/bin/git, one plain command per call; zsh, use command rm -f / cp -f / mv -f; checks: mise run lint and mise run test:apm before committing, mise run test:measure for measure.py (Python 3.11+, stdlib only); agent report formats change together with step.sh and tests/step; agent frontmatter has no model/effort/tools/color; a new docs page needs title and weight front matter, a **For**: line and a line in its folder table; CHANGELOG.md is generated, never edit it; never name private projects from outside this repo
 - Allowed Spec Kit hooks: none
 - Map: none
 - Issue: #133

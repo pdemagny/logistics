@@ -4,7 +4,7 @@
 - Size: medium
 - Agents: none (every spawn is fresh)
 - Current phase: done (shipping)
-- Conventions: Conventional commits type(scope): short message, one logical change per commit, never co-author; zsh: quote variables; rm/cp/mv are -i aliases: use command rm -f etc; in the worktree call /usr/bin/git directly, one plain command per call; checks: mise run lint and mise run test:apm plus the offline tests (test:step, test:tracker, test:ship, test:preflight, test:trail, test:state, test:sizes, test:story, test:spec-number, test:measure); shellcheck clean; step.sh/ship.sh/preflight.sh/trail.sh are Bash 3.2, no jq, no Python; an agent report format change updates the agent, step.sh, tests/step and the skills together; sizes.json changes need mise run diagrams; CHANGELOG is generated, never edit it; never name orleus
+- Conventions: Conventional commits type(scope): short message, one logical change per commit, never co-author; zsh: quote variables; rm/cp/mv are -i aliases: use command rm -f etc; in the worktree call /usr/bin/git directly, one plain command per call; checks: mise run lint and mise run test:apm plus the offline tests (test:step, test:tracker, test:ship, test:preflight, test:trail, test:state, test:sizes, test:story, test:spec-number, test:measure); shellcheck clean; step.sh/ship.sh/preflight.sh/trail.sh are Bash 3.2, no jq, no Python; an agent report format change updates the agent, step.sh, tests/step and the skills together; sizes.json changes need mise run diagrams; CHANGELOG is generated, never edit it; never name private projects from outside this repo
 - Allowed Spec Kit hooks: none
 - Map: none
 - Issue: #149

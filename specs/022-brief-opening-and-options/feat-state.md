@@ -4,7 +4,7 @@
 - Size: small
 - Agents: specifier a791419fde00bcb72, planner a165c4bd87895edba, tasker a05b0f99ebdffdf66 (for SendMessage)
 - Current phase: done (shipping)
-- Conventions: Conventional commits type(scope): short message, one logical change per commit, never co-authored, stage only task files; git as /usr/bin/git, one plain command per call; zsh, rm/cp/mv are -i aliases (use command rm -f); sizes.json is the source (mise run diagrams), never hand-edit between sizes-start/sizes-end; mise run lint and mise run test:apm before committing; CHANGELOG is generated; Closes #N in the PR body only; new docs pages need title and weight front matter; never name orleus
+- Conventions: Conventional commits type(scope): short message, one logical change per commit, never co-authored, stage only task files; git as /usr/bin/git, one plain command per call; zsh, rm/cp/mv are -i aliases (use command rm -f); sizes.json is the source (mise run diagrams), never hand-edit between sizes-start/sizes-end; mise run lint and mise run test:apm before committing; CHANGELOG is generated; Closes #N in the PR body only; new docs pages need title and weight front matter; never name private projects from outside this repo
 - Allowed Spec Kit hooks: none
 - Map: none
 - Issue: pdemagny/logistics#112
